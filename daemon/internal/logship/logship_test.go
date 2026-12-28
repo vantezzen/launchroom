@@ -135,7 +135,7 @@ func TestShipsContinuouslyAndResumesFromCursor(t *testing.T) {
 		t.Fatal("seq went backwards across a restart")
 	}
 
-	// Dropping shipLogs stops the follower and forgets the cursor.
+	// Dropping shipLogs stops the follower.
 	m2.Sync(t.Context(), nodeState(false))
 	if len(m2.Following()) != 0 {
 		t.Fatal("still following")

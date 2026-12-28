@@ -25,7 +25,9 @@ type StagedChangesPillProps = {
  */
 function useStagedSummary(project: string, environment: string) {
     const { data } = useStagedChanges(project, environment);
-    const services = data?.groups.length ?? 0;
+    // Environment and shared variables are a group of their own.
+    const services =
+        data?.groups.filter((group) => group.serviceId !== null).length ?? 0;
     const visible =
         data !== undefined &&
         (data.count > 0 || (data.neverDeployed && services > 0));

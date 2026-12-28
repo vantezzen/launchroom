@@ -11,6 +11,7 @@ use App\Data\Services\ExternalSource;
 use App\Enums\ConnectionStyle;
 use App\Enums\EnvironmentKind;
 use App\Enums\ServiceKind;
+use App\Enums\VariableType;
 use App\Models\Connection;
 use App\Models\ServiceInstance;
 use App\Models\User;
@@ -43,10 +44,13 @@ final readonly class ExternalServiceSettings
         }
 
         $current = $this->values->current($instance);
+        $stored = $this->values->stored($instance);
         $fields = [];
 
         foreach (ExternalPresetVariables::fields($source) as $field) {
             $value = $current[$field->key] ?? null;
+            // Stored as a secret, it stays one, also in a field the preset shows.
+            $field->secret = $field->secret || ($stored[$field->key] ?? null)?->type === VariableType::Secret;
             $fields[] = new ExternalFieldValueData($field, $field->secret ? null : $value, $value !== null && $value !== '');
         }
 

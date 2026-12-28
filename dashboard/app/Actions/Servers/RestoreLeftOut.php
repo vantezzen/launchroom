@@ -48,7 +48,7 @@ final readonly class RestoreLeftOut
                 throw DomainRuleViolation::conflict("{$old->name} is still being replaced.");
             }
 
-            $plan = array_values(array_filter($this->plan->for($old), static fn (array $entry): bool => $entry['stateful']));
+            $plan = array_values(array_filter($this->plan->for($old, $new), static fn (array $entry): bool => $entry['stateful']));
             $restore = ServerReplacementPlan::restorable($plan);
             $step = $this->restores->storage($old, $new, $plan, $restore, $places, $confirmed);
 

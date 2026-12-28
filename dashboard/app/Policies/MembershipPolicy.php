@@ -26,7 +26,7 @@ final class MembershipPolicy
     }
 
     /**
-     * Grant or revoke a developer's Console/Data access (docs/09 R33): like
+     * Grant or revoke a developer's Console, Data or secrets access (docs/09 R9, R33): like
      * update, and only for roles that accept grants. Which permissions the
      * actor may hand out is checked by UpdateMemberPermissions.
      */

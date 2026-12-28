@@ -5,11 +5,13 @@ import { activity } from '@/routes/projects';
 import ProjectLayout from '@/features/app-shell/project-layout';
 
 type Props = App.Data.Canvas.ProjectShellPropsData & {
+    people: App.Data.Activity.ActivityPersonData[];
     entries: App.Data.Activity.ActivityEntryData[];
     hasMore: boolean;
     openAlerts: App.Data.Activity.ActivityOpenAlertsData;
     filters: {
         project: string | null;
+        person: string | null;
         kind: string | null;
         state?: string | null;
         limit?: number;
@@ -18,10 +20,11 @@ type Props = App.Data.Canvas.ProjectShellPropsData & {
 
 /**
  * Project activity: the team feed filtered to this project (deploys,
- * rollbacks, promotions, environment copies, services added).
+ * rollbacks, promotions and changes).
  */
 export default function ProjectActivity({
     project,
+    people,
     entries,
     hasMore,
     openAlerts,
@@ -33,6 +36,7 @@ export default function ProjectActivity({
             <Page>
                 <PageHeader title="Activity" />
                 <ActivityFeed
+                    people={people}
                     entries={entries}
                     hasMore={hasMore}
                     openAlerts={openAlerts}

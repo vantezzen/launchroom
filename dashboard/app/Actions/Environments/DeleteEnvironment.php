@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Environments;
 
 use App\Actions\Alerts\DetachAlerts;
+use App\Actions\AppUpdates\NotifyAvailableUpdates;
 use App\Actions\Audit\RecordAuditEvent;
 use App\Data\Audit\AuditActor;
 use App\Data\Audit\AuditEntryData;
@@ -19,6 +20,7 @@ use App\Models\Service;
 use App\Models\ServiceInstance;
 use App\Models\Variable;
 use App\Queries\ProjectBackupFootprint;
+use App\Support\Audit\AuditNames;
 use Illuminate\Contracts\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -39,6 +41,7 @@ final readonly class DeleteEnvironment
         private RecordAuditEvent $audit,
         private ProjectBackupFootprint $backups,
         private DetachAlerts $alerts,
+        private NotifyAvailableUpdates $updates,
     ) {}
 
     /**
@@ -54,7 +57,7 @@ final readonly class DeleteEnvironment
             throw DomainRuleViolation::on('confirmName', "Type {$environment->name} to confirm.");
         }
 
-        return DB::transaction(function () use ($environment, $data, $actor): DeletionOutcome {
+        $outcome = DB::transaction(function () use ($environment, $data, $actor): DeletionOutcome {
             $environment = Environment::query()->whereKey($environment->id)->lockForUpdate()->firstOrFail();
             $instances = ServiceInstance::query()->where('environment_id', $environment->id)->with(['service', 'volumes'])->orderBy('id')->lockForUpdate()->get();
 
@@ -83,7 +86,7 @@ final readonly class DeleteEnvironment
                         teamId: $environment->team_id,
                         subjectType: 'environment',
                         subjectId: $environment->public_id,
-                        meta: ['name' => $environment->name, 'kind' => $environment->kind->value, 'services' => count($serviceIds)],
+                        meta: [...AuditNames::environment($environment), 'name' => $environment->name, 'kind' => $environment->kind->value, 'services' => count($serviceIds)],
                     ));
 
                     Variable::query()->whereKey($onlyHere)->delete();
@@ -97,5 +100,12 @@ final readonly class DeleteEnvironment
                 },
             );
         });
+
+        if ($outcome === DeletionOutcome::Deleted) {
+            // The updates alert may list its apps.
+            $this->updates->handle($environment->team_id);
+        }
+
+        return $outcome;
     }
 }

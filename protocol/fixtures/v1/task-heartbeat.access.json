@@ -14,6 +14,7 @@
     ],
     "behindNat": true,
     "activeConnections": 1,
+    "connectionLimit": 25,
     "lastActivityAt": "2026-10-17T12:05:00Z",
     "events": [
       {

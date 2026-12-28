@@ -37,8 +37,8 @@ export type TeamNavItem = NavMainItem & {
     keywords: string;
     /** The `g` shortcut, shown in ⌘K. */
     shortcut?: string;
-    /** On phones, this item's count shows on More while it sits there (open alerts, U41). */
-    countOnMore?: boolean;
+    /** What its count counts, spelled out in the More sheet ("3 open alerts"). */
+    counts?: [one: string, many: string];
     placement: NavPlacement;
     /** Never one of the phone bar's links; it sits in More. */
     notInBar?: boolean;
@@ -169,7 +169,7 @@ export function teamNavItems(signals: Signals): TeamNavItem[] {
             // Open alerts; the number is the non-colour cue.
             meta: badge(signals.openAlertCount),
             signal: signals.openAlertCount > 0,
-            countOnMore: true,
+            counts: ['open alert', 'open alerts'],
             keywords: 'alerts feed events history what happened',
             placement: 'bottom',
         },
@@ -224,17 +224,11 @@ const PHONE_BAR_LINKS = 3;
 export function phoneNav(items: TeamNavItem[]): {
     bar: TeamNavItem[];
     more: TeamNavItem[];
-    /** The open-alert count More shows (D114 keeps Activity in More, U41). */
-    moreCount: string | undefined;
 } {
     const bar = navGroup(items, 'main')
         .filter((item) => !item.notInBar)
         .slice(0, PHONE_BAR_LINKS);
     const more = items.filter((item) => !bar.includes(item));
 
-    return {
-        bar,
-        more,
-        moreCount: more.find((item) => item.countOnMore && item.meta)?.meta,
-    };
+    return { bar, more };
 }

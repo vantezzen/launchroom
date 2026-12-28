@@ -10,6 +10,7 @@ use App\Data\Audit\AuditEntryData;
 use App\Data\Canvas\RenameProjectData;
 use App\Enums\AuditAction;
 use App\Models\Project;
+use App\Support\Audit\AuditNames;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -34,7 +35,7 @@ final readonly class RenameProject
                 teamId: $project->team_id,
                 subjectType: 'project',
                 subjectId: $project->public_id,
-                meta: ['from' => $before, 'to' => $data->name],
+                meta: [...AuditNames::project($project), 'from' => $before, 'to' => $data->name],
             ));
 
             return $project;

@@ -2,7 +2,10 @@ import type { ReactNode } from 'react';
 import { Callout } from '@/components/patterns/callout';
 import { Button } from '@/components/ui/button';
 import { FailureCard } from '@/features/deployments/failure-card';
-import { RollbackRows } from '@/features/deployments/rollback-rows';
+import {
+    ROLLBACK_CONSEQUENCE,
+    RollbackRows,
+} from '@/features/deployments/rollback-rows';
 import { ServiceWhyCard } from '@/features/service-status/service-why';
 
 /**
@@ -54,6 +57,8 @@ function summary(overrides: Partial<Summary> = {}): Summary {
         title: 'GREETING added',
         rolledBackBecause: null,
         preview: null,
+        note: null,
+        canCompare: false,
         ...overrides,
     };
 }
@@ -91,6 +96,8 @@ function detail(
             status: 'active',
             queuedAt: minutes(-90),
             finishedAt: minutes(-88),
+            title: null,
+            trigger: 'push',
         },
         previous: null,
         compareUrl: null,
@@ -104,7 +111,9 @@ function detail(
         checks: null,
         canSkipChecks: false,
         securityPatches: [],
+        missingParts: [],
         servedByEdge: null,
+        undo: null,
     };
 }
 
@@ -327,6 +336,46 @@ export default function DeployFailureStates() {
                     logsHref="#"
                 />
             </Frame>
+            <Frame label="A settings change that failed">
+                <FailureCard
+                    detail={{
+                        ...detail(
+                            'runtime_error',
+                            null,
+                            'The app exited with code 1.',
+                        ),
+                        undo: {
+                            items: [
+                                {
+                                    path: 'services.svc_gallery.deploy.startCommand',
+                                    label: 'Start command changed',
+                                },
+                                {
+                                    path: 'services.svc_gallery.variables.var_1',
+                                    label: 'DATABASE_URL removed',
+                                },
+                            ],
+                            kept: [
+                                'GREETING changed. It was changed again since, and that change stays.',
+                            ],
+                            stagesOnly: true,
+                            changesOtherEnvironments: false,
+                        },
+                    }}
+                    errorLine={43}
+                    excerpt={[
+                        { number: 42, text: '> node server.js' },
+                        {
+                            number: 43,
+                            text: 'Error: Missing DATABASE_URL. Set it to the connection string of your database, for example postgresql://user:password@host:5432/app?sslmode=require',
+                        },
+                        { number: 44, text: 'Node.js v22.11.0' },
+                    ]}
+                    fromApp
+                    onJump={() => undefined}
+                    canFix
+                />
+            </Frame>
             <Frame label="Roll back: what changes">
                 <div className="rounded-2xl border bg-card p-5 shadow-card">
                     <p className="mb-3 type-heading">
@@ -343,43 +392,48 @@ export default function DeployFailureStates() {
                                 'a91c0e2f3b4d5c6e7f8091a2b3c4d5e6f7081920',
                             commitMessage: 'feat: gift cards',
                             queuedAt: minutes(-90),
+                            title: null,
+                            trigger: 'push',
                         }}
-                        items={[
-                            {
-                                path: 'services.svc_web.variables.var_1',
-                                kind: 'removed',
-                                effect: 'restart',
-                                promotion: 'structural',
-                                label: 'web: variable GREETING removed',
-                                serviceId: 'svc_web',
-                                before: null,
-                                after: null,
-                            },
-                            {
-                                path: 'services.svc_web.connectionVariables.var_2',
-                                kind: 'removed',
-                                effect: 'restart',
-                                promotion: 'structural',
-                                label: 'web: connection variable DATABASE_URL removed',
-                                serviceId: 'svc_web',
-                                before: null,
-                                after: null,
-                            },
-                            {
-                                path: 'services.svc_web.deploy.port',
-                                kind: 'changed',
-                                effect: 'restart',
-                                promotion: 'structural',
-                                label: 'web: port',
-                                serviceId: 'svc_web',
-                                before: '3000',
-                                after: '8080',
-                            },
-                        ]}
+                        preview={{
+                            secrets: ['STRIPE_KEY'],
+                            pausesAutoDeploy: true,
+                            items: [
+                                {
+                                    path: 'services.svc_web.variables.var_1',
+                                    kind: 'removed',
+                                    effect: 'restart',
+                                    promotion: 'structural',
+                                    label: 'web: variable GREETING removed',
+                                    serviceId: 'svc_web',
+                                    before: null,
+                                    after: null,
+                                },
+                                {
+                                    path: 'services.svc_web.connectionVariables.var_2',
+                                    kind: 'removed',
+                                    effect: 'restart',
+                                    promotion: 'structural',
+                                    label: 'web: connection variable DATABASE_URL removed',
+                                    serviceId: 'svc_web',
+                                    before: null,
+                                    after: null,
+                                },
+                                {
+                                    path: 'services.svc_web.deploy.port',
+                                    kind: 'changed',
+                                    effect: 'restart',
+                                    promotion: 'structural',
+                                    label: 'web: port',
+                                    serviceId: 'svc_web',
+                                    before: '3000',
+                                    after: '8080',
+                                },
+                            ],
+                        }}
                     />
                     <p className="mt-3 type-body text-muted-foreground">
-                        Code and settings go back, without a rebuild. Database
-                        contents and volumes stay as they are.
+                        {ROLLBACK_CONSEQUENCE}
                     </p>
                 </div>
             </Frame>

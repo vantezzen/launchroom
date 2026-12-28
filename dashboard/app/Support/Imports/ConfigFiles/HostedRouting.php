@@ -13,8 +13,9 @@ use App\Support\Protocol\Limits;
  * Translates a hosted site's redirect, rewrite and header rules into what
  * launchroom has (docs/25 §2.3, D126, D127): a rule that sends a whole
  * domain elsewhere becomes that domain's redirect, headers on every path
- * become the domains' response headers. launchroom has no rules per path,
- * so the rest is listed as notes. The single-page fallback
+ * become the domains' response headers. launchroom's path rules only pass
+ * a path on to another service, so redirects, rewrites and headers for
+ * single paths are listed as notes. The single-page fallback
  * (`/* → /index.html 200`) needs nothing: static sites fall back to
  * index.html already. Pure.
  */
@@ -68,7 +69,7 @@ final class HostedRouting
             $unsupported[] = new SourceUnsupported(UnsupportedFeature::PathRouting, self::list(
                 'These redirect and rewrite rules aren’t imported: ',
                 $paths,
-                '. launchroom has no rules per path; handle them in the app.',
+                '. launchroom has no redirects or rewrites for single paths; handle them in the app.',
             ));
         }
 

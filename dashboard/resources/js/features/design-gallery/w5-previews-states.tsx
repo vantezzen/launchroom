@@ -19,6 +19,7 @@ const environment = (
     tagPattern: null,
     autoDeployPaused: false,
     keepsRuntimeLogs: true,
+    runtimeLogDays: 7,
 });
 
 function settings(

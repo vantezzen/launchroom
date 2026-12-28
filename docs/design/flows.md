@@ -23,14 +23,9 @@ Conventions used below:
 
 1. `curl | sudo sh` prints a setup URL with a one-time token. `/setup` is a two-pane welcome: left, "launchroom is installed" with the device render of the detected machine and its live facts ("fra-1 · Hetzner Cloud · 4 cores · 8 GB · connected"); right, the owner form (name, email, password).
 2. Two-factor sign-in is recommended, never required (D33): a calm card on Get started. Enrolment is one full-height step with a large QR, the code input and the recovery codes.
-3. **Get started**: a hero line ("Your launchroom is up.") and a progress ring; five cards, **only the current one expanded**. Done steps collapse to one line with their result (the server card shows its device). Order:
-   1. Server connected (done by itself, shown as done on arrival).
-   2. Connect GitHub: the GitHub App manifest flow runs **inline**: GitHub opens in the same tab and returns to this card, which then says "Connected · acme · 12 repositories".
-   3. Give your apps an address: two tiles, **Use my domain** (one input, the record to create, a live "waiting for DNS" status that re-checks every 10 s) or **Use a free address for now** (sslip.io, done instantly). Let's Encrypt rate limits are a hint on the free tile, not a paragraph.
-   4. Deploy your first app: framework logos, opens the import flow (§3). Done when the app is live, not when the project exists; while the first deploy runs the step shows it ("web is building, 41s", **View deployment**), and done it shows the live address.
-   5. Keep a backup off this server (optional, clearly labelled): one item for the storage (the team's and launchroom's own), then the passphrase and the saved kit; **Connect storage** opens the Backups page's setup sheet (§14). Done once team storage exists and the kit is confirmed.
-4. Finishing step 4 lands on the project canvas with the deploy running, not back on the checklist. The sidebar keeps "Get started 4/5" until every step is done, skipped or the checklist is hidden.
-5. Complete: no subtitle; the done steps become one line ("Server, address and first app are set up."), skipped steps stay as rows with their action, and the top-bar button reads **Remove from sidebar**.
+3. **Get started** (D181, details in [08](../08-dashboard-ux.md) §3): a hero with a progress ring, then the server (done on arrival) and the first app as cards, **only the current step expanded**. Everything else is one **Optional setup** card with rows that open in place: your own domain, deploys on every push (the GitHub manifest flow runs inline and returns here), backups with automatic updates, and alerts with a test. Each can be skipped.
+4. Deploying the first app lands on the project canvas with the deploy running, not back on the checklist. The sidebar keeps "Get started 4/6" until every step is done, skipped or the checklist is hidden.
+5. Complete: the server with the first app's picture and what launchroom does automatically on this install; skipped steps stay as rows with their action, and the top-bar button reads **Remove from sidebar**.
 
 **Magic.** "This server is already connected" on arrival. GitHub returns to the exact card. DNS turns green by itself. The first deploy starts from inside onboarding.
 
@@ -170,7 +165,7 @@ Plan preview states, each designed: Inspecting (skeleton card with the repo name
 
 - Inline invite on top of the members card: email, role select (Viewer → Developer → Admin → Owner, Developer by default, each with what it can do), "Send invite", a toast confirms. "Invite several people at once" opens the sheet: emails (comma or one per line), role tiles in the same order, Send.
 - Members as rows with avatar, name, email, role chip; role and remove behind `⋯` (remove confirms in a popover).
-- Pending invitations are rows in the same list with an "Invited" chip and `⋯` "Send again" / "Revoke" (no "Copy link": tokens are stored hashed).
+- Pending invitations are rows in the same list with an "Invited" chip and `⋯` "Send again" / "Revoke" (a new link shows once under the invite line with a copy button; tokens are stored hashed, D175).
 - Invite acceptance page: team, inviter, role, "Join Acme".
 
 ## 17. ⌘K power-user paths

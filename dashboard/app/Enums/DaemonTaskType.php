@@ -52,6 +52,8 @@ enum DaemonTaskType: string
     case ServerTest = 'server_test';
     /** Measures a managed database's tables or cleans them up (D169; feature `dbMaintenance`). */
     case DbMaintenance = 'db_maintenance';
+    /** Changes the password of a managed database in the running engine (D180; feature `dbPassword`). */
+    case DbPassword = 'db_password';
     /** Takes a picture of a live deployment's home page for its site preview (D166; feature `screenshot`). */
     case Screenshot = 'screenshot';
     /** Prepares a disk or network share for service data (D170; feature `storage`). */

@@ -24,6 +24,7 @@ use App\Models\Backups\BackupDestination;
 use App\Models\Backups\BackupRun;
 use App\Models\Backups\RestoreRun;
 use App\Models\Backups\WalArchive;
+use App\Models\Databases\DatabasePasswordRun;
 use App\Models\Databases\DatabaseUpgradeRun;
 use App\Models\Environment;
 use App\Models\Placement;
@@ -131,6 +132,12 @@ final readonly class StartRestore
 
         if ($moving !== null) {
             throw DomainRuleViolation::conflict($moving);
+        }
+
+        $changing = $mode === RestoreMode::InPlace ? DatabasePasswordRun::blocks($source->id, 'Restore') : null;
+
+        if ($changing !== null) {
+            throw DomainRuleViolation::conflict($changing);
         }
 
         if ($mode === RestoreMode::InPlace && DatabaseUpgradeRun::workingOn($source->id)) {
@@ -251,6 +258,12 @@ final readonly class StartRestore
 
         if ($moving !== null) {
             throw DomainRuleViolation::conflict($moving);
+        }
+
+        $changing = $mode === RestoreMode::InPlace ? DatabasePasswordRun::blocks($source->id, 'Restore') : null;
+
+        if ($changing !== null) {
+            throw DomainRuleViolation::conflict($changing);
         }
 
         if ($mode === RestoreMode::InPlace && DatabaseUpgradeRun::workingOn($source->id)) {

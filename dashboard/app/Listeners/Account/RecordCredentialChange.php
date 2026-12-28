@@ -9,8 +9,11 @@ use App\Data\Audit\AuditActor;
 use App\Data\Audit\AuditEntryData;
 use App\Enums\ActorType;
 use App\Enums\AuditAction;
+use App\Events\Account\AddressProven;
 use App\Models\User;
 use App\Notifications\AccountSecurityChangedNotification;
+use App\Notifications\AddressProvenNotification;
+use App\Support\Auth\SignInNotice;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Contracts\Auth\Factory as AuthFactory;
 use Illuminate\Http\Request;
@@ -64,6 +67,28 @@ final readonly class RecordCredentialChange
     public function handlePasskeyDeleted(PasskeyDeleted $event): void
     {
         $this->record($event->user, AuditAction::AccountPasskeyRemoved, 'A passkey was removed from your launchroom account.');
+    }
+
+    /**
+     * The PasswordReset event of the same reset follows and signs out the
+     * other sessions; this one says what else is gone.
+     */
+    public function handleAddressProven(AddressProven $event): void
+    {
+        $this->audit->handle(new AuditEntryData(
+            action: AuditAction::AccountAddressProven,
+            actor: new AuditActor(ActorType::User, $event->user->id, $this->request->ip(), $this->truncate($this->request->userAgent())),
+            subjectType: 'user',
+            subjectId: (string) $event->user->id,
+            meta: ['passkeys' => $event->passkeys, 'tokens' => $event->tokens, 'two_factor' => $event->twoFactor],
+        ));
+
+        $mail = new AddressProvenNotification($event->passkeys, $event->tokens, $event->twoFactor);
+        $event->user->notify($mail);
+
+        if ($this->request->hasSession()) {
+            $this->request->session()->flash(SignInNotice::KEY, $mail->summary());
+        }
     }
 
     private function record(mixed $user, AuditAction $action, string $sentence): void

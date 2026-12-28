@@ -1,5 +1,6 @@
-import { ChevronRight, TriangleAlert } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { useState } from 'react';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -26,14 +27,28 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { store, update } from '@/routes/variables';
+import { store as storeShared, usage } from '@/routes/variables/shared';
 import { requestJson } from '@/lib/http';
-import { suggestSecret } from '@/features/new-project/env-example';
-import { looksLikeEnv } from './env-paste';
-import { ReferenceInput } from './reference-input';
-import { valueWarning } from './value-check';
-import { grammar } from '@/types/grammar.generated';
+import { suggestSecret } from './secrets';
+import {
+    KeyField,
+    SecretField,
+    ValueField,
+    keyInvalid,
+} from './variable-fields';
 
-type Row = App.Data.Variables.VariableRowData;
+/** What the dialog reads of a row, a service's own or a shared one. */
+type Row = Pick<
+    App.Data.Variables.VariableRowData,
+    | 'id'
+    | 'key'
+    | 'type'
+    | 'value'
+    | 'exposure'
+    | 'exposureOverridden'
+    | 'browserInlined'
+    | 'targets'
+>;
 type Data = App.Data.Variables.ServiceVariablesData;
 
 type Target = {
@@ -52,7 +67,8 @@ const exposureWords: Record<App.Enums.VariableExposure, string> = {
  * Add or edit a variable (docs/06 §3.1, §3.4, U32): key, value and a Secret
  * switch that follows the key's name until you touch it (`*_KEY`,
  * `*_SECRET`, `*_TOKEN`, passwords); environments and build availability
- * wait under More options. Every edit is staged. Secret values are
+ * wait under More options. `projectWide` is for the project's shared
+ * variables; a new one is switched on for this service unless you say no. Every edit is staged. Secret values are
  * write-only: editing a secret replaces its value only when a new one is
  * entered.
  */
@@ -65,6 +81,7 @@ export function VariableDialog({
     onSaved,
     onPasteEnv,
     preset,
+    projectWide = false,
 }: {
     /** New variable prefilled from a link (`?add=NAME&value=`). */
     preset?: {
@@ -73,6 +90,8 @@ export function VariableDialog({
         buildTime?: boolean;
         type?: App.Enums.VariableType;
     };
+    /** A shared variable of the project instead of this service's own. */
+    projectWide?: boolean;
     open: boolean;
     onOpenChange: (open: boolean) => void;
     data: Data;
@@ -117,6 +136,8 @@ export function VariableDialog({
                   },
               ],
     );
+    // A new shared variable is for this service first of all.
+    const [useHere, setUseHere] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
     // A row shared by several environments: edit here only (split) or all.
@@ -135,7 +156,6 @@ export function VariableDialog({
     // The server classifies keys (docs/06 §3.3); known for saved variables.
     const inlined =
         variable !== null && variable.browserInlined && key === variable.key;
-    const keyInvalid = key !== '' && !grammar.envName.test(key);
     const previews = targets.find((target) => target.allPreviews);
 
     const toggleEnvironment = (id: string, checked: boolean) =>
@@ -166,7 +186,6 @@ export function VariableDialog({
                 : current.filter((target) => !target.allPreviews),
         );
 
-    const warning = isSecret && value === '' ? null : valueWarning(value);
     // Open when a link asked for build time or the row already differs from the defaults.
     const [moreOpen, setMoreOpen] = useState(
         exposure !== 'auto' ||
@@ -218,6 +237,30 @@ export function VariableDialog({
                     }).url,
                     payload,
                 );
+            } else if (projectWide) {
+                const { id } = await requestJson<{ id: string }>(
+                    'post',
+                    storeShared({
+                        project: urls.project,
+                        environment: urls.environment,
+                    }).url,
+                    payload,
+                );
+
+                if (useHere) {
+                    try {
+                        await requestJson(
+                            'put',
+                            usage({ ...urls, variable: id }).url,
+                            { used: true },
+                        );
+                    } catch (failure) {
+                        // It exists now: adding it again would be refused.
+                        toast.error(
+                            `${key} isn’t used in ${data.serviceSlug} yet. ${failure instanceof Error ? failure.message : ''}`,
+                        );
+                    }
+                }
             } else {
                 await requestJson('post', store(urls).url, payload);
             }
@@ -241,12 +284,29 @@ export function VariableDialog({
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-xl">
+            <DialogContent
+                className="sm:max-w-xl"
+                onOpenAutoFocus={(event) => {
+                    // The dialog would pick its first field over autoFocus.
+                    if (editing) {
+                        event.preventDefault();
+                        document.getElementById('variable-value')?.focus();
+                    }
+                }}
+            >
                 <DialogTitle>
-                    {editing ? `Edit ${variable.key}` : 'Add variable'}
+                    {editing
+                        ? `Edit ${variable.key}`
+                        : projectWide
+                          ? 'Add shared variable'
+                          : 'Add variable'}
                 </DialogTitle>
                 <DialogDescription>
-                    Added to {here} when you apply.
+                    {projectWide
+                        ? editing
+                            ? 'Changes in every service that uses it when you apply.'
+                            : 'One value for several services of this project.'
+                        : `${editing ? 'Changes in' : 'Added to'} ${here} when you apply.`}
                 </DialogDescription>
                 <form
                     className="flex flex-col gap-5"
@@ -255,115 +315,71 @@ export function VariableDialog({
                         void submit();
                     }}
                 >
-                    <div className="flex flex-col gap-2">
-                        <Label htmlFor="variable-key">Key</Label>
-                        <Input
-                            id="variable-key"
-                            value={key}
-                            autoFocus={!editing}
-                            autoComplete="off"
-                            spellCheck={false}
-                            className="type-mono"
-                            aria-invalid={keyInvalid || undefined}
-                            aria-describedby="variable-key-help"
-                            onChange={(event) =>
-                                setKey(event.target.value.trim())
-                            }
-                            onPaste={(event) => {
-                                const text =
-                                    event.clipboardData.getData('text');
+                    <KeyField
+                        value={key}
+                        onChange={setKey}
+                        autoFocus={!editing}
+                        helper={
+                            projectWide
+                                ? `Services can reference it as \${{shared.${key === '' ? 'KEY' : key}}}.`
+                                : editing
+                                  ? 'Your code reads the value under this name.'
+                                  : 'Paste a whole .env file here to import it.'
+                        }
+                        onPasteEnv={
+                            editing || projectWide
+                                ? undefined
+                                : (text) => {
+                                      onOpenChange(false);
+                                      onPasteEnv(text);
+                                  }
+                        }
+                    />
 
-                                if (
-                                    !editing &&
-                                    text.includes('\n') &&
-                                    looksLikeEnv(text)
-                                ) {
-                                    event.preventDefault();
-                                    onOpenChange(false);
-                                    onPasteEnv(text);
-                                }
-                            }}
-                        />
-                        <p
-                            id="variable-key-help"
-                            className={
-                                keyInvalid
-                                    ? 'type-small text-status-error'
-                                    : 'type-small text-muted-foreground'
-                            }
-                        >
-                            {keyInvalid
-                                ? 'Use letters, digits and underscores, not starting with a digit.'
-                                : 'Paste a whole .env file here to import it.'}
-                        </p>
-                    </div>
+                    <ValueField
+                        value={value}
+                        onChange={setValue}
+                        keepsCurrent={isSecret}
+                        scopes={
+                            projectWide
+                                ? data.scopes.filter(
+                                      (item) => item.scope !== null,
+                                  )
+                                : data.scopes
+                        }
+                    />
 
-                    <div className="flex flex-col gap-2">
-                        <Label htmlFor="variable-value">Value</Label>
-                        <ReferenceInput
-                            id="variable-value"
-                            value={value}
-                            onChange={setValue}
-                            scopes={data.scopes}
-                            placeholder={
-                                isSecret
-                                    ? 'Leave empty to keep the current value'
-                                    : 'Value'
-                            }
-                            describedBy="variable-value-help"
-                        />
-                        {warning ? (
-                            <p
-                                id="variable-value-help"
-                                className="flex items-start gap-1.5 type-small text-foreground"
-                            >
-                                <TriangleAlert
-                                    aria-hidden="true"
-                                    className="mt-0.5 size-3.5 shrink-0 text-status-progress"
-                                />
-                                <span>
-                                    <span className="sr-only">Warning: </span>
-                                    {warning}
-                                </span>
-                            </p>
-                        ) : (
-                            <p
-                                id="variable-value-help"
-                                className="type-small text-muted-foreground"
-                            >
-                                Start with{' '}
-                                <code className="type-mono-small">{'${{'}</code>{' '}
-                                to pick a value from another service, or{' '}
-                                <code className="type-mono-small">
-                                    {'${{ secret(32) }}'}
-                                </code>{' '}
-                                to generate one.
-                            </p>
-                        )}
-                    </div>
+                    <SecretField
+                        name={key}
+                        inlined={inlined}
+                        checked={type === 'secret'}
+                        onChange={(secret) =>
+                            setType(secret ? 'secret' : 'config')
+                        }
+                    />
 
-                    <div className="flex items-start justify-between gap-4 rounded-lg border px-3.5 py-3">
-                        <div className="flex min-w-0 flex-col gap-0.5">
-                            <Label htmlFor="variable-secret">Secret</Label>
-                            <p
-                                id="variable-secret-help"
-                                className="type-small text-muted-foreground"
-                            >
-                                {inlined
-                                    ? `${key} is baked into the browser bundle and visible to anyone, so it can’t be a secret.`
-                                    : 'Hidden after saving and masked in logs. Revealing it is recorded.'}
-                            </p>
+                    {projectWide && !editing && (
+                        <div className="flex items-center justify-between gap-4 rounded-lg border px-3.5 py-3">
+                            <div className="flex min-w-0 flex-col gap-0.5">
+                                <Label htmlFor="variable-use-here">
+                                    Use in {data.serviceSlug}
+                                </Label>
+                                <p
+                                    id="variable-use-here-help"
+                                    className="type-small text-muted-foreground"
+                                >
+                                    Other services switch it on under Shared
+                                    variables.
+                                </p>
+                            </div>
+                            <Switch
+                                id="variable-use-here"
+                                aria-describedby="variable-use-here-help"
+                                checked={useHere}
+                                onCheckedChange={setUseHere}
+                            />
                         </div>
-                        <Switch
-                            id="variable-secret"
-                            aria-describedby="variable-secret-help"
-                            checked={!inlined && type === 'secret'}
-                            disabled={inlined}
-                            onCheckedChange={(checked) =>
-                                setType(checked ? 'secret' : 'config')
-                            }
-                        />
-                    </div>
+                    )}
 
                     {shared && (
                         <fieldset className="flex flex-col gap-2">
@@ -548,7 +564,7 @@ export function VariableDialog({
                             disabled={
                                 busy ||
                                 key === '' ||
-                                keyInvalid ||
+                                keyInvalid(key) ||
                                 targets.length === 0
                             }
                         >

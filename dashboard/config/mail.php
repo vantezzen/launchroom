@@ -18,7 +18,8 @@ return [
 
     // launchroom (OD20): without mail set up, messages are dropped, not
     // logged: a password reset link in a log file is a secret in a log
-    // (docs/09 R4). `./launchroom reset-password` prints a sign-in link instead.
+    // (docs/09 R4). Settings → Email wins over these values once it is saved
+    // (App\Services\Mail\InstanceMailManager). `./launchroom reset-password` prints a sign-in link instead.
     'default' => env('MAIL_MAILER', 'array'),
 
     /*
@@ -50,7 +51,8 @@ return [
             'port' => env('MAIL_PORT', 2525),
             'username' => env('MAIL_USERNAME'),
             'password' => env('MAIL_PASSWORD'),
-            'timeout' => null,
+            // Hosts that block mail ports drop the connection silently: fail while someone still waits.
+            'timeout' => 15,
             'local_domain' => env('MAIL_EHLO_DOMAIN', parse_url((string) env('APP_URL', 'http://localhost'), PHP_URL_HOST)),
         ],
 

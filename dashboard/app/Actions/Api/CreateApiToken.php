@@ -35,10 +35,12 @@ final readonly class CreateApiToken
      */
     public function handle(User $user, Team $team, string $name, array $abilities, int $expiresInDays, ApiTokenClient $client, AuditActor $actor, bool $fullAccess = false): NewApiToken
     {
-        $role = $user->roleIn($team) ?? throw DomainRuleViolation::forbidden("You aren't a member of that team.");
+        if (! $user->belongsToTeam($team)) {
+            throw DomainRuleViolation::forbidden("You aren't a member of that team.");
+        }
 
-        return DB::transaction(function () use ($user, $team, $role, $name, $abilities, $expiresInDays, $client, $actor, $fullAccess): NewApiToken {
-            $new = $this->issuer->issue($user, $team, $role, $name, $abilities, $expiresInDays, $client, $actor->ip, fullAccess: $fullAccess);
+        return DB::transaction(function () use ($user, $team, $name, $abilities, $expiresInDays, $client, $actor, $fullAccess): NewApiToken {
+            $new = $this->issuer->issue($user, $team, $user, $name, $abilities, $expiresInDays, $client, $actor->ip, fullAccess: $fullAccess);
 
             $this->audit->handle(new AuditEntryData(
                 action: AuditAction::ApiTokenCreated,

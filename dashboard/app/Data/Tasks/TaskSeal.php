@@ -18,7 +18,9 @@ use Spatie\LaravelData\Data;
  *   a temporary access;
  * - `destination` → `spec.destination.credentials` of a backup destination;
  * - `restoreRuntimeEnv` → `spec.runtime.env`: POSTGRES_USER/PASSWORD/DB of
- *   the database a point-in-time restore replays into.
+ *   the database a point-in-time restore replays into;
+ * - `databasePassword` → `spec.password` and `spec.other` of a password
+ *   change (D180).
  */
 final class TaskSeal extends Data
 {
@@ -32,5 +34,7 @@ final class TaskSeal extends Data
         public ?int $destination = null,
         /** service_instances.id of the database a point-in-time restore replays into */
         public ?int $restoreRuntimeEnv = null,
+        /** database_password_runs.id whose passwords a `db_password` task gets */
+        public ?int $databasePassword = null,
     ) {}
 }

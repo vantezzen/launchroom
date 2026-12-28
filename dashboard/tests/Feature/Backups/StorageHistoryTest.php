@@ -228,6 +228,7 @@ test('a failing storage says why', function (?string $error, ?DestinationErrorKi
     'denied' => ['Access Denied', DestinationErrorKind::WrongCredentials],
     'no bucket' => ['NoSuchBucket: The specified bucket does not exist', DestinationErrorKind::BucketMissing],
     'dns' => ['dial tcp: lookup s3.example.com: no such host', DestinationErrorKind::Unreachable],
+    'plain http' => ['backup: plain http endpoint minio.local:9000 is not allowed, use an https endpoint', DestinationErrorKind::NeedsHttps],
     'other' => ['restic is not installed in this dashboard image.', DestinationErrorKind::Other],
 ]);
 

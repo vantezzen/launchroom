@@ -7,6 +7,7 @@ namespace App\Support\Templates;
 use App\Data\Blueprints\BlueprintService;
 use App\Data\Blueprints\BlueprintVariable;
 use App\Data\Blueprints\ProjectBlueprint;
+use App\Data\Templates\TemplateFirstStepData;
 use App\Data\Templates\TemplateInputData;
 use App\Data\Templates\TemplateSignInData;
 use App\Drivers\DatabaseEngines\ConnectionPart;
@@ -62,7 +63,7 @@ final class TemplateCompiler
 
     public const array INPUT_TYPES = ['text', 'email', 'domain', 'repository'];
 
-    private const array TOP_LEVEL = ['schema', 'id', 'name', 'tagline', 'description', 'category', 'logo', 'website', 'license', 'repositories', 'starter', 'signIn', 'notes', 'inputs', 'services', 'configs'];
+    private const array TOP_LEVEL = ['schema', 'id', 'name', 'tagline', 'description', 'category', 'logo', 'website', 'license', 'repositories', 'starter', 'signIn', 'firstStep', 'notes', 'inputs', 'services', 'configs'];
 
     /** Upstream repositories that recommend this template when pasted (D70). */
     public const int MAX_REPOSITORIES = 4;
@@ -185,6 +186,13 @@ final class TemplateCompiler
             }
         }
 
+        $firstStep = array_key_exists('firstStep', $data) ? self::firstStep($data['firstStep']) : null;
+
+        if (is_string($firstStep)) {
+            $problems[] = $firstStep;
+            $firstStep = null;
+        }
+
         $inputs = [];
 
         foreach (is_array($data['inputs'] ?? null) ? $data['inputs'] : [] as $index => $input) {
@@ -260,7 +268,7 @@ final class TemplateCompiler
             throw new TemplateInvalid($problems === [] ? ['The template is incomplete.'] : $problems);
         }
 
-        return new TemplateDefinition($id, $name, $tagline, $description, $category, $logo, $website, $license, $inputs, $services, YamlLineIndex::of($yaml), $notes, $configs, $repositories, is_string($starter) ? $starter : null, $signIn);
+        return new TemplateDefinition($id, $name, $tagline, $description, $category, $logo, $website, $license, $inputs, $services, YamlLineIndex::of($yaml), $notes, $configs, $repositories, is_string($starter) ? $starter : null, $signIn, $firstStep);
     }
 
     /**
@@ -591,5 +599,33 @@ final class TemplateCompiler
         : (($part = ConnectionPart::tryFrom($m[2])) === null ? null : $engines->for($engine)->exportedKey($part));
 
         return $export === null ? null : "\${{{$key}.{$export}}}";
+    }
+
+    /**
+     * What to do once the app runs (D185): the step, or the problem with it.
+     */
+    private static function firstStep(mixed $raw): TemplateFirstStepData|string
+    {
+        if (! is_array($raw) || array_diff(array_keys($raw), ['title', 'text', 'open']) !== []) {
+            return 'firstStep takes a title, an optional text and an optional open.';
+        }
+
+        $title = $raw['title'] ?? null;
+        $text = $raw['text'] ?? null;
+        $open = $raw['open'] ?? null;
+
+        if (! is_string($title) || trim($title) === '' || mb_strlen($title) > TemplateFirstStepData::MAX_TITLE) {
+            return 'firstStep.title must be text of 1 to '.TemplateFirstStepData::MAX_TITLE.' characters.';
+        }
+
+        if ($text !== null && (! is_string($text) || trim($text) === '' || mb_strlen($text) > TemplateFirstStepData::MAX_TEXT)) {
+            return 'firstStep.text must be text of 1 to '.TemplateFirstStepData::MAX_TEXT.' characters.';
+        }
+
+        if ($open !== null && $open !== TemplateFirstStepData::LOGS && (! is_string($open) || preg_match(TemplateFirstStepData::PATH, $open) !== 1)) {
+            return 'firstStep.open must be a path on the app such as /setup, or logs.';
+        }
+
+        return new TemplateFirstStepData(trim($title), $text === null ? null : trim((string) preg_replace('/\s+/', ' ', $text)), $open);
     }
 }

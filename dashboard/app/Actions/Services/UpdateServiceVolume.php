@@ -15,6 +15,7 @@ use App\Models\ServiceInstance;
 use App\Models\Volume;
 use App\Models\VolumeMount;
 use App\Services\Volumes\StagedVolumes;
+use App\Support\Audit\AuditNames;
 use App\Support\Services\ConfigFileRules;
 use App\Support\Services\VolumeMountRules;
 use Illuminate\Support\Facades\DB;
@@ -90,7 +91,7 @@ final readonly class UpdateServiceVolume
                 teamId: $instance->team_id,
                 subjectType: 'service',
                 subjectId: $instance->service->public_id,
-                meta: ['volume' => $volume->public_id, 'from' => $before, 'to' => $path, 'instance' => $instance->public_id],
+                meta: [...AuditNames::instance($instance), 'volume' => $volume->public_id, 'from' => $before, 'to' => $path, 'instance' => $instance->public_id],
             ));
             CanvasChanged::forInstance($instance);
 

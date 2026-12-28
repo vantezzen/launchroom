@@ -73,15 +73,26 @@ final readonly class ExternalValues
      */
     public function current(ServiceInstance $instance): array
     {
-        $instance->loadMissing('environment.project', 'service');
-        $environment = $instance->environment;
-        $values = [];
+        $instance->loadMissing('environment.project');
 
-        foreach ($this->rows($instance->service, $environment) as $row) {
-            $values[$row->key] = $this->variables->plaintext($environment->project, $row);
+        return array_map(fn (Variable $row): string => $this->variables->plaintext($instance->environment->project, $row), $this->stored($instance));
+    }
+
+    /**
+     * The rows behind {@see current()}.
+     *
+     * @return array<string, Variable>
+     */
+    public function stored(ServiceInstance $instance): array
+    {
+        $instance->loadMissing('environment', 'service');
+        $rows = [];
+
+        foreach ($this->rows($instance->service, $instance->environment) as $row) {
+            $rows[$row->key] = $row;
         }
 
-        return $values;
+        return $rows;
     }
 
     /**

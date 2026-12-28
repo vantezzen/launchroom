@@ -38,7 +38,7 @@ Workers run the app's image and get its `APP_URL`, `DOMAIN` and database connect
 ### Databases and files
 
 - **SQLite**: a Laravel app without `DB_CONNECTION` uses SQLite, whose file is reset on every deploy. When you import such an app, launchroom preselects a PostgreSQL database. Untick it to keep SQLite. The plan warns as long as no database is configured.
-- **Uploads**: when your code stores uploads on a local disk (`Storage::disk('public')`, `->store()`, Livewire or Filament uploads), **Keep files across deploys** offers a volume at `/app/storage/app`. A service with a volume runs as one replica.
+- **Uploads**: when your code stores uploads on a local disk (`Storage::disk('public')`, `->store()`, Livewire or Filament uploads), **Keep files across deploys** offers a volume at `/app/storage/app`. A service with a volume runs as one replica and is offline for a few seconds on each deploy. To avoid that, switch on **Two copies during a deploy** under **Settings → Deploy → Rollout**, or use an S3-compatible disk instead of the volume.
 - **Sessions**: when sessions are stored in files, the plan warns. Settings → Scaling warns before you add a second replica with file sessions, a file cache or a worker running `schedule:work`.
 
 ## What you might still do

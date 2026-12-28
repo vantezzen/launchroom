@@ -45,6 +45,19 @@
 #                          Without a terminal and without this flag the
 #                          installer changes nothing and says how to add it.
 #   --no-harden            never offer basic hardening (also LR_HARDEN=0)
+#   --recommended          answer every question about this server with the
+#                          recommended choice (also LR_RECOMMENDED=1): sets
+#                          --install-docker, --raise-inotify,
+#                          --allow-buildkit-userns, --create-swap and --harden,
+#                          each only where this server needs it, and lists the
+#                          changes before the first one. --no-install-docker,
+#                          --no-harden and --harden=… win. SSH logins stay as
+#                          they are.
+#   --first-boot           the installer runs unattended while the server starts
+#                          (also LR_FIRST_BOOT=1; detected under cloud-init):
+#                          installs into /root/launchroom unless --dir says
+#                          otherwise, doesn't print the setup link into the
+#                          boot log, and leaves a message for the next login
 #   --skip-port-check      install even though 80/443 are taken (the dashboard is
 #                          then only reachable on 127.0.0.1:8000)
 #   --side-by-side         install beside another platform whose proxy holds 80
@@ -94,7 +107,9 @@
 # files and the database first and goes back to them if anything fails.
 #
 # Nothing is written outside the install folder, with five exceptions the
-# installer asks about first (or that a flag allows):
+# installer asks about first (or that a flag allows), and on a first boot
+# /etc/profile.d/launchroom-setup.sh, the message at login, which goes away
+# when the setup link is created:
 #   - Docker itself, when it is missing (Docker's official script).
 #   - /etc/sysctl.d/60-launchroom-inotify.conf, when the kernel's inotify limits
 #     are below what launchroom needs (fs.inotify.max_user_watches >= 65536,
@@ -158,9 +173,13 @@ NO_INSTALL_DOCKER="${LR_NO_INSTALL_DOCKER:-0}"
 RAISE_INOTIFY="${LR_RAISE_INOTIFY:-0}"
 ALLOW_BUILDKIT_USERNS="${LR_BUILDKIT_APPARMOR:-0}"
 CREATE_SWAP="${LR_CREATE_SWAP:-0}"
+# The recommended answer to every question about this server (D179).
+RECOMMENDED="${LR_RECOMMENDED:-0}"
 # Basic hardening (D164): "" = ask on a new install, none = never, or the
 # measures to turn on without asking ("updates fail2ban"); --harden or LR_HARDEN.
 HARDEN=""
+# Run by cloud-init on the first boot (detected; --first-boot forces it).
+FIRST_BOOT="${LR_FIRST_BOOT:-0}"
 
 # Test seams (deploy/test/install-sh-test.sh): the terminal prompts are read
 # from, and a folder standing in for / (for /proc/sys, /proc/meminfo,
@@ -176,11 +195,13 @@ HOST_ROOT="${LR_TEST_ROOT:-}"
 #include lib/release.sh
 #include lib/host.sh
 #include lib/ports.sh
+#include lib/apt.sh
 #include lib/docker.sh
 #include lib/inotify.sh
 #include lib/apparmor.sh
 #include lib/swap.sh
 #include lib/hardening.sh
+#include lib/recommended.sh
 #include lib/health.sh
 #include lib/install/args.sh
 #include lib/install/checks.sh
@@ -192,6 +213,7 @@ HOST_ROOT="${LR_TEST_ROOT:-}"
 #include lib/install/restore.sh
 #include lib/install/move.sh
 #include lib/install/update.sh
+#include lib/install/first-boot.sh
 #include lib/install/finish.sh
 
 # plan_steps [TITLE…]: the steps after the current one, TITLEs first (an
@@ -214,10 +236,12 @@ plan_steps() {
 
 main() {
 	parse_args "$@"
+	first_boot_init
 	umask 077
 	ui_init "launchroom installer"
 	check_root
 	ui_start
+	first_boot_started
 	plan_steps "Checking this server"
 	step "Checking this server"
 	check_prerequisites

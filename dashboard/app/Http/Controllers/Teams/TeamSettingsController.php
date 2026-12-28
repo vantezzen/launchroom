@@ -17,6 +17,7 @@ use App\Models\Membership;
 use App\Models\Team;
 use App\Models\TeamInvitation;
 use App\Models\User;
+use App\Support\Auth\OutgoingMail;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -59,6 +60,8 @@ final class TeamSettingsController extends Controller
             'members' => $members,
             'invitations' => $invitations,
             'canManageMembers' => $canManage,
+            'mailConfigured' => OutgoingMail::configured(),
+            'canSetUpEmail' => Gate::allows('manageInstance'),
             'consoleRecording' => [
                 'enabled' => $team->settings->recordConsoleSessions,
                 'canChange' => Gate::allows('update', $team),

@@ -17,6 +17,7 @@ use App\Enums\ConnectionMode;
 use App\Enums\ConnectionStyle;
 use App\Enums\EnvironmentKind;
 use App\Enums\ServiceKind;
+use App\Enums\VariableExposure;
 use App\Enums\VariableType;
 use App\Events\CanvasChanged;
 use App\Exceptions\DomainRuleViolation;
@@ -51,8 +52,9 @@ use App\Support\External\ExternalPresetVariables;
  *   previews get values (staging's, by default).
  *
  * The suggestion is found again from the stored variables by its id: the
- * browser never sends a value. The check runs after the commit. Audited
- * with names only.
+ * browser never sends a value. A secret stays one, also where the preset
+ * shows the field, unless the person may reveal it (docs/09 R9). The check
+ * runs after the commit. Audited with names only.
  */
 final readonly class MoveVariablesToExternalService
 {
@@ -77,8 +79,13 @@ final readonly class MoveVariablesToExternalService
         $preset = $suggestion->preset;
         $source = new ExternalSource($preset->id);
         $moved = [];
+        // Asked before the move deletes the apps' rows.
+        $secrets = array_map(static fn (array $entry): array => array_keys(array_filter(
+            $entry['secrets'],
+            static fn (array $rows): bool => ! ExternalServiceCheck::mayUse($user, $rows),
+        )), $suggestion->environments);
 
-        $node = $this->variables->write($project, function () use ($project, $suggestion, $source, $user, $actor, &$moved): Service {
+        $node = $this->variables->write($project, function () use ($project, $suggestion, $source, $user, $actor, $secrets, &$moved): Service {
             $node = $this->createService->handle($project, new CreateServiceData(
                 name: $suggestion->preset->defaultName(),
                 kind: ServiceKind::External,
@@ -89,7 +96,7 @@ final readonly class MoveVariablesToExternalService
                 $entry = $suggestion->environments[$environment->id];
 
                 try {
-                    $rows = $this->presets->rows($source, $entry['fields']);
+                    $rows = $this->presets->rows($source, $entry['fields'], $secrets[$environment->id]);
                 } catch (DomainRuleViolation) {
                     // A value the preset refuses (not an email address): it stays on the apps.
                     continue;
@@ -125,7 +132,8 @@ final readonly class MoveVariablesToExternalService
             $instance = ServiceInstance::query()->where('service_id', $node->id)->where('environment_id', $environment->id)->first();
 
             if ($instance instanceof ServiceInstance) {
-                $instance->forceFill(['external_check' => $this->check->check($source, $this->values->current($instance))])->save();
+                $mayLogIn = array_intersect(ExternalServiceCheck::LOGIN, $secrets[$environment->id]) === [];
+                $instance->forceFill(['external_check' => $this->check->check($source, $this->values->current($instance), $mayLogIn, in_array('SMTP_HOST', $secrets[$environment->id], true))])->save();
             }
         }
 
@@ -208,6 +216,8 @@ final readonly class MoveVariablesToExternalService
             return;
         }
 
+        $secret = Variable::query()->where('service_id', $node->id)->whereNull('connection_id')->where('type', VariableType::Secret->value)->pluck('key')->all();
+
         $rows = Variable::query()
             ->where('project_id', $project->id)
             ->where('service_id', $service->id)
@@ -230,6 +240,11 @@ final readonly class MoveVariablesToExternalService
             }
 
             if ($into === [] || $row->references !== []) {
+                continue;
+            }
+
+            // A variable the browser reads can't point to a secret: it keeps its value.
+            if (VariableExposure::isBrowserInlined($row->key) && in_array($refs[$row->key], $secret, true)) {
                 continue;
             }
 

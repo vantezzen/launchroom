@@ -37,7 +37,7 @@ Even if the control plane were fully compromised, it must not be able to turn a 
 - seccomp and Docker's default AppArmor profile stay on. A container can't pick another AppArmor profile.
 - Network isolation is applied before any container starts. If it can't be applied, nothing starts.
 
-Relaxing any of this (for example to allow a GPU) is only possible in a local file on the server itself, which needs host access to edit.
+There is no setting that relaxes this, neither in the dashboard nor on the server. Services can't use a GPU, a USB device, a folder of the server or its network directly. Software that needs one of these has to run outside launchroom.
 
 ### dockerd-guard
 
@@ -65,14 +65,33 @@ The restriction stays on for the rest of the server. dockerd-guard allows exactl
 - **One network per environment.** Services of production, staging and every preview live on separate Docker networks. A container can't reach another project or environment, the server's other Docker networks, cloud metadata endpoints or private ranges you haven't allowed.
 - **Across servers**, service ports are published only on the private mesh address and only to the servers that need them: servers running the same environment, plus the ones serving its traffic.
 - **The mesh is transport, not trust.** A server on the private WireGuard network can reach a few allowed ports and nothing else. Every instruction is still signed and checked, and database passwords still apply. See [Mesh](/docs/how-it-works/mesh).
-- Databases, the registry and launchroomd are never reachable from the internet unless an admin makes a database public.
+- Databases, the registry and launchroomd are never reachable from the internet. [Temporary access](/docs/observability/temporary-access) opens a database for the addresses you allow, for up to 4 hours.
+
+### Reach a device on your network
+
+Apps can't reach your local network, for example a NAS or a database on another machine. To allow it on one server, add the address to the `.env` in that server's install folder (`launchroom` on the main server, `launchroomd` on others):
+
+```sh title=".env"
+LR_FIREWALL_ALLOW_PRIVATE=192.168.1.20/32
+```
+
+Then run `docker compose up -d launchroomd` in that folder. Separate several addresses with commas. A range such as `192.168.1.0/24` also works.
+
+This opens the address to more than one app:
+
+- Every app, preview and build on that server can reach it, on every port. That includes code from pull requests.
+- Imports and git clones on that server can use it, and imports may use plain `http://` there.
+
+List only the addresses you need, and keep a password on the device. The setting never opens cloud metadata, launchroom's private network, other environments, other Docker networks, the server's own ports or attached network storage. The dashboard can't change it.
+
+With a malformed value, such as an address without `/32`, launchroomd doesn't start. Your apps keep running, but the server takes no changes until you correct it. `docker compose logs launchroomd` shows the reason.
 
 ## Secrets
 
 - **Encrypted at rest with envelope encryption.** Each project has its own data key, wrapped by a key-encryption key that lives in a file on the control plane, not in the database. Git provider tokens, DNS tokens, backup credentials and webhook secrets use the same scheme.
 - **Sealed per server.** A secret reaches a server only encrypted to that server's own key, and only if a workload that needs it runs there.
 - **Never in logs.** Secret values are masked in build, deploy and runtime logs (also base64 and URL-encoded forms), redacted from application logs, and never written to the audit log.
-- **Revealing is deliberate.** Showing a secret value needs the reveal permission (owners and admins). Every reveal is audited.
+- **Revealing is deliberate.** Showing a secret value needs a permission: owners and admins have it, and they can give developers one for secrets outside production. Every reveal is audited.
 - **Builds get secrets as build secrets**, never as build arguments, so they don't end up in image layers.
 - Browser-inlined variables like `NEXT_PUBLIC_*` or `VITE_*` may not reference a secret, so a secret can't leak into client-side code by accident.
 
@@ -93,7 +112,7 @@ The restriction stays on for the rest of the server. dockerd-guard allows exactl
 
 - Accounts by invitation only, [two-factor and passkeys](/docs/teams-and-security/two-factor), rate limits on sign-in.
 - [Roles](/docs/teams-and-security/teams-and-roles) per team, checked on every request. Resources of another team return not found.
-- [API tokens](/docs/reference/api) are bound to one team, expire within a year, and can never do more than their owner.
+- [API tokens](/docs/reference/api) are bound to one team, expire within a year, and can never do more than their owner. One opt-in permission lets [`launchroom run`](/docs/projects/work-locally#databases) open databases outside production. Tokens never open one in production.
 - A tamper-evident [audit log](/docs/teams-and-security/audit-log) that you can forward elsewhere.
 
 ## Signed releases

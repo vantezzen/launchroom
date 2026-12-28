@@ -68,13 +68,13 @@ A backup destination is any S3-compatible bucket: Amazon S3, Cloudflare R2, Back
 | Bucket | The bucket's name |
 | Region | The provider's region, or `auto` |
 | Folder (optional) | A prefix inside the bucket, so several teams or instances can share one bucket. Up to 200 characters, without `..`. Two destinations can't use the same bucket and folder |
-| Access key ID, Secret access key | Credentials that can read, write, list and delete in the bucket |
+| Access key ID, Secret access key | Credentials that can read, write, list and delete in the bucket. Enter them again when you change the endpoint |
 
-launchroom tests the destination right away by opening (and on first use, creating) the restic repository, then shows "Connected". When the test fails, it names the cause and the fix: wrong keys, wrong repository password, bucket not found, or not reachable. Credentials and the generated repository password are encrypted at rest and handed to a server only for the backup task that needs them.
+launchroom tests the destination right away by opening (and on first use, creating) the restic repository, then shows "Connected". When the test fails, it names the cause and the fix: wrong keys, wrong repository password, bucket not found, an endpoint without https, or not reachable. Credentials and the generated repository password are encrypted at rest and handed to a server only for the backup task that needs them.
 
 Step-by-step guides: [Cloudflare R2](/docs/databases/backups-cloudflare-r2) and [Hetzner Object Storage](/docs/databases/backups-hetzner).
 
-Endpoints must be public `https://` addresses. An instance owner can allow a destination on a private network (a NAS or a MinIO on your LAN), which also allows plain `http://`. The override is audited. Moving the endpoint, bucket or folder later starts a new backup repository there.
+Endpoints must be public `https://` addresses. An instance owner can allow a destination on a private network (a NAS or a MinIO on your LAN). It needs `https://` too, because your servers refuse plain `http://`. A destination saved with `http://` in an earlier version shows **Needs https**: choose **Change the connection** on its card and enter an `https://` endpoint. The override is audited. Moving the endpoint, bucket or folder later starts a new backup repository there.
 
 ### Remove a destination
 

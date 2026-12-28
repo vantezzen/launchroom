@@ -90,7 +90,7 @@ final readonly class ServiceVariablesView
         $parent = $spec->parentOf($serviceSpec);
         $inherited = $spec->inheritedConnectionVariables($serviceSpec);
         $fromApp = $spec->parentVariables($serviceSpec);
-        $ids = [...array_keys($serviceSpec->variables), ...array_keys($serviceSpec->connectionVariables), ...array_keys($inherited), ...array_keys($fromApp)];
+        $ids = [...array_keys($serviceSpec->variables), ...array_keys($serviceSpec->connectionVariables), ...array_keys($inherited), ...array_keys($fromApp), ...array_keys($spec->sharedVariables)];
         /** @var array<string, Variable> $models */
         $models = Variable::query()
             ->where('project_id', $project->id)
@@ -104,7 +104,6 @@ final readonly class ServiceVariablesView
         $environmentNames = $environments->mapWithKeys(static fn (Environment $env): array => [$env->id => $env->name])->all();
         $environmentIds = $environments->mapWithKeys(static fn (Environment $env): array => [$env->id => $env->public_id])->all();
 
-        $canRevealSecrets = Gate::forUser($user)->allows('revealSecrets', [Variable::class, $project]);
         $winners = [];
 
         foreach ($spec->variablesInPrecedence($serviceSpec) as $variable) {
@@ -139,6 +138,12 @@ final readonly class ServiceVariablesView
         $shared = [];
 
         foreach ($spec->sharedVariables as $id => $variable) {
+            $model = $models[$id] ?? null;
+
+            if ($model === null) {
+                continue;
+            }
+
             $isSecret = $variable->type === VariableType::Secret;
             $value = $isSecret ? null : $this->keyring->decryptVariable($project, $variable->id, $variable->version, $variable->ciphertext);
             $result = $value === null ? null : $preview->preview(VariableResolver::SHARED, $variable->key, $value);
@@ -152,6 +157,10 @@ final readonly class ServiceVariablesView
                 errors: $result['errors'] ?? [],
                 used: in_array($id, $serviceSpec->sharedVariableIds, true),
                 exposure: $variable->exposure,
+                exposureOverridden: $model->exposure_override !== null,
+                browserInlined: VariableExposure::isBrowserInlined($variable->key),
+                targets: $this->chips($model, $environmentNames, $environmentIds),
+                canEdit: Gate::forUser($user)->allows('update', $model),
             );
         }
 
@@ -179,7 +188,6 @@ final readonly class ServiceVariablesView
                 ->map(static fn (Environment $env): EnvironmentOptionData => new EnvironmentOptionData($env->public_id, $env->name, $env->kind))
                 ->all()),
             canWrite: $stagedRemoval === null && Gate::allows('create', [Variable::class, $project]),
-            canRevealSecrets: $canRevealSecrets,
             secretPlaceholder: self::SECRET_PLACEHOLDER,
             usedBy: $this->processes($spec, $serviceSpec),
             databases: $stagedRemoval === null ? $this->unusedDatabases($spec, $serviceSpec) : [],
@@ -345,14 +353,7 @@ final readonly class ServiceVariablesView
             errors: $result['errors'] ?? [],
             connection: $connection,
             overridden: ($winners[$variable->key] ?? $variable->id) !== $variable->id,
-            targets: $connection !== null || $inheritedFrom instanceof ServiceSpec ? [] : array_values($model->targets->map(static fn (VariableTarget $target): VariableTargetChipData => new VariableTargetChipData(
-                environmentId: $target->environment_id === null ? null : ($environmentIds[$target->environment_id] ?? null),
-                label: $target->all_previews
-                    ? ($target->branch_pattern === null ? 'All previews' : "Previews: {$target->branch_pattern}")
-                    : ($environmentNames[$target->environment_id ?? 0] ?? 'Unknown'),
-                allPreviews: $target->all_previews,
-                branchPattern: $target->branch_pattern,
-            ))->all()),
+            targets: $connection !== null || $inheritedFrom instanceof ServiceSpec ? [] : $this->chips($model, $environmentNames, $environmentIds),
             // A secret the file requires keeps its value in the dashboard.
             canEdit: ! $inheritedFrom instanceof ServiceSpec && Gate::forUser($user)->allows('update', $model) && (! in_array($variable->key, $managed, true) || $isSecret),
             canReveal: Gate::forUser($user)->allows('reveal', $model),
@@ -364,6 +365,25 @@ final readonly class ServiceVariablesView
                 && ($winners[$variable->key] ?? $variable->id) === $variable->id
                 && ! hash_equals($running[$variable->key] ?? "\0absent", $raw),
         );
+    }
+
+    /**
+     * Where a row applies.
+     *
+     * @param  array<int, string>  $environmentNames
+     * @param  array<int, string>  $environmentIds
+     * @return list<VariableTargetChipData>
+     */
+    private function chips(Variable $model, array $environmentNames, array $environmentIds): array
+    {
+        return array_values($model->targets->map(static fn (VariableTarget $target): VariableTargetChipData => new VariableTargetChipData(
+            environmentId: $target->environment_id === null ? null : ($environmentIds[$target->environment_id] ?? null),
+            label: $target->all_previews
+                ? ($target->branch_pattern === null ? 'All previews' : "Previews: {$target->branch_pattern}")
+                : ($environmentNames[$target->environment_id ?? 0] ?? 'Unknown'),
+            allPreviews: $target->all_previews,
+            branchPattern: $target->branch_pattern,
+        ))->all());
     }
 
     /**

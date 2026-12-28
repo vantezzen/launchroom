@@ -77,7 +77,8 @@ final readonly class DaemonTasks
      * snapshot, a second import, a release command run twice, a session) is
      * attempted once and reports its failure; exports write idempotent
      * chunks; a self-update may be completed by the restarted daemon after
-     * its lease expired; inventories only read.
+     * its lease expired; inventories only read. A replay of archived changes
+     * is a restore that may start over (BackupTasks::pointInTimeRestore).
      */
     public static function attempts(DaemonTaskType $type): int
     {
@@ -90,7 +91,7 @@ final readonly class DaemonTasks
             DaemonTaskType::BackupSnapshots, DaemonTaskType::VerifyRestore, DaemonTaskType::Logs, DaemonTaskType::Session,
             DaemonTaskType::DbImport, DaemonTaskType::VolumeImport, DaemonTaskType::Access, DaemonTaskType::InspectContainer,
             DaemonTaskType::Cleanup, DaemonTaskType::CertRetry, DaemonTaskType::Hibernation, DaemonTaskType::CronRequest,
-            DaemonTaskType::HostInspection, DaemonTaskType::ServerTest, DaemonTaskType::DbMaintenance, DaemonTaskType::Screenshot,
+            DaemonTaskType::HostInspection, DaemonTaskType::ServerTest, DaemonTaskType::DbMaintenance, DaemonTaskType::DbPassword, DaemonTaskType::Screenshot,
             DaemonTaskType::StorageSetup, DaemonTaskType::VolumeCopy => 1,
         };
     }

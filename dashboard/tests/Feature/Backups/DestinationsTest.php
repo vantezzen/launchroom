@@ -99,7 +99,9 @@ test('endpoints must be public https unless an instance owner allows a private n
     'with path' => ['https://s3.example.com/bucket', false, 'without a bucket'],
     'with credentials' => ['https://user:pw@s3.example.com', false, 'without a bucket'],
     'shell metacharacters' => ['https://s3.example.com;id', false, 'without a bucket'],
-    'LAN with override' => ['http://minio.local:9000', true, null],
+    'LAN with override' => ['https://minio.local:9000', true, null],
+    'plain http on a LAN with override' => ['http://minio.local:9000', true, 'refuse backup destinations over plain http'],
+    'the development S3 server outside local development' => ['http://versitygw:7070', true, 'refuse backup destinations over plain http'],
 ]);
 
 test('allowing a private network is audited', function (): void {
@@ -108,7 +110,7 @@ test('allowing a private network is audited', function (): void {
     $admin->forceFill(['is_instance_owner' => true])->save();
 
     $this->actingAs($admin)
-        ->post(route('backups.destinations.store'), destinationForm(['endpoint' => 'http://versitygw:7070', 'allowPrivateNetwork' => true]))
+        ->post(route('backups.destinations.store'), destinationForm(['endpoint' => 'https://versitygw:7070', 'allowPrivateNetwork' => true]))
         ->assertSessionHasNoErrors();
 
     expect(AuditEvent::query()->where('action', AuditAction::BackupDestinationPrivateNetworkAllowed->value)->count())->toBe(1);
@@ -119,7 +121,7 @@ test('team admins and owners who are not instance owners cannot allow a private 
     $member = memberOf($team, $role);
 
     $this->actingAs($member)
-        ->post(route('backups.destinations.store'), destinationForm(['endpoint' => 'http://169.254.169.254', 'allowPrivateNetwork' => true]))
+        ->post(route('backups.destinations.store'), destinationForm(['endpoint' => 'https://169.254.169.254', 'allowPrivateNetwork' => true]))
         ->assertSessionHasErrors('allowPrivateNetwork');
 
     expect(BackupDestination::query()->count())->toBe(0)
@@ -134,25 +136,41 @@ test('team admins cannot enable the override on update or move a destination tha
     $public = Backups::destination($team, $admin);
 
     $this->actingAs($admin)
-        ->put(route('backups.destinations.update', $public), destinationForm(['endpoint' => 'http://minio.local:9000', 'allowPrivateNetwork' => true]))
+        ->put(route('backups.destinations.update', $public), destinationForm(['endpoint' => 'https://minio.local:9000', 'allowPrivateNetwork' => true]))
         ->assertSessionHasErrors('allowPrivateNetwork');
     expect($public->refresh()->allow_private_network)->toBeFalse();
 
     $this->actingAs($instanceOwner)
-        ->post(route('backups.destinations.store'), destinationForm(['name' => 'LAN', 'endpoint' => 'http://minio.local:9000', 'allowPrivateNetwork' => true]))
+        ->post(route('backups.destinations.store'), destinationForm(['name' => 'LAN', 'endpoint' => 'https://minio.local:9000', 'allowPrivateNetwork' => true]))
         ->assertSessionHasNoErrors();
     $lan = BackupDestination::query()->where('name', 'LAN')->sole();
 
     // Editing other fields keeps the override; pointing it elsewhere doesn't.
     $this->actingAs($admin)
-        ->put(route('backups.destinations.update', $lan), destinationForm(['name' => 'LAN 2', 'endpoint' => 'http://minio.local:9000', 'allowPrivateNetwork' => true, 'accessKeyId' => '', 'secretAccessKey' => '']))
+        ->put(route('backups.destinations.update', $lan), destinationForm(['name' => 'LAN 2', 'endpoint' => 'https://minio.local:9000', 'allowPrivateNetwork' => true, 'accessKeyId' => '', 'secretAccessKey' => '']))
         ->assertSessionHasNoErrors();
     $this->actingAs($admin)
-        ->put(route('backups.destinations.update', $lan), destinationForm(['endpoint' => 'http://nas.local:9000', 'allowPrivateNetwork' => true, 'accessKeyId' => '', 'secretAccessKey' => '']))
+        ->put(route('backups.destinations.update', $lan), destinationForm(['endpoint' => 'https://nas.local:9000', 'allowPrivateNetwork' => true, 'accessKeyId' => '', 'secretAccessKey' => '']))
         ->assertSessionHasErrors('allowPrivateNetwork');
 
-    expect($lan->refresh()->endpoint)->toBe('http://minio.local:9000')
+    expect($lan->refresh()->endpoint)->toBe('https://minio.local:9000')
         ->and($lan->name)->toBe('LAN 2');
+});
+
+test('stored keys aren’t kept for another endpoint', function (): void {
+    $team = Team::factory()->create();
+    $admin = memberOf($team, TeamRole::Admin);
+    $this->actingAs($admin)->post(route('backups.destinations.store'), destinationForm())->assertSessionHasNoErrors();
+    $destination = BackupDestination::query()->where('team_id', $team->id)->sole();
+    $save = fn (array $form) => $this->actingAs($admin)->put(route('backups.destinations.update', $destination), destinationForm($form));
+    $blank = ['accessKeyId' => '', 'secretAccessKey' => ''];
+
+    $save(['endpoint' => 'https://s3.example.com', ...$blank])->assertSessionHasErrors('secretAccessKey');
+    expect($destination->refresh()->endpoint)->toBe('https://abc.r2.cloudflarestorage.com');
+
+    $save(['bucket' => 'other-bucket', ...$blank])->assertSessionHasNoErrors();
+    $save(['endpoint' => 'https://s3.example.com'])->assertSessionHasNoErrors();
+    expect($destination->refresh()->endpoint)->toBe('https://s3.example.com');
 });
 
 test('even with the override, loopback, metadata and control-plane services are refused (M1)', function (string $endpoint): void {
@@ -166,14 +184,14 @@ test('even with the override, loopback, metadata and control-plane services are 
 
     expect(BackupDestination::query()->count())->toBe(0);
 })->with([
-    'loopback' => 'http://127.0.0.1:9000',
-    'metadata' => 'http://169.254.169.254',
-    'unspecified' => 'http://0.0.0.0:9000',
-    'ipv6 loopback-ish' => 'http://localhost:9000',
-    'postgres' => 'http://postgres:5432',
-    'valkey' => 'http://valkey:6379',
-    'reverb' => 'http://reverb:6001',
-    'gcp metadata' => 'http://metadata.google.internal',
+    'loopback' => 'https://127.0.0.1:9000',
+    'metadata' => 'https://169.254.169.254',
+    'unspecified' => 'https://0.0.0.0:9000',
+    'ipv6 loopback-ish' => 'https://localhost:9000',
+    'postgres' => 'https://postgres:5432',
+    'valkey' => 'https://valkey:6379',
+    'reverb' => 'https://reverb:6001',
+    'gcp metadata' => 'https://metadata.google.internal',
 ]);
 
 test('"test destination" re-runs the guard and never contacts a refused endpoint (M1)', function (): void {
@@ -181,7 +199,7 @@ test('"test destination" re-runs the guard and never contacts a refused endpoint
     $admin = memberOf($team, TeamRole::Admin);
     $destination = Backups::destination($team, $admin);
     // A row that predates the rule.
-    $destination->forceFill(['endpoint' => 'http://169.254.169.254', 'allow_private_network' => true])->save();
+    $destination->forceFill(['endpoint' => 'https://169.254.169.254', 'allow_private_network' => true])->save();
 
     $this->actingAs($admin)
         ->post(route('backups.destinations.test', $destination))

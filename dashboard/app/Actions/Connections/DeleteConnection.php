@@ -10,6 +10,7 @@ use App\Data\Audit\AuditEntryData;
 use App\Enums\AuditAction;
 use App\Events\CanvasChanged;
 use App\Models\Connection;
+use App\Support\Audit\AuditNames;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -33,6 +34,7 @@ final readonly class DeleteConnection
                 teamId: $connection->team_id,
                 subjectType: 'connection',
                 subjectId: $connection->public_id,
+                meta: [...AuditNames::service($connection->from), 'to' => $connection->to->public_id, 'toName' => $connection->to->name],
             ));
             CanvasChanged::forProject($connection->project_id);
         });

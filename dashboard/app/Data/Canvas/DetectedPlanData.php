@@ -48,8 +48,10 @@ final class DetectedPlanData extends Data
         'ruby' => 'Ruby', 'go' => 'Go', 'java' => 'Java', 'rust' => 'Rust', 'elixir' => 'Elixir',
     ];
 
-    /** Railpack providers whose apps use Node.js only to build their assets, with the toolchain that is the runtime. */
-    private const array COMPILED = ['golang' => 'go', 'rust' => 'rust'];
+    /** Railpack providers whose apps use Node.js only to build their assets, with the toolchain that runs them. */
+    private const array OWN_RUNTIME = [
+        'golang' => 'go', 'rust' => 'rust', 'php' => 'php', 'python' => 'python', 'ruby' => 'ruby', 'elixir' => 'elixir', 'java' => 'java',
+    ];
 
     /**
      * @param  list<ResolvedPackage>  $packages  toolchain versions and where each came from
@@ -123,8 +125,8 @@ final class DetectedPlanData extends Data
         $packages = $summary->packages ?? [];
         $runtime = null;
 
-        $compiled = self::COMPILED[(string) $summary->provider] ?? null;
-        $runtimes = $compiled === null ? self::RUNTIMES : [$compiled => self::RUNTIMES[$compiled]];
+        $own = self::OWN_RUNTIME[(string) $summary->provider] ?? null;
+        $runtimes = $own === null ? self::RUNTIMES : [$own => self::RUNTIMES[$own]];
 
         foreach ($runtimes as $name => $label) {
             foreach ($packages as $package) {

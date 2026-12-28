@@ -55,41 +55,76 @@ func Render(vars map[string]string, header string) string {
 	return b.String()
 }
 
-// Parse reads KEY=value lines (the subset Render writes, plus comments and
-// single quotes), for tests and `env set` from a file.
+// Parse reads a `.env` file, a person's own included, by the rules of the
+// dashboard's EnvFileParser: comments, `export`, quoted values over several
+// lines, inline comments after unquoted ones. Nothing is expanded. Errors
+// name the line, never its content.
 func Parse(content string) (map[string]string, error) {
 	out := map[string]string{}
-	for n, raw := range strings.Split(content, "\n") {
-		line := strings.TrimSpace(strings.TrimSuffix(raw, "\r"))
+	lines := strings.Split(strings.TrimPrefix(content, "\ufeff"), "\n")
+	for i := 0; i < len(lines); i++ {
+		start := i
+		line := strings.TrimSpace(lines[i])
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
-		line = strings.TrimPrefix(line, "export ")
+		line = strings.TrimSpace(strings.TrimPrefix(line, "export "))
 		key, value, ok := strings.Cut(line, "=")
-		if !ok || !ValidKey(strings.TrimSpace(key)) {
-			return nil, fmt.Errorf("line %d: expected KEY=value", n+1)
-		}
 		key = strings.TrimSpace(key)
-		switch {
-		case strings.HasPrefix(value, `"`):
-			v, err := unquote(value)
-			if err != nil {
-				return nil, fmt.Errorf("line %d: %w", n+1, err)
-			}
-			value = v
-		case strings.HasPrefix(value, `'`) && strings.HasSuffix(value, `'`) && len(value) >= 2:
-			value = value[1 : len(value)-1]
+		if !ok || !ValidKey(key) {
+			return nil, fmt.Errorf("line %d: expected KEY=value", start+1)
 		}
-		out[key] = value
+		value = strings.TrimLeft(value, " \t")
+		if value == "" || !strings.ContainsRune("\"'`", rune(value[0])) {
+			out[key] = unquoted(value)
+			continue
+		}
+		quote := value[0]
+		body := value[1:]
+		end := closingQuote(body, quote)
+		for end < 0 {
+			i++
+			if i == len(lines) {
+				return nil, fmt.Errorf("line %d: unterminated quote", start+1)
+			}
+			body += "\n" + strings.TrimSuffix(lines[i], "\r")
+			end = closingQuote(body, quote)
+		}
+		out[key] = body[:end]
+		if quote == '"' {
+			out[key] = unescape(body[:end])
+		}
 	}
 	return out, nil
 }
 
-func unquote(s string) (string, error) {
-	if len(s) < 2 || !strings.HasSuffix(s, `"`) {
-		return "", fmt.Errorf("unterminated quote")
+// unquoted cuts an inline comment: whitespace followed by '#'.
+func unquoted(value string) string {
+	for i := 1; i < len(value); i++ {
+		if value[i] == '#' && (value[i-1] == ' ' || value[i-1] == '\t') {
+			value = value[:i]
+			break
+		}
 	}
-	s = s[1 : len(s)-1]
+	return strings.TrimSpace(value)
+}
+
+// closingQuote is the index of the quote that ends s, or -1. Only double
+// quotes can be escaped.
+func closingQuote(s string, quote byte) int {
+	for i := 0; i < len(s); i++ {
+		if quote == '"' && s[i] == '\\' {
+			i++
+			continue
+		}
+		if s[i] == quote {
+			return i
+		}
+	}
+	return -1
+}
+
+func unescape(s string) string {
 	var b strings.Builder
 	for i := 0; i < len(s); i++ {
 		c := s[i]
@@ -109,5 +144,5 @@ func unquote(s string) (string, error) {
 			b.WriteByte(s[i])
 		}
 	}
-	return b.String(), nil
+	return b.String()
 }

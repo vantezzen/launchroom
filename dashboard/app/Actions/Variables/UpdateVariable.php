@@ -18,6 +18,7 @@ use App\Models\Variable;
 use App\Models\VariableTarget;
 use App\Services\Variables\VariableStore;
 use App\Services\Variables\VariableTargets;
+use App\Support\Audit\AuditNames;
 use Illuminate\Support\Facades\Gate;
 use Spatie\LaravelData\Optional;
 
@@ -80,7 +81,7 @@ final readonly class UpdateVariable
                 teamId: $variable->team_id,
                 subjectType: 'variable',
                 subjectId: $variable->public_id,
-                meta: ['key' => $variable->key, 'value_changed' => ! $update->value instanceof Optional],
+                meta: [...AuditNames::variable($project, $variable->service), 'key' => $variable->key, 'value_changed' => ! $update->value instanceof Optional],
             ));
 
             return $variable;
@@ -123,7 +124,7 @@ final readonly class UpdateVariable
             teamId: $variable->team_id,
             subjectType: 'variable',
             subjectId: $copy->public_id,
-            meta: ['key' => $key, 'value_changed' => ! $update->value instanceof Optional, 'split_from' => $variable->public_id, 'environment' => $environment->public_id],
+            meta: [...AuditNames::environment($environment), ...AuditNames::variable($project, $variable->service), 'key' => $key, 'value_changed' => ! $update->value instanceof Optional, 'split_from' => $variable->public_id],
         ));
 
         return $copy;

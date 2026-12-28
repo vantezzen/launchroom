@@ -16,7 +16,9 @@
         "clone",
         "ssh_key",
         "session",
-        "access"
+        "access",
+        "db_password",
+        "db_password_other"
       ]
     },
     "token": {

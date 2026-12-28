@@ -12,6 +12,7 @@ use App\Data\Protocol\V1\BuildSummary;
 use App\Enums\DaemonTaskStatus;
 use App\Enums\EnvironmentKind;
 use App\Enums\PlanPreviewStatus;
+use App\Enums\TaskFailureClass;
 use App\Exceptions\DomainRuleViolation;
 use App\Exceptions\GitHeadUnavailable;
 use App\Models\DaemonTask;
@@ -125,10 +126,11 @@ final readonly class PlanPreviewer
                 PlanPreviewStatus::Failed,
                 $failureSummary instanceof BuildSummary ? DetectedPlanData::fromSummary($failureSummary) : null,
                 match (true) {
-                    $task->status === DaemonTaskStatus::Failed => 'Detection failed: '.mb_substr($task->error ?? 'the plan task failed', 0, 500),
+                    $task->status === DaemonTaskStatus::Failed => ($task->result?->failure?->failureClass() ?? TaskFailureClass::InternalError)->detectionProblem(),
                     $task->leased_at === null => 'No build server picked up the detection. Check that your build server is online, then retry.',
                     default => 'The detection was cancelled.',
                 },
+                detail: $task->status === DaemonTaskStatus::Failed && $task->error !== null ? mb_substr($task->error, 0, 500) : null,
             ),
         };
     }

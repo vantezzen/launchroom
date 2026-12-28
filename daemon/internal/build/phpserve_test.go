@@ -107,7 +107,7 @@ func TestAdjustPhpServerRefusesUnknownShapes(t *testing.T) {
 	s := &state.BuildSummary{}
 	sink := &lineSink{}
 	adjustPhpPlan(plan("nothing"), phpPlanInput{}, s, sink)
-	if len(s.Warnings) != 1 || s.Warnings[0].Code != "php-server-not-adjusted" || len(sink.lines) != 0 {
+	if len(s.Warnings) != 2 || s.Warnings[0].Code != "php-server-not-adjusted" || s.Warnings[1].Code != "php-start-not-adjusted" || len(sink.lines) != 0 {
 		t.Fatalf("warnings %+v log %q", s.Warnings, sink.lines)
 	}
 
@@ -165,7 +165,7 @@ func TestRailpackLaravelStartScriptIsAdjusted(t *testing.T) {
 	if strings.Contains(sh, "optimize:clear") || strings.Count(sh, laravelStartFallback) != 1 {
 		t.Fatalf("start script:\n%s", sh)
 	}
-	if !strings.Contains(sh, "php artisan storage:link") || !strings.Contains(sh, "docker-php-entrypoint") {
+	if !strings.Contains(sh, "php artisan storage:link") || !strings.Contains(sh, "\nexec docker-php-entrypoint ") {
 		t.Fatalf("start script lost its other steps:\n%s", sh)
 	}
 

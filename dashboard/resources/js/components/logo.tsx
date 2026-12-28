@@ -3,6 +3,7 @@ import {
     Blocks,
     Box,
     Braces,
+    Bug,
     Clock,
     Cloud,
     Cog,
@@ -207,6 +208,7 @@ const marks: Record<string, Mark> = {
     appsmith: { lucide: Blocks, label: 'Appsmith' },
     langfuse: { lucide: Waypoints, label: 'Langfuse' },
     anubis: { lucide: ShieldCheck, label: 'Anubis' },
+    glitchtip: { lucide: Bug, label: 'GlitchTip' },
     // Parts of a stack without a mark of their own (Supabase's services)
     auth: { lucide: KeyRound, label: 'Auth' },
     api: { lucide: Braces, label: 'API' },
@@ -287,12 +289,13 @@ const marks: Record<string, Mark> = {
     s3: { lucide: HardDrive, label: 'S3-compatible storage' },
 };
 
-export type LogoSize = 20 | 32 | 44;
+export type LogoSize = 20 | 32 | 44 | 56;
 
 const tile: Record<LogoSize, { box: string; glyph: number; text: string }> = {
     20: { box: 'size-5 rounded-[5px]', glyph: 12, text: 'text-[9px]' },
     32: { box: 'size-8 rounded-[9px]', glyph: 18, text: 'text-[12px]' },
     44: { box: 'size-11 rounded-[11px]', glyph: 24, text: 'text-[15px]' },
+    56: { box: 'size-14 rounded-[14px]', glyph: 30, text: 'text-[18px]' },
 };
 
 /** Human label for a logo key ("nextjs" → "Next.js"). */

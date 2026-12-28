@@ -114,7 +114,10 @@ function AttentionRow({
 }) {
     const now = useNow(true, 30_000);
     const { status, problem } = item;
-    const remedy = canDeploy ? status.remedy : null;
+    // A retry would repeat what a settings change broke (D176).
+    const undoHref =
+        canDeploy && item.canUndo && problem ? `${problem.href}?undo=1` : null;
+    const remedy = canDeploy && undoHref === null ? status.remedy : null;
     const detail = statusDetail(status, now);
     const panel = services.show({
         project,
@@ -147,6 +150,13 @@ function AttentionRow({
                     <Button variant="ghost" size="sm" asChild>
                         <Link href={problem.href} onClick={onDone}>
                             {problem.link}
+                        </Link>
+                    </Button>
+                )}
+                {undoHref && (
+                    <Button variant="outline" size="sm" asChild>
+                        <Link href={undoHref} onClick={onDone}>
+                            Undo this change
                         </Link>
                     </Button>
                 )}

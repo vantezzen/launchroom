@@ -8,6 +8,8 @@ use App\Data\Backups\RecoveryKitStatusData;
 use App\Data\Projects\ServerReadinessData;
 use App\Data\Servers\ServerData;
 use App\Data\Servers\SmallServerHintData;
+use App\Data\SitePreviews\SitePreviewData;
+use App\Data\Updates\UpdatePreferencesData;
 use App\Enums\Instance\OnboardingScope;
 use Spatie\LaravelData\Data;
 
@@ -68,5 +70,13 @@ final class OnboardingData extends Data
         public bool $besideProxy = false,
         /** A DNS provider is set up for the platform domain (docs/05 §5). */
         public bool $dnsProvider = false,
+        /** Notification channels and who reports an outage of the dashboard (D181). */
+        public OnboardingAlertsData $alerts = new OnboardingAlertsData,
+        /** Automatic updates, part of the backups step; null in a team owner's checklist. */
+        public ?UpdatePreferencesData $updates = null,
+        public bool $canManageBackups = false,
+        public ?string $backupDestinationName = null,
+        /** The live first app's picture (D166). */
+        public ?SitePreviewData $sitePreview = null,
     ) {}
 }

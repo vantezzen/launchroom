@@ -1,11 +1,11 @@
 ---
 title: Move apps from another platform
-description: Move apps from your old platform to launchroom without downtime. What Dokploy, Coolify, Railway, Heroku, Vercel, Netlify, Render, Supabase, Fly.io, CapRover, Portainer and a plain Docker host need for the automatic import, and the steps to move one app at a time from anywhere else, with Umami as the worked example.
+description: Move apps from your old platform to launchroom. Each app keeps running there until you switch its DNS. What Dokploy, Coolify, Railway, Heroku, Vercel, Netlify, Render, Supabase, Fly.io, CapRover, Portainer and a plain Docker host need for the automatic import, and the steps to move one app at a time from anywhere else, with Umami as the worked example.
 ---
 
 launchroom imports whole setups from Dokploy, Coolify, Railway, Heroku, Vercel, Netlify, Render, Supabase, Fly.io, CapRover, Portainer and plain Docker servers: projects, apps, databases with their data, variables, domains and cron jobs. See [Import from another platform](/docs/migrate/import-projects) for how the import works, and the sections below for the token and database access each platform needs: [Dokploy](#dokploy), [Coolify](#coolify), [Railway](#railway), [Heroku](#heroku), [Vercel](#vercel), [Netlify](#netlify), [Render](#render), [Supabase](#supabase), [Fly.io](#fly), [CapRover](#caprover), [Portainer](#portainer) and [a Docker host](#docker_host).
 
-For any other platform, or to move a single app by hand, follow the steps on this page. You move one app at a time. Your old platform keeps serving each app until you switch its DNS, so the app stays online the whole time. For every app:
+For any other platform, or to move a single app by hand, follow the steps on this page. You move one app at a time. Your old platform keeps serving each app until you switch its DNS. For every app:
 
 1. Create it on launchroom without deploying.
 2. Copy its variables.
@@ -28,7 +28,7 @@ The examples move **Umami** (website analytics on PostgreSQL). The same steps wo
 
 How depends on how it runs on your old platform:
 
-- **A common app** such as Umami: open **New project**, choose **Template**, pick it and choose **Create without deploying**. The Umami template adds Umami and a managed PostgreSQL 17 database, connects them and generates `APP_SECRET`.
+- **A common app** such as Umami: open **New project**, type its name, press Enter and choose **Create without deploying**. The Umami template adds Umami and a managed PostgreSQL 17 database, connects them and generates `APP_SECRET`.
 - **A `docker-compose.yml`**: [import the Compose file](/docs/projects/templates-and-compose#import-a-compose-file) without deploying. Well-known database images become managed databases, so you can import their data in the next steps.
 - **Your own code**: [import the repository](/docs/getting-started/first-deploy). launchroom detects how to build it.
 
@@ -377,7 +377,7 @@ Vercel's databases live at Marketplace providers. launchroom finds Postgres data
 - **Vercel Blob.** Public files are copied into a [Bucket service](/docs/databases/buckets) when the project's database is imported with it: launchroom finds their links in that database and fetches each file. Private files stay on Vercel, and the token is copied so the app keeps reaching them. The done page lists the old and new address of the files.
 - **Edge Config.** Its variables are copied, and the app keeps using it on Vercel. Its contents aren't moved.
 - **Branch values.** Values for one Git branch, branch domains and values set only for Development aren't copied. The review lists them.
-- **Path rules.** Redirects, rewrites and headers for single paths are listed in the review as not carried over, as launchroom has no rules per path. Bulk redirects, project routing rules and team variables that aren't linked to a project aren't read.
+- **Path rules.** Redirects, rewrites and headers for single paths are listed in the review as not carried over, as launchroom has no redirects, rewrites or headers per path. Bulk redirects, project routing rules and team variables that aren't linked to a project aren't read.
 
 ### Afterwards
 
@@ -425,7 +425,7 @@ To import only one team, enter its slug under **Team**. Leave it empty to read e
 - **Forms.** The site imports, but its forms stop collecting submissions. Netlify doesn't export past submissions.
 - **Identity, Blobs and build plugins** are noted in the review. Identity users and Blobs contents aren't moved: Netlify Blobs have no API to read them in bulk.
 - **Branch values.** Branch deploy values, values for one branch and values set only for local development aren't copied. The review lists them.
-- **Path rules.** Redirects, rewrites, proxies and headers for single paths are listed in the review as not carried over, as launchroom has no rules per path. A `Basic-Auth` header in `_headers` is dropped and listed.
+- **Path rules.** Redirects, rewrites, proxies and headers for single paths are listed in the review as not carried over, as launchroom has no redirects, rewrites or headers per path. A `Basic-Auth` header in `_headers` is dropped and listed.
 
 ### Afterwards
 

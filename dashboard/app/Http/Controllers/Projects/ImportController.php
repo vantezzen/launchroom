@@ -9,9 +9,12 @@ use App\Actions\Git\AddPublicRepository;
 use App\Actions\Git\CheckPublicRepository;
 use App\Actions\Projects\ImportRepository;
 use App\Contracts\Git\SourceRepository;
+use App\Data\Git\ManifestRedirectData;
 use App\Data\Git\PlanPreviewInputData;
 use App\Data\Git\PublicRepositoryUrlData;
 use App\Data\Git\RepositoryBranchData;
+use App\Data\Projects\AddressPredictionData;
+use App\Data\Projects\AddressPredictionInput;
 use App\Data\Projects\ImportRepositoryData;
 use App\Data\Templates\ServerRoomData;
 use App\Drivers\DatabaseEngines\DatabaseEngines;
@@ -33,6 +36,7 @@ use App\Models\User;
 use App\Queries\TeamServerReadiness;
 use App\Queries\TemplateRoom;
 use App\Services\Canvas\PlanPreviewer;
+use App\Services\Domains\GeneratedDomains;
 use App\Services\Git\GitProviders;
 use App\Services\Git\Providers\GitHub\Exceptions\GitHubRequestFailed;
 use App\Services\Projects\RepositoryInspector;
@@ -57,10 +61,12 @@ final class ImportController extends Controller
         private readonly GitProviders $providers,
     ) {}
 
-    public function create(DatabaseEngines $engines, TemplateCatalog $catalog, TeamServerReadiness $readiness, #[CurrentUser] User $user, #[CurrentTeam] Team $team): Response
+    public function create(Request $request, DatabaseEngines $engines, TemplateCatalog $catalog, TeamServerReadiness $readiness, #[CurrentUser] User $user, #[CurrentTeam] Team $team): Response
     {
         Gate::authorize('create', [Project::class, $team]);
 
+        $canConnectGit = Gate::allows('create', [GitConnection::class, $team]);
+        $example = config('launchroom.new_project.example_repository');
         $app = GitHubApp::query()->where('team_id', $team->id)->oldest('id')->first();
         $connections = GitConnection::query()
             ->where('team_id', $team->id)
@@ -75,9 +81,13 @@ final class ImportController extends Controller
                 ...($app instanceof GitHubApp ? ['github'] : []),
                 ...$connections->map(static fn (GitConnection $connection): string => $connection->provider->value)->all(),
             ])),
-            'installUrl' => $app?->installUrl(),
+            // GitHub passes the state through and comes back to this page (GitHubReturnTo).
+            'installUrl' => $app instanceof GitHubApp ? $app->installUrl().'?state=new-project' : null,
+            // The form that creates the GitHub App, posted to GitHub by the next page view.
+            'githubManifest' => $canConnectGit ? ManifestRedirectData::fromSession($request->session()->get(ManifestRedirectData::SESSION_KEY)) : null,
+            'exampleRepository' => is_string($example) && $example !== '' ? $example : null,
             // Owners and admins connect providers (docs/19 §4); others see who to ask.
-            'canConnectGit' => Gate::allows('create', [GitConnection::class, $team]),
+            'canConnectGit' => $canConnectGit,
             'templates' => $catalog->summaries(),
             'categories' => TemplateCompiler::CATEGORIES,
             'buildServerOnline' => $this->hasBuildServer($team),
@@ -113,6 +123,17 @@ final class ImportController extends Controller
         $repository = $add->handle($team, $user, $data->url, $this->auditActor($request, $user));
 
         return new JsonResponse($repository->pickerData());
+    }
+
+    /**
+     * The free addresses the project would get, by service name. Names only;
+     * nothing is reserved.
+     */
+    public function address(AddressPredictionInput $data, GeneratedDomains $domains, #[CurrentTeam] Team $team): JsonResponse
+    {
+        Gate::authorize('create', [Project::class, $team]);
+
+        return new JsonResponse(new AddressPredictionData($domains->predict($team, $data->name, $data->services)));
     }
 
     /**

@@ -32,14 +32,23 @@ import {
 type Metrics = App.Data.Metrics.ProjectMetricsData;
 type Usage = App.Data.Metrics.ServiceUsageSeriesData;
 type Service = App.Data.Metrics.MetricsServiceData;
-type MetricKey = 'cpu' | 'memory' | 'latency' | 'bandwidth';
+type MetricKey = 'cpu' | 'memory' | 'connections' | 'latency' | 'bandwidth';
 
 const TOP = 3;
+
+const GRID: Record<number, string> = {
+    2: 'grid grid-cols-1 gap-4 sm:grid-cols-2',
+    3: 'grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3',
+    4: 'grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4',
+    5: 'grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5',
+};
 
 /** One plain line under each chart: what it measures. */
 const DESCRIPTION: Record<MetricKey, string> = {
     cpu: 'Processor time your services used, in cores.',
     memory: 'Memory your services held.',
+    connections:
+        'Connections open at the same time, out of what each database allows.',
     latency: 'Time to answer a request: typical (p50) and slow requests (p95).',
     bandwidth: 'Data your services sent to visitors.',
 };
@@ -72,10 +81,17 @@ function sumSeries(series: (number | null)[][]): (number | null)[] {
     });
 }
 
+function connectionShare(usage: Usage): number {
+    const { peak = null, limit = null } = usage.connections ?? {};
+
+    return peak === null || limit === null ? -1 : peak / limit;
+}
+
 /**
  * Project → Analytics → Resources (docs/15 §2.3, D75), in the spirit of a
  * CDN overview: metric cards for CPU and memory, and for services with
- * public traffic latency and bandwidth, each with the range value, a delta
+ * public traffic latency and bandwidth, for databases their connections
+ * (D180), each with the range value, a delta
  * against the period before and the top services as stacked sparklines;
  * the selected card's chart with the deploy markers; then one row per
  * service that filters the view to it. Filtered to one service, CPU and
@@ -161,9 +177,19 @@ export function ProjectResources({
                 (b.requests?.totals.requests ?? 0) -
                 (a.requests?.totals.requests ?? 0),
         );
+    // The fullest database first: it is the one that refuses apps.
+    const databases = usage
+        .filter((s) => s.connections !== null)
+        .sort((a, b) => connectionShare(b) - connectionShare(a));
+    const fullest = databases[0]?.connections ?? null;
+    const outdated = databases.find((s) => s.connections?.updateServer != null)
+        ?.connections?.updateServer;
     const hasTraffic = Boolean(traffic && traffic.totals.requests > 0);
     const selected: MetricKey =
-        picked && (hasTraffic || picked === 'cpu' || picked === 'memory')
+        picked &&
+        (picked === 'latency' || picked === 'bandwidth'
+            ? hasTraffic
+            : picked !== 'connections' || databases.length > 0)
             ? picked
             : 'cpu';
     const seconds = rangeSeconds(range) ?? 0;
@@ -263,6 +289,32 @@ export function ProjectResources({
                 },
             ),
         },
+        ...(databases.length > 0
+            ? [
+                  {
+                      key: 'connections' as const,
+                      label: 'Connections',
+                      value:
+                          fullest?.peak != null
+                              ? fullest.peak.toLocaleString()
+                              : null,
+                      unit:
+                          fullest?.limit != null
+                              ? `of ${fullest.limit.toLocaleString()}${databases.length > 1 ? ` (${databases[0].serviceName})` : ''}`
+                              : undefined,
+                      hint:
+                          outdated != null
+                              ? `Update ${outdated} in Settings → Updates to see them.`
+                              : 'No connections recorded in this range.',
+                      rows: rows(
+                          databases.filter((s) => s.connections?.peak != null),
+                          (s) => s.connections?.used ?? [],
+                          (s) =>
+                              `${s.connections?.peak?.toLocaleString() ?? '–'} of ${s.connections?.limit?.toLocaleString() ?? '–'}`,
+                      ),
+                  },
+              ]
+            : []),
         ...(hasTraffic && traffic
             ? [
                   {
@@ -352,6 +404,16 @@ export function ProjectResources({
                 return {
                     series: usageSeries('memMb', 'Memory'),
                     format: formatMemory,
+                };
+            case 'connections':
+                return {
+                    series: databases.slice(0, 6).map((s, index) => ({
+                        key: s.serviceId,
+                        label: s.serviceName,
+                        slot: index + 1,
+                        points: points(s.connections?.used ?? [], times),
+                    })),
+                    format: (v) => Math.round(v).toLocaleString(),
                 };
             case 'latency':
                 return {
@@ -443,13 +505,7 @@ export function ProjectResources({
                             ))}
                         </div>
                     )}
-                    <div
-                        className={
-                            cards.length > 2
-                                ? 'grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4'
-                                : 'grid grid-cols-1 gap-4 sm:grid-cols-2'
-                        }
-                    >
+                    <div className={GRID[cards.length] ?? GRID[2]}>
                         {cards.map((c) => (
                             <MetricCard
                                 key={c.key}

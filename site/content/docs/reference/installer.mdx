@@ -23,6 +23,8 @@ curl -fsSL https://launchroom.vantezzen.io/install | sudo sh -s -- --dir /srv/la
 | `--bundle DIR` | Use an unpacked bundle instead of downloading one. Not signature-verified: for air-gapped installs and testing. |
 | `--no-public-ip-detect` | Never contact IP echo services, neither the installer nor launchroomd (`LR_PUBLIC_IP_DETECT=off` in `.env`). Needs `--domain`. Set `LR_PUBLIC_IPS=203.0.113.10` (IPv4 and IPv6, comma-separated) in `.env` so the DNS instructions in the dashboard name the right address, then run `docker compose up -d` in the folder. |
 | `--no-hibernation` | Never hibernate services on this server (`LR_HIBERNATION=off` in `.env`). Services that hibernate wake up and stay awake. |
+| `--recommended` | Accept every recommended change to the server without asking: `--install-docker`, `--raise-inotify`, `--create-swap`, `--allow-buildkit-userns` and `--harden`, each only where the server needs it. Lists the changes before the first one. `--no-install-docker`, `--no-harden` and `--harden=…` win. The server installer (Add server) takes it too. Also `LR_RECOMMENDED=1`. |
+| `--first-boot` | For installs from a [start script](/docs/getting-started/get-a-server#start-script): installs into `/root/launchroom` unless `--dir` says otherwise, keeps the setup link out of the boot log and leaves a message for the next login. Detected under cloud-init. Also `LR_FIRST_BOOT=1`. |
 | `--install-docker` | When Docker is missing, install it with Docker's official script without asking. For installs without a terminal. Also `LR_INSTALL_DOCKER=1`. |
 | `--no-install-docker` | Never install Docker: stop with instructions when it's missing. Also `LR_NO_INSTALL_DOCKER=1`. |
 | `--raise-inotify` | Raise low inotify limits without asking. For installs without a terminal. Also `LR_RAISE_INOTIFY=1`. |
@@ -61,6 +63,10 @@ What the commands print (Docker's install script, image downloads, container sta
 install folder, appended on every run. Before the folder exists, it goes to a temporary file, and an error names it.
 When a step fails, the installer shows the last 20 lines of that step's output, then the error. The log never contains
 your secrets or the setup link.
+
+An install from a start script (cloud-init) doesn't print the setup link at all, because cloud-init keeps the output in
+`/var/log/cloud-init-output.log` and many providers show it on their site. Log in and run `./launchroom setup-token` in the
+install folder instead.
 
 `NO_COLOR=1` turns colours off; the symbols (✓ done, ✗ failed, ! warning) stay. A terminal narrower than 40 columns
 gets the plain lines.

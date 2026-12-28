@@ -11,6 +11,7 @@ use App\Models\Server;
 use App\Services\Backups\BackupSubjects;
 use App\Services\Backups\BackupTasks;
 use App\Services\Backups\DatabaseWorkloads;
+use App\Services\Backups\DataToRestore;
 use App\Services\Backups\DestinationSecrets;
 use App\Services\Backups\Process\ResticCli;
 use App\Services\Backups\Process\ResticTarget;
@@ -50,6 +51,11 @@ final readonly class RunBackupMaintenance
         $instance = $schedule->serviceInstance;
 
         if ($instance === null || ! $schedule->retention->keepsSomething()) {
+            return;
+        }
+
+        // Nothing is forgotten while its data isn't back: every backup may still be needed.
+        if (DataToRestore::isUnderWay($instance) || DataToRestore::isMissing($instance)) {
             return;
         }
 

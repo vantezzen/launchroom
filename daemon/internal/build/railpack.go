@@ -73,6 +73,32 @@ func limitNodeBuild(p *rpplan.BuildPlan, name string, resources buildkitd.Resour
 	}
 }
 
+// scriptShellVar is npm's script-shell setting; pnpm up to 10 and npx read it too.
+const scriptShellVar = "NPM_CONFIG_SCRIPT_SHELL"
+
+// runScriptsInBash makes package managers run package.json scripts in bash
+// in the app container (docs/04 §8 Stopping). npm and pnpm pass a stop
+// signal on to the shell they started, not to the app. Debian's sh (dash)
+// stays between them and dies of it, the package manager exits and the
+// container takes the app down mid-request. bash replaces itself with the
+// script's last command, so the signal reaches the app, once. Railpack's
+// images always have bash: it is their entrypoint.
+func runScriptsInBash(rp *railpackPlan) {
+	if rp.info.Provider != "node" && rp.info.Packages["node"] == "" {
+		return
+	}
+	d := &rp.result.Plan.Deploy
+	for name := range d.Variables {
+		if strings.EqualFold(name, scriptShellVar) {
+			return
+		}
+	}
+	if d.Variables == nil {
+		d.Variables = map[string]string{}
+	}
+	d.Variables[scriptShellVar] = "/bin/bash"
+}
+
 func railpackEnv(b state.BuilderSpec, buildEnv []string) map[string]string {
 	env := map[string]string{}
 	for _, n := range buildEnv {

@@ -16,6 +16,7 @@ const base: ErrorPage = {
     reference: null,
     retryAfter: null,
     reloadTo: null,
+    instanceOwnerOnly: false,
 };
 
 const SAMPLES: { name: string; error: ErrorPage }[] = [

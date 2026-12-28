@@ -290,6 +290,23 @@ test('a row shared with other environments is split instead of changed for all o
         ->and(prRow($project, $production, $web, 'QUEUE_CONNECTION')?->id)->not->toBe($shared?->id);
 });
 
+test('promoting a config row over a shared secret that keeps its value needs the right to reveal it', function (): void {
+    [$project, $production, $staging, , $web] = prProject();
+    $other = resolve(CreateEnvironment::class)->handle($project, new CreateEnvironmentData('qa'), null, AuditActor::system());
+    prVar($project, $web, 'SIGNING', '${{ secret(32) }}', [$production, $other], VariableType::Secret);
+    prVar($project, $web, 'SIGNING', '${{ secret(16) }}', [$staging]);
+    $path = "services.{$web->public_id}.variables.SIGNING";
+    $before = prValue($project, $production, $web, 'SIGNING');
+    $promote = fn (TeamRole $role): EnvironmentPromotion => prPromote($project, $staging, $production, [$path => []], user: memberOf($project->team, $role));
+
+    expect(fn (): EnvironmentPromotion => $promote(TeamRole::Developer))->toThrow(DomainRuleViolation::class, 'reveal secrets')
+        ->and(prRow($project, $production, $web, 'SIGNING')?->type)->toBe(VariableType::Secret);
+
+    $promote(TeamRole::Owner);
+    expect(prRow($project, $production, $web, 'SIGNING')?->type)->toBe(VariableType::Config)
+        ->and(prValue($project, $production, $web, 'SIGNING'))->toBe($before);
+});
+
 test('copying a secret value is explicit and blocked between production and previews under the policy', function (): void {
     [$project, $production, $staging, , $web] = prProject();
     prVar($project, $web, 'API_TOKEN', 'tok_staging', [$staging], VariableType::Secret);

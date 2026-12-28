@@ -6,9 +6,9 @@ namespace App\Enums\Instance;
 
 /**
  * The first-run checklist (docs/08 §3.1, U07), in the order of flows §1:
- * the server, then something running on its free address, then making it
- * yours (your own domain, deploys on every push), then a backup off the
- * server. Stored skips (`instance_settings.onboarding.skipped`, and per team
+ * the server, then something running on its free address, then what can wait
+ * (D181): your own domain, deploys on every push, backups with automatic
+ * updates, and a channel for alerts. Stored skips (`instance_settings.onboarding.skipped`, and per team
  * in `teams[].skipped`) hold these values; the order is the case order.
  */
 enum OnboardingStep: string
@@ -18,10 +18,11 @@ enum OnboardingStep: string
     case Domain = 'domain';
     case Github = 'github';
     case Backups = 'backups';
+    case Alerts = 'alerts';
 
     public function skippable(): bool
     {
-        return in_array($this, [self::Github, self::Domain, self::Backups], true);
+        return in_array($this, [self::Github, self::Domain, self::Backups, self::Alerts], true);
     }
 
     /**

@@ -3,10 +3,12 @@
 # usage: the comment at the top of the script (without the generated note).
 usage() { sed -n '2,/^set -eu$/p' "$0" 2>/dev/null | sed -e '$d' -e '/^# GENERATED/,/^#$/d' -e 's/^# \{0,1\}//'; }
 
-# shell_word WORD: WORD as one shell word (single-quoted when it needs it).
+# shell_quote TEXT: TEXT in single quotes. shell_word WORD: the same, only
+# when WORD needs it.
+shell_quote() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
 shell_word() {
 	case "$1" in
-	"" | *[!A-Za-z0-9._/:=@%+,-]*) printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")" ;;
+	"" | *[!A-Za-z0-9._/:=@%+,-]*) shell_quote "$1" ;;
 	*) printf '%s' "$1" ;;
 	esac
 }
@@ -27,6 +29,8 @@ parse_args() {
 		--harden) harden_option all ;;
 		--harden=*) harden_option "${1#--harden=}" ;;
 		--no-harden) harden_option none ;;
+		--recommended) RECOMMENDED=1 ;;
+		--first-boot) FIRST_BOOT=1 ;;
 		--bundle) BUNDLE="${2:?--bundle needs a value}"; shift ;;
 		--no-public-ip-detect) DETECT_IP=0 ;;
 		--no-hibernation) NO_HIBERNATION=1 ;;
@@ -47,6 +51,7 @@ parse_args() {
 	done
 	# A flag wins over LR_HARDEN.
 	[ -n "$HARDEN" ] || [ -z "${LR_HARDEN:-}" ] || harden_option "$LR_HARDEN"
+	recommended_apply
 	if [ "$UNSTABLE" = 1 ] && [ "$VERSION" != "latest" ]; then
 		die "--unstable picks the newest release itself; use either --unstable or --version"
 	fi

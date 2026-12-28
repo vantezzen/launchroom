@@ -15,8 +15,10 @@ use App\Jobs\Domains\VerifyDomainJob;
 use App\Models\Domain;
 use App\Models\InstanceSettings;
 use App\Models\ServiceInstance;
+use App\Support\Audit\AuditNames;
 use App\Support\Hostname;
 use App\Support\Ingress\RedirectTarget;
+use App\Support\Ingress\TakenHostname;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
@@ -99,7 +101,7 @@ final readonly class AddDomain
                     teamId: $instance->team_id,
                     subjectType: 'domain',
                     subjectId: $domain->public_id,
-                    meta: ['hostname' => $hostname, ...($www === null ? [] : ['www' => $www]), ...($redirect instanceof DomainRedirectData ? ['redirect' => $redirect->url] : [])],
+                    meta: [...AuditNames::instance($instance), 'hostname' => $hostname, ...($www === null ? [] : ['www' => $www]), ...($redirect instanceof DomainRedirectData ? ['redirect' => $redirect->url] : [])],
                 ));
 
                 $this->routes->handle($instance, $actor, "Added {$hostname}");
@@ -110,7 +112,11 @@ final readonly class AddDomain
         } catch (UniqueConstraintViolationException) {
             // A hostname belongs to one service, so one team, on the install
             // (docs/05 §5); TXT ownership verification is a later addition.
-            throw DomainRuleViolation::on('hostname', $www === null ? 'This domain is already in use.' : "This domain or {$www} is already in use.");
+            throw DomainRuleViolation::on('hostname', TakenHostname::message(
+                $instance->team_id,
+                $www === null ? [$hostname] : [$hostname, $www],
+                $www === null ? 'This domain is already in use.' : "This domain or {$www} is already in use.",
+            ));
         }
     }
 }

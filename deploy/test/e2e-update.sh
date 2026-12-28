@@ -222,6 +222,8 @@ in_lr docker compose exec -T -e E2E_SETUP_TOKEN="$token" -e E2E_S3_ENDPOINT="htt
 		$owner = app(App\Actions\Instance\CreateInstanceOwner::class)->handle(new App\Data\Instance\CreateOwnerData(getenv("E2E_SETUP_TOKEN"), "E2E Owner", "owner@e2e.test", "e2e-owner-password-1234"), $actor);
 		app(App\Actions\Projects\CreateProject::class)->handle($owner->refresh()->currentTeam, new App\Data\Projects\CreateProjectData("update-e2e"), $actor);
 		app(App\Actions\Backups\SetRecoveryPassphrase::class)->handle("e2e update passphrase ".time(), $actor);
+		// The test storage has no certificate; an install refuses plain http (docs/14 §3).
+		config(["launchroom.backups.insecure_hosts" => [parse_url(getenv("E2E_S3_ENDPOINT"), PHP_URL_HOST)]]);
 		app(App\Actions\Backups\CreateBackupDestination::class)->handle(null, new App\Data\Backups\BackupDestinationInput(name: "e2e", endpoint: getenv("E2E_S3_ENDPOINT"), bucket: getenv("E2E_S3_BUCKET"), accessKeyId: getenv("E2E_S3_KEY"), secretAccessKey: getenv("E2E_S3_SECRET"), allowPrivateNetwork: true), $owner, $actor);
 		echo "e2e-fixtures-created\n";' >"$WORK/tinker.log" 2>&1 || { cat "$WORK/tinker.log"; fail "could not create the fixtures"; }
 grep -q e2e-fixtures-created "$WORK/tinker.log" || { cat "$WORK/tinker.log"; fail "the fixture script did not finish"; }

@@ -69,7 +69,7 @@ export function EverythingButton({
     }
 
     return (
-        <div className="flex flex-col items-start gap-1.5 sm:items-end">
+        <div className="flex max-w-full min-w-0 flex-col items-start gap-1.5 sm:max-w-80 sm:items-end">
             <Button variant="outline" disabled>
                 Back up everything now
             </Button>

@@ -12,6 +12,10 @@ website: https://www.appsmith.com
 license: Apache-2.0
 repositories:
     - https://github.com/appsmithorg/appsmith
+firstStep:
+    title: Create the administrator account
+    text: The first visit asks for your details. The start can take up to 5 minutes.
+    open: /
 notes:
     - Plan for 4 GB of memory. The first start takes up to 5 minutes.
     - Open the address right after the deploy to create the administrator account, then turn off sign-up in Admin settings under Authentication and invite your team.

@@ -5,7 +5,6 @@ import {
     Plus,
     RefreshCw,
     Sparkles,
-    TriangleAlert,
     X,
 } from 'lucide-react';
 import { useEffect, useEffectEvent, useState } from 'react';
@@ -25,7 +24,9 @@ import { UnsetVariablesCard } from '@/features/variables/unset-variables-card';
 import { cn } from '@/lib/utils';
 import services from '@/routes/projects/services';
 import { nextHeadline, PlanJsonDialog } from './detected-plan';
+import { BuildCommandField, InstallCommandField } from './command-fields';
 import { OverrideRow } from './override-row';
+import { PlanWarnings } from './plan-warnings';
 import { SaveRow, SettingsPage } from './section';
 import { SecurityUpdatesCard } from './security-updates-card';
 import type { SettingsContext } from './settings-context';
@@ -413,33 +414,6 @@ export function StaticRuntimeCard({
 }
 
 /**
- * What the build itself warns about (a lockfile, standalone output): few,
- * so each is a line. Unset variables have their own card.
- */
-function Warnings({ plan }: { plan: App.Data.Canvas.DetectedPlanData }) {
-    if (plan.warnings.length === 0) {
-        return null;
-    }
-
-    return (
-        <ul className="flex flex-col gap-2 rounded-xl border bg-card px-4 py-3">
-            {plan.warnings.map((warning) => (
-                <li key={warning} className="flex gap-2.5 type-small">
-                    <TriangleAlert
-                        aria-hidden="true"
-                        className="mt-0.5 size-3.5 shrink-0 text-status-progress"
-                    />
-                    <span>
-                        <span className="sr-only">Warning: </span>
-                        {warning}
-                    </span>
-                </li>
-            ))}
-        </ul>
-    );
-}
-
-/**
  * Build (docs/04 §4): what launchroom detected first, then the builder as
  * option cards and every command as Detected + Override. Saving stages a
  * rebuild.
@@ -528,7 +502,12 @@ export function BuildSection({ context }: { context: SettingsContext }) {
                     canUpdate={canUpdate}
                 />
             )}
-            {detected && <Warnings plan={detected} />}
+            {detected && (
+                <PlanWarnings
+                    warnings={detected.warnings}
+                    className="rounded-xl border bg-card px-4 py-3"
+                />
+            )}
             {detected && (
                 <PlanAsks
                     plan={detected}
@@ -637,20 +616,15 @@ export function BuildSection({ context }: { context: SettingsContext }) {
                             error={error('target')}
                         />
                     )}
-                    <OverrideRow
-                        setting="install-command"
-                        label="Install"
+                    <InstallCommandField
                         detected={detected?.installCommand ?? null}
                         value={build.installCommand}
                         disabled={!canUpdate}
                         onChange={(installCommand) => set({ installCommand })}
                         error={error('installCommand')}
                     />
-                    <OverrideRow
-                        setting="build-command"
-                        label="Build"
+                    <BuildCommandField
                         detected={detected?.buildCommand ?? null}
-                        detectedFallback="Nothing to build, or detected on the next build"
                         value={build.buildCommand}
                         disabled={!canUpdate}
                         onChange={(buildCommand) => set({ buildCommand })}

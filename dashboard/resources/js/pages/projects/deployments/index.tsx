@@ -370,20 +370,26 @@ function RolledBackBanner({ deployments }: { deployments: Summary[] }) {
             }
         >
             {deployments.length === 1 ? (
-                <>
-                    Rolled back to{' '}
-                    <span className="type-mono-small">
-                        {shortSha(first.commitSha) ?? first.id}
-                    </span>{' '}
+                <p>
+                    Rolled back
+                    {first.commitSha && (
+                        <>
+                            {' '}
+                            to{' '}
+                            <span className="type-mono-small">
+                                {shortSha(first.commitSha)}
+                            </span>
+                        </>
+                    )}{' '}
                     <TimeAgo value={first.queuedAt} />
                     {who ? `: ${who} after it kept crashing.` : '.'} A new
                     deploy replaces it.
-                </>
+                </p>
             ) : (
-                <>
+                <p>
                     {deployments.map((item) => item.serviceName).join(', ')}{' '}
                     were rolled back. A new deploy replaces each of them.
-                </>
+                </p>
             )}
         </Callout>
     );

@@ -127,11 +127,16 @@ services:
       # Local switch (docs/24 §9): off = no hibernation on this server, every
       # hibernating service wakes: on | off.
       LR_HIBERNATION: ${LR_HIBERNATION:-on}
+      # Local policy (docs/05 §1): private ranges (comma-separated CIDRs, e.g.
+      # 192.168.1.20/32) that apps, builds and imports on this server may
+      # reach. Empty = none; a malformed value stops launchroomd at start.
+      # Only from this folder's .env, never from the dashboard.
+      LR_FIREWALL_ALLOW_PRIVATE: ${LR_FIREWALL_ALLOW_PRIVATE:-}
       # Docker through dockerd-guard (D49).
       DOCKER_HOST: unix:///run/launchroom/docker.sock
     volumes:
       - guard-socket:/run/launchroom
-      # launchroomd keys, enrollment.json, state.json, policy.yaml, caddy cache.
+      # launchroomd keys, enrollment.json, state.json, caddy cache.
       - ./data:/data
       # Empty, read-only: lives on Docker's own filesystem, so launchroomd
       # (and `docker compose run --rm launchroomd doctor`) can measure the

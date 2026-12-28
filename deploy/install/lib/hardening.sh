@@ -64,6 +64,19 @@ harden_fail2ban_on() {
 	fail2ban-client status sshd >/dev/null 2>&1
 }
 
+# harden_supported: Debian or Ubuntu with systemd and apt.
+harden_supported() {
+	case "$(harden_os_field ID)" in debian | ubuntu) ;; *) return 1 ;; esac
+	[ -d "$HOST_ROOT/run/systemd/system" ] && command -v apt-get >/dev/null 2>&1
+}
+
+# harden_missing: prints the measures that are off, on a system that has them.
+harden_missing() {
+	harden_supported || return 0
+	harden_updates_on || printf 'updates '
+	harden_fail2ban_on || printf 'fail2ban '
+}
+
 # hardening_check FRESH: FRESH=1 on a new install (the only run that asks).
 hardening_check() {
 	HARDEN_TODO="" HARDEN_ASK=0
@@ -79,7 +92,7 @@ hardening_check() {
 		return 0
 		;;
 	esac
-	if [ ! -d "$HOST_ROOT/run/systemd/system" ] || ! command -v apt-get >/dev/null 2>&1; then
+	if ! harden_supported; then
 		say "skipped basic hardening: it needs systemd and apt, which this server doesn't run."
 		return 0
 	fi
@@ -87,10 +100,8 @@ hardening_check() {
 		say "skipped basic hardening: it needs root. To add it later, see $HARDEN_DOCS"
 		return 0
 	fi
-	_hc_missing=""
-	harden_updates_on || _hc_missing="updates"
-	harden_fail2ban_on || _hc_missing="$_hc_missing fail2ban"
-	_hc_missing="${_hc_missing# }"
+	_hc_missing="$(harden_missing)"
+	_hc_missing="${_hc_missing% }"
 	if [ -z "$_hc_missing" ]; then
 		say "basic hardening is already on: automatic security updates and fail2ban."
 		return 0
@@ -165,16 +176,18 @@ harden_step() {
 	fi
 }
 
+# Expects lib/apt.sh.
 # harden_apt PACKAGE…: installs packages without questions (apt-get update
 # once per run first: a fresh server's package lists may be old or empty).
 harden_apt() {
 	if [ "$HARDEN_APT_UPDATED" = 0 ]; then
+		apt_wait
 		detail "apt-get update"
 		run env DEBIAN_FRONTEND=noninteractive apt-get update || return 1
 		HARDEN_APT_UPDATED=1
 	fi
 	detail "apt-get install $*"
-	run env DEBIAN_FRONTEND=noninteractive apt-get install -y "$@"
+	run env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout="$APT_LOCK_SECONDS" install -y "$@"
 }
 
 # harden_updates: unattended-upgrades with launchroom's settings file, which

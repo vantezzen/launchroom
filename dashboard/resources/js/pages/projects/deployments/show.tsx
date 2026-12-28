@@ -19,7 +19,10 @@ import { Button } from '@/components/ui/button';
 import { ConfigFailureCard } from '@/features/config-as-code/config-failure-card';
 import { ChecksCard } from '@/features/deployments/checks-card';
 import { FailureCard, fixAction } from '@/features/deployments/failure-card';
-import type { QuotedLine } from '@/features/deployments/failure-card';
+import {
+    failureExcerpt,
+    timelineSteps,
+} from '@/features/deployments/failure-excerpt';
 import { DeploymentImpact } from '@/features/deployments/deployment-impact';
 import {
     OverviewCard,
@@ -42,7 +45,12 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { RollbackRows } from '@/features/deployments/rollback-rows';
+import {
+    ROLLBACK_CONSEQUENCE,
+    RollbackRows,
+    rollbackTitle,
+} from '@/features/deployments/rollback-rows';
+import { comparePromoteHref } from '@/features/deployments/compare-promote';
 import { SecurityPatchesCard } from '@/features/deployments/security-patches-card';
 import { ConfirmPopover } from '@/components/patterns/confirm-popover';
 import {
@@ -56,15 +64,7 @@ import {
     startedBy,
 } from '@/features/deployments/format';
 import { SECTION_LABELS } from '@/features/logs/sections';
-import type { TimelineStep } from '@/features/logs/log-viewer';
 import { LogViewer } from '@/features/logs/log-viewer';
-import {
-    failedStepErrors,
-    groupBySection,
-    normalizeLine,
-    plain,
-    withLoggedSteps,
-} from '@/features/logs/step-log';
 import { useDeploymentLogs } from '@/features/logs/use-deployment-logs';
 import { liveReload } from '@/lib/live-reload';
 import { useLiveProps } from '@/hooks/use-live-props';
@@ -75,7 +75,6 @@ import {
     skipChecks,
 } from '@/routes/deployments';
 import { TimeAgo } from '@/components/time-ago';
-import { formatDuration, shortSha } from '@/lib/format';
 import ProjectLayout from '@/features/app-shell/project-layout';
 import { ChannelEvents } from '@/components/channel-events';
 import { channelName } from '@/lib/realtime';
@@ -140,24 +139,7 @@ function DeploymentPage({
         },
         logs,
     );
-    const timeline = useMemo(
-        (): TimelineStep[] =>
-            // Running steps tick in their own header (Elapsed): the page
-            // itself doesn't re-render every second.
-            stepRows(detail).map((row) => ({
-                section: row.section,
-                status: row.status,
-                duration: formatDuration(row.seconds),
-                startedAt: row.startedAt,
-                finishedAt: row.finishedAt,
-                // The failure card explains it: the error shows once (D118).
-                message:
-                    row.status === 'failed' && detail.failureExplanation
-                        ? null
-                        : row.message,
-            })),
-        [detail],
-    );
+    const timeline = useMemo(() => timelineSteps(detail), [detail]);
     const failedStep = stepRows(detail).find(
         (row) => row.status === 'failed',
     )?.section;
@@ -165,28 +147,11 @@ function DeploymentPage({
         servers: detail.servers.map((server) => server.name),
         failedStep: failedStep ? SECTION_LABELS[failedStep] : null,
     });
-    // The failure card's "Jump to line N": the first error of the failed
-    // step, quoted in the card with a line of context on each side.
-    const { errorLine, excerpt } = useMemo(() => {
-        const bySection = groupBySection(stream.lines.map(normalizeLine));
-        const errors = failedStepErrors(
-            withLoggedSteps(timeline, bySection, live),
-            bySection,
-        );
-        const lines = errors.section
-            ? (bySection.get(errors.section) ?? [])
-            : [];
-        const at = lines.findIndex((line) => line.number === errors.first);
-        const quoted: QuotedLine[] =
-            at === -1
-                ? []
-                : lines.slice(Math.max(0, at - 1), at + 2).map((line) => ({
-                      number: line.number,
-                      text: plain(line),
-                  }));
-
-        return { errorLine: errors.first, excerpt: quoted };
-    }, [stream.lines, timeline, live]);
+    // The failure card's "Jump to line N".
+    const { errorLine, excerpt, fromApp } = useMemo(
+        () => failureExcerpt(detail, stream.lines, timeline, live),
+        [detail, stream.lines, timeline, live],
+    );
     const environmentName =
         environment?.id === deployment.environmentId
             ? environment.name
@@ -235,6 +200,8 @@ function DeploymentPage({
     const primaryIsRedeploy =
         !detail.canPromote &&
         !fix &&
+        // It would repeat the change that failed (D176).
+        !detail.undo &&
         deployment.status === 'failed' &&
         detail.failure !== null &&
         RETRYABLE.has(detail.failure.class);
@@ -363,6 +330,11 @@ function DeploymentPage({
                                 {startedBy(deployment)}
                             </span>
                             <TimeAgo value={deployment.queuedAt} />
+                            {deployment.note && (
+                                <span className="[overflow-wrap:anywhere]">
+                                    {deployment.note}
+                                </span>
+                            )}
                         </MetaLine>
                     }
                     actions={
@@ -408,7 +380,7 @@ function DeploymentPage({
                             )}
                             {!pending && deployment.canRollback && (
                                 <ConfirmPopover
-                                    title={`Roll back ${deployment.serviceName} to ${shortSha(deployment.commitSha) ?? 'this deployment'}?`}
+                                    title={rollbackTitle(deployment)}
                                     body={
                                         <RollbackRows
                                             current={detail.serving}
@@ -418,7 +390,7 @@ function DeploymentPage({
                                             )}
                                         />
                                     }
-                                    consequence="Code and settings go back, without a rebuild. Database contents and volumes stay as they are, and new pushes to production wait until you resume auto-deploy."
+                                    consequence={ROLLBACK_CONSEQUENCE}
                                     confirmLabel="Roll back"
                                     onConfirm={() =>
                                         router.post(
@@ -500,6 +472,13 @@ function DeploymentPage({
                                         </DropdownMenuContent>
                                     </DropdownMenu>
                                 )}
+                            {!pending && deployment.canCompare && (
+                                <Button variant="outline" asChild>
+                                    <Link href={comparePromoteHref(deployment)}>
+                                        Compare & promote
+                                    </Link>
+                                </Button>
+                            )}
                             {detail.canPromote && (
                                 <Button
                                     onClick={() =>
@@ -563,6 +542,7 @@ function DeploymentPage({
                             detail={detail}
                             errorLine={errorLine}
                             excerpt={excerpt}
+                            fromApp={fromApp}
                             onJump={jumpTo}
                             canFix={abilities.deploy}
                         />
@@ -572,6 +552,16 @@ function DeploymentPage({
                         environmentName={environmentName}
                         pending={pending}
                     />
+                    {!pending &&
+                        detail.missingParts.map((message) => (
+                            <Callout
+                                key={message}
+                                tone="warning"
+                                title="Functions not included"
+                            >
+                                {message}
+                            </Callout>
+                        ))}
                     {!pending && impact && (
                         <DeploymentImpact
                             impact={impact}

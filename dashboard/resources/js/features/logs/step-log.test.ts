@@ -7,6 +7,7 @@ import {
     findMatches,
     groupBySection,
     initialExpanded,
+    lastAppOutput,
     logText,
     NO_CACHE_YET,
     normalizeLine,
@@ -322,4 +323,32 @@ test('warnings are the warning-like lines that are not errors', () => {
     ];
 
     expect([...warningLines(all, new Set([3]))]).toEqual([1, 2]);
+});
+
+describe('lastAppOutput', () => {
+    test('quotes what the app printed, without launchroom lines, blanks and stack frames', () => {
+        const lines = [
+            line(1, 'npm run build', 'build'),
+            line(2, 'Starting container', 'rollout', { stream: 'system' }),
+            line(3, '> node server.js', 'rollout'),
+            line(4, 'Error: Missing DATABASE_URL', 'rollout', {
+                stream: 'stderr',
+            }),
+            line(
+                5,
+                '    at Object.<anonymous> (/app/server.js:3:9)',
+                'rollout',
+            ),
+            line(6, '', 'rollout'),
+            line(7, 'Container exited with code 1', 'health', {
+                stream: 'system',
+            }),
+            line(8, '> node server.js', 'health'),
+        ];
+
+        expect(lastAppOutput(lines, 6).map((item) => item.number)).toEqual([
+            3, 4,
+        ]);
+        expect(lastAppOutput(lines, 1).map((item) => item.number)).toEqual([4]);
+    });
 });

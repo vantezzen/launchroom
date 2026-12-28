@@ -56,7 +56,7 @@ function accessBeat($test, array $task, array $access = []): array
     ], static fn ($v): bool => $v !== null))->assertOk()->json();
 }
 
-test('the permission matrix follows the Console and Data permissions; API tokens never open one', function (string $role, bool $allowed): void {
+test('the permission matrix follows the Console and Data permissions; API tokens never pass it', function (string $role, bool $allowed): void {
     $user = memberOf($this->team, TeamRole::from($role));
 
     $this->actingAs($user)->postJson(accessUrl($this->instance, 'database'), ['allowFrom' => ['198.51.100.7']])

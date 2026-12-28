@@ -9,6 +9,7 @@ use App\Http\Auth\PasswordConfirmationThrottle;
 use App\Http\Responses\UniformPasswordResetLinkResponse;
 use App\Models\User;
 use App\Support\Auth\OutgoingMail;
+use App\Support\Auth\SignInNotice;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -56,6 +57,7 @@ final class FortifyServiceProvider extends ServiceProvider
         Fortify::loginView(fn (Request $request) => Inertia::render('auth/login', [
             'canResetPassword' => Features::enabled(Features::resetPasswords()),
             'status' => $request->session()->get('status'),
+            'notice' => $request->session()->get(SignInNotice::KEY),
         ]));
 
         Fortify::resetPasswordView(fn (Request $request) => Inertia::render('auth/reset-password', [

@@ -105,15 +105,15 @@ test('the fallback channel is sealed into the control-plane server’s watchdog'
         ->and($opened['values'])->toBe(['url' => Alerts::WEBHOOK]);
 });
 
-test('production environments keep runtime logs for a day by default', function (): void {
+test('production environments keep runtime logs for a week by default', function (): void {
     $production = $this->project->production()->sole();
     $preview = Environment::query()->create([
         'team_id' => $this->team->id, 'project_id' => $this->project->id, 'name' => 'staging', 'slug' => 'staging',
         'kind' => EnvironmentKind::Persistent, 'network_subnet' => '10.210.9.0/24',
     ]);
 
-    expect($production->runtime_log_retention_days)->toBe(Environment::PRODUCTION_LOG_DAYS)
-        ->and($production->runtime_log_max_mb)->toBe(Environment::PRODUCTION_LOG_MAX_MB)
+    expect($production->runtime_log_retention_days)->toBe(7)
+        ->and($production->runtime_log_max_mb)->toBe(256)
         ->and($preview->runtime_log_retention_days)->toBeNull();
 });
 

@@ -44,7 +44,7 @@ function curatedVariables(BlueprintService $service): array
 test('the curated apps are in the catalog with a picture of what they create', function (): void {
     $ids = array_map(static fn (TemplateSummaryData $summary): string => $summary->id, resolve(TemplateCatalog::class)->summaries());
 
-    expect($ids)->toContain('appwrite', 'anubis', 'appsmith', 'elasticsearch', 'grafana', 'keycloak', 'langfuse', 'nextcloud', 'odoo', 'prometheus', 'rabbitmq');
+    expect($ids)->toContain('appwrite', 'anubis', 'appsmith', 'elasticsearch', 'glitchtip', 'grafana', 'keycloak', 'langfuse', 'nextcloud', 'odoo', 'prometheus', 'rabbitmq');
 });
 
 test('a first sign-in names a variable the template generates', function (string $id, array $inputs): void {
@@ -197,4 +197,22 @@ test('Langfuse sizes its ClickHouse and Plausible gets more than the default (D1
         ->and($events->scaling?->cpus)->toBe(2.0)
         ->and($events->scaling?->replicas)->toBeNull()
         ->and($plausible->scaling?->memoryMb)->toBe(1024);
+});
+
+test('GlitchTip runs as one service on managed Postgres, closes sign-up after the first account and leaves email off (D183)', function (): void {
+    $blueprint = curatedBlueprint('glitchtip');
+    $service = $blueprint->service('glitchtip');
+    $variables = curatedVariables($service);
+
+    expect($blueprint->services)->toHaveCount(2)
+        ->and($blueprint->service('db')->database?->engine)->toBe(DatabaseEngine::Postgres)
+        ->and($service->public)->toBeTrue()
+        ->and($service->healthcheck?->path)->toBe('/_health/')
+        ->and($variables['SECRET_KEY'])->toBe(['${{ secret(32, "hex") }}', true])
+        ->and($variables['GLITCHTIP_DOMAIN'][0])->toBe('${{PUBLIC_URL}}')
+        ->and($variables['ENABLE_USER_REGISTRATION'][0])->toBe('False')
+        // Unset would mean redis://redis:6379.
+        ->and($variables['VALKEY_URL'][0])->toBe('')
+        // Any EMAIL_ variable, also an empty one, turns GlitchTip's email on.
+        ->and(array_filter(array_keys($variables), static fn (string $key): bool => str_starts_with($key, 'EMAIL_')))->toBe([]);
 });

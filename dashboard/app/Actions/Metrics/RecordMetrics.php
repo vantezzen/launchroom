@@ -177,7 +177,7 @@ final readonly class RecordMetrics
     }
 
     /**
-     * @param  list<array{workload_id: string, at: CarbonImmutable, cpu_cores: float|null, mem_mb: int|null}>  $rows
+     * @param  list<array{workload_id: string, at: CarbonImmutable, cpu_cores: float|null, mem_mb: int|null, connections: int|null, max_connections: int|null}>  $rows
      */
     private function recordWorkloads(Server $server, array $rows): void
     {
@@ -228,11 +228,13 @@ final readonly class RecordMetrics
                 'replica' => $owner[2],
                 'cpu_cores' => $row['cpu_cores'],
                 'mem_mb' => $row['mem_mb'],
+                'connections' => $row['connections'],
+                'max_connections' => $row['max_connections'],
             ];
         }
 
         foreach (array_chunk($insert, 1000) as $chunk) {
-            DB::table('workload_metric_samples')->upsert($chunk, ['workload_id', 'resolution', 'at'], ['cpu_cores', 'mem_mb']);
+            DB::table('workload_metric_samples')->upsert($chunk, ['workload_id', 'resolution', 'at'], ['cpu_cores', 'mem_mb', 'connections', 'max_connections']);
         }
     }
 }

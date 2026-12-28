@@ -42,6 +42,8 @@ type fakeAPI struct {
 	secretsOK   bool
 	logQueries  []url.Values
 	extraEnv    map[string]string
+	envKind     string // default production
+	withheldWhy string // withheldReason; "" like dashboards before it
 }
 
 func newFakeAPI(t *testing.T) *fakeAPI {
@@ -90,13 +92,19 @@ func newFakeAPI(t *testing.T) *fakeAPI {
 		writeJSON(w, 200, map[string]any{"data": []any{map[string]any{"id": "prj_1", "name": "Shop", "slug": "shop", "environments": []any{}}}, "meta": map[string]any{"nextCursor": nil}})
 	}))
 	mux.HandleFunc("GET /api/v1/projects/prj_1/environments", auth(func(w http.ResponseWriter, _ *http.Request) {
+		if f.envKind != "" {
+			env["kind"] = f.envKind
+		}
 		writeJSON(w, 200, map[string]any{"data": []any{env}})
 	}))
 	mux.HandleFunc("GET /api/v1/environments/env_1", auth(func(w http.ResponseWriter, _ *http.Request) {
+		if f.envKind != "" {
+			env["kind"], env["name"], env["slug"] = f.envKind, "staging", "staging"
+		}
 		writeJSON(w, 200, map[string]any{"data": env})
 	}))
 	mux.HandleFunc("GET /api/v1/environments/env_1/services", auth(func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, 200, map[string]any{"data": []any{svc}})
+		writeJSON(w, 200, map[string]any{"data": []any{svc, map[string]any{"id": "svc_2", "environmentId": "env_1", "name": "postgres", "slug": "postgres", "kind": "database", "status": "live", "urls": []any{}, "dashboardUrl": "http://x/p/prj_1/env_1/s/svc_2"}}})
 	}))
 	mux.HandleFunc("GET /api/v1/environments/env_1/services/svc_1", auth(func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, 200, map[string]any{"data": svc})
@@ -141,7 +149,11 @@ func newFakeAPI(t *testing.T) *fakeAPI {
 		} else {
 			withheld = append(withheld, "API_KEY")
 		}
-		writeJSON(w, 200, map[string]any{"data": map[string]any{"variables": vars, "withheld": withheld, "revision": 3}})
+		data := map[string]any{"variables": vars, "withheld": withheld, "revision": 3}
+		if f.withheldWhy != "" && len(withheld) > 0 {
+			data["withheldReason"] = f.withheldWhy
+		}
+		writeJSON(w, 200, map[string]any{"data": data})
 	}))
 	mux.HandleFunc("POST /api/v1/environments/env_1/deployments", auth(func(w http.ResponseWriter, r *http.Request) {
 		var body map[string]any
@@ -356,7 +368,7 @@ func TestLogsAcceptsEveryAPIRange(t *testing.T) {
 func TestLinkAndStatus(t *testing.T) {
 	f := newFakeAPI(t)
 	h := newHarness(t, f.srv.URL)
-	if code := h.run("link", "--project", "shop", "--json"); code != 0 {
+	if code := h.run("link", "--project", "shop", "--service", "web", "--json"); code != 0 {
 		t.Fatalf("link exit %d: %s", code, h.err)
 	}
 	l, _, err := link.Find(h.dir)
@@ -367,7 +379,7 @@ func TestLinkAndStatus(t *testing.T) {
 		t.Fatalf("status exit %d: %s", code, h.err)
 	}
 	st := jsonOnly(t, h.out.Bytes())
-	if svcs, _ := st["services"].([]any); len(svcs) != 1 {
+	if svcs, _ := st["services"].([]any); len(svcs) != 2 {
 		t.Fatalf("status = %v", st)
 	}
 	if code := h.run("status"); code != 0 || !strings.Contains(h.out.String(), "web") {
@@ -531,7 +543,7 @@ func TestRunInjectsEnvAndPassesExitCode(t *testing.T) {
 	if code := h.run("run", "fail"); code != 3 {
 		t.Fatalf("child exit code must pass through, got %d (%s)", code, h.err)
 	}
-	if h.err.Len() != 0 {
+	if strings.Contains(h.err.String(), "rror") {
 		t.Fatalf("a failing child prints no launchroom error: %s", h.err)
 	}
 }

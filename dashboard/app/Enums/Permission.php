@@ -35,8 +35,15 @@ enum Permission: string
     /** Edit variables (write). */
     case WriteVariables = 'variables.write';
 
-    /** Reveal secret values. */
+    /** Reveal secret values, production's included. */
     case RevealSecrets = 'secrets.reveal';
+
+    /**
+     * Reveal secret values outside production (D182, docs/09 R9). A
+     * permission of its own, so a check for `secrets.reveal` never passes
+     * with it; what counts as production's is ProductionSecretMarks.
+     */
+    case RevealNonProductionSecrets = 'secrets.reveal_non_production';
 
     /** Console: a shell inside a service's container (docs/03 §11, docs/09 R33). */
     case ExecContainers = 'containers.exec';
@@ -58,13 +65,13 @@ enum Permission: string
 
     /**
      * Permissions an owner or admin may grant to an individual developer on
-     * top of their role (`team_user.permissions`, docs/09 R33).
+     * top of their role (`team_user.permissions`, docs/09 R9, R33).
      *
      * @return list<self>
      */
     public static function grantable(): array
     {
-        return [self::ExecContainers, self::QueryDatabases];
+        return [self::ExecContainers, self::QueryDatabases, self::RevealNonProductionSecrets];
     }
 
     public function isGrantable(): bool

@@ -16,6 +16,7 @@ final class PromotionComparisonData extends Data
      * @param  list<PromotionImageData>  $images
      * @param  list<PromotionEnvironmentData>  $environments  every environment that can be compared
      * @param  list<PromotionServiceData>  $services  services of either side, for grouping
+     * @param  list<string>  $rolledBack  "web in production": a rollback is live, with older settings than those compared
      */
     public function __construct(
         public PromotionEnvironmentData $from,
@@ -31,5 +32,6 @@ final class PromotionComparisonData extends Data
         public bool $secretsMustDiffer,
         public bool $canPromote,
         public bool $targetHasStagedChanges,
+        public array $rolledBack = [],
     ) {}
 }

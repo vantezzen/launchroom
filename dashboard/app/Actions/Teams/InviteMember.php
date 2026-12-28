@@ -17,6 +17,7 @@ use App\Models\Team;
 use App\Models\TeamInvitation;
 use App\Models\User;
 use App\Notifications\TeamInvitationNotification;
+use App\Support\Auth\OutgoingMail;
 use App\Support\Crypto\OpaqueToken;
 use Illuminate\Contracts\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -24,9 +25,11 @@ use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 
 /**
- * Invites someone by e-mail (docs/07 `team_invitations`). The token is
- * single-use, expiring and bound to the e-mail; the inviter can't grant a
- * role above their own (docs/09 R9).
+ * Invites someone by e-mail address (docs/07 `team_invitations`) with two
+ * tokens: one only ever goes out in the e-mail and proves the address, the
+ * other is in the link the inviter can copy and doesn't (docs/09 R10). Both
+ * are single-use, expiring and bound to the e-mail; the inviter can't grant
+ * a role above their own (docs/09 R9).
  */
 final readonly class InviteMember
 {
@@ -44,7 +47,9 @@ final readonly class InviteMember
 
         $email = Str::lower(trim($data->email));
 
-        $issued = DB::transaction(function () use ($inviter, $team, $data, $actor, $email): IssuedInvitation {
+        $mailedToken = OpaqueToken::generate(TeamInvitation::TOKEN_PREFIX);
+
+        $issued = DB::transaction(function () use ($inviter, $team, $data, $actor, $email, $mailedToken): IssuedInvitation {
             $alreadyMember = Membership::query()
                 ->where('team_id', $team->id)
                 ->whereHas('user', fn (Builder $query) => $query->whereRaw('lower(email) = ?', [$email]))
@@ -57,13 +62,14 @@ final readonly class InviteMember
             // One open invitation per e-mail: a new one replaces the old token.
             $team->invitations()->where('email', $email)->whereNull('accepted_at')->delete();
 
-            $token = OpaqueToken::generate(TeamInvitation::TOKEN_PREFIX);
+            $linkToken = OpaqueToken::generate(TeamInvitation::TOKEN_PREFIX);
 
             $invitation = TeamInvitation::query()->create([
                 'team_id' => $team->id,
                 'email' => $email,
                 'role' => $data->role,
-                'token_hash' => OpaqueToken::hash($token),
+                'token_hash' => OpaqueToken::hash($mailedToken),
+                'link_token_hash' => OpaqueToken::hash($linkToken),
                 'invited_by' => $inviter->id,
                 'expires_at' => now()->addDays(config()->integer('launchroom.invitations.ttl_days')),
             ]);
@@ -77,15 +83,18 @@ final readonly class InviteMember
                 meta: ['email' => $email, 'role' => $data->role->value],
             ));
 
-            return new IssuedInvitation($invitation, $token);
+            return new IssuedInvitation($invitation, $linkToken);
         });
 
-        Notification::route('mail', $email)->notify(new TeamInvitationNotification(
-            teamName: $team->name,
-            inviterName: $inviter->name,
-            role: $data->role,
-            token: $issued->token,
-        ));
+        // Without mail the inviter passes the link on (D175).
+        if (OutgoingMail::configured()) {
+            Notification::route('mail', $email)->notify(new TeamInvitationNotification(
+                teamName: $team->name,
+                inviterName: $inviter->name,
+                role: $data->role,
+                token: $mailedToken,
+            ));
+        }
 
         return $issued;
     }

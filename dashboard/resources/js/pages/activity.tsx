@@ -6,11 +6,13 @@ import { index } from '@/routes/activity';
 
 type Props = {
     projects: App.Data.Canvas.ProjectLinkData[];
+    people: App.Data.Activity.ActivityPersonData[];
     entries: App.Data.Activity.ActivityEntryData[];
     hasMore: boolean;
     openAlerts: App.Data.Activity.ActivityOpenAlertsData;
     filters: {
         project: string | null;
+        person: string | null;
         kind: string | null;
         state?: string | null;
         limit?: number;
@@ -21,10 +23,11 @@ type Props = {
 /**
  * Team activity (sidebar, direction §5.4): the alerts still firing first,
  * then deploys, rollbacks, promotions and changes across the team's
- * projects, grouped by day, filterable by kind and project.
+ * projects, grouped by day, filterable by kind, project and person.
  */
 export default function TeamActivity({
     projects,
+    people,
     entries,
     hasMore,
     openAlerts,
@@ -45,6 +48,7 @@ export default function TeamActivity({
                     }
                 />
                 <ActivityFeed
+                    people={people}
                     entries={entries}
                     hasMore={hasMore}
                     openAlerts={openAlerts}

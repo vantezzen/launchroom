@@ -19,8 +19,9 @@ const overview = `# launchroom
 - Website: ${siteUrl}
 - Source code: ${githubUrl} (MIT license, no paid edition)
 - Install: \`${installCommand}\`
+- Skill for coding agents: \`npx skills add vantezzen/launchroom\`
 - Needs: a Linux server with Docker, 2 vCPU and 4 GB of memory to start (2 GB minimum)
-- Status: young project (v0.1.x), developed in the open
+- Status: in active development. It runs our own production apps: 234 million requests in 30 days on one server for €12 a month (${url('/case-study')})
 - Facts on these pages were checked in ${seoUpdated}`;
 
 function pageIndexLine(family: SeoFamilyInfo, page: SeoPage): string {

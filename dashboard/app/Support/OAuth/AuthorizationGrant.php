@@ -21,6 +21,7 @@ final readonly class AuthorizationGrant
         public string $redirectUri,
         public string $codeChallenge,
         public int $userId,
+        public int $sessionEpoch,
         public int $teamId,
         public array $abilities,
         public bool $fullAccess,
@@ -40,6 +41,7 @@ final readonly class AuthorizationGrant
             'redirectUri' => $this->redirectUri,
             'codeChallenge' => $this->codeChallenge,
             'userId' => $this->userId,
+            'sessionEpoch' => $this->sessionEpoch,
             'teamId' => $this->teamId,
             'abilities' => array_map(static fn (ApiAbility $ability): string => $ability->value, $this->abilities),
             'fullAccess' => $this->fullAccess,
@@ -61,6 +63,7 @@ final readonly class AuthorizationGrant
             || ! is_string($stored['redirectUri'] ?? null)
             || ! is_string($stored['codeChallenge'] ?? null)
             || ! is_int($stored['userId'] ?? null)
+            || ! is_int($stored['sessionEpoch'] ?? null)
             || ! is_int($stored['teamId'] ?? null)
             || ! is_int($stored['expiresInDays'] ?? null)) {
             return null;
@@ -72,6 +75,7 @@ final readonly class AuthorizationGrant
             redirectUri: $stored['redirectUri'],
             codeChallenge: $stored['codeChallenge'],
             userId: $stored['userId'],
+            sessionEpoch: $stored['sessionEpoch'],
             teamId: $stored['teamId'],
             abilities: array_values(array_filter(array_map(static fn (mixed $value): ?ApiAbility => is_string($value) ? ApiAbility::tryFrom($value) : null, $abilities))),
             fullAccess: ($stored['fullAccess'] ?? null) === true,

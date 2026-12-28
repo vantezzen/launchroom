@@ -12,6 +12,7 @@ import {
 } from '@/features/moves/cutover-steps';
 import { VolumeDoubts } from '@/features/recovery/volume-doubts';
 import { ReplacementProgress } from '@/features/servers/replacement-progress';
+import { ReplacementSourceText } from '@/features/servers/replacement-source';
 import { finish, rebuild, replace, show, storageStep } from '@/routes/recovery';
 import {
     StorageStepSection,
@@ -59,7 +60,7 @@ export default function Recovery({
             previous.status !== 'revoked',
     });
     const restorable = plan.filter(
-        (item) => item.stateful && item.snapshot !== null,
+        (item) => item.stateful && item.restore !== null,
     );
 
     return (
@@ -154,20 +155,29 @@ export default function Recovery({
                                     and{' '}
                                     {restorable.length === 0
                                         ? 'no database or volume has a backup to restore'
-                                        : `${restorable.length} ${restorable.length === 1 ? 'database or volume is' : 'databases and volumes are'} restored from their latest backups`}
+                                        : `${restorable.length} ${restorable.length === 1 ? 'database or volume is' : 'databases and volumes are'} restored`}
                                     .
                                 </p>
                                 {plan.length > 0 && (
-                                    <ul className="flex flex-col gap-1 type-small text-muted-foreground">
+                                    <ul className="flex flex-col gap-2 type-small text-muted-foreground">
                                         {plan.map((item) => (
-                                            <li key={item.instanceId}>
-                                                {item.name}:{' '}
-                                                {!item.stateful
-                                                    ? 're-placed'
-                                                    : item.snapshot !== null
-                                                      ? `restore snapshot ${item.snapshot}`
-                                                      : (item.reason ??
-                                                        'starts empty')}
+                                            <li
+                                                key={item.instanceId}
+                                                className="flex flex-col"
+                                            >
+                                                <span className="font-medium text-foreground">
+                                                    {item.name}
+                                                </span>
+                                                {item.stateful ? (
+                                                    <ReplacementSourceText
+                                                        item={item}
+                                                    />
+                                                ) : (
+                                                    <span>
+                                                        Starts here once the
+                                                        data is back.
+                                                    </span>
+                                                )}
                                             </li>
                                         ))}
                                     </ul>

@@ -33,7 +33,7 @@ Sign-in uses a pairing code:
 
 1. The CLI shows a short code (like `WBXH-NDSZ`) and opens your dashboard in the browser.
 2. Type the code into the dashboard. It then asks **Sign in to the launchroom CLI?** with the machine's name and where the request came from. The machine name is what that computer reported, and the page warns you when the request came from another address than yours. Never type a code someone else gave you.
-3. Choose the team, the access and how long the session lasts (90 days by default), then **Approve**. Access has the same choices as an API token: **Deploy** (the default), **Read only**, **Full access** (everything your role allows, including permissions added later) or **Custom**.
+3. Choose the team, the access and how long the session lasts (90 days by default), then **Approve**. Access has the same choices as an API token: **Deploy** (the default), **Read only**, **Full access** (everything your role allows, including permissions added later, except **Connect to databases**, which you tick separately) or **Custom**.
 4. The CLI receives its token and stores it in your system keychain.
 
 The request expires after 10 minutes. **Deny** ends it.
@@ -55,7 +55,9 @@ The token lives in the macOS Keychain, the Secret Service on Linux or the Window
 launchroom link
 ```
 
-Pick a project, environment and (optionally) service. The CLI writes `.launchroom/project.json`. It contains IDs only and is safe to commit. Without a terminal, pass `--project`, `--environment` and `--service`. It defaults to production.
+Pick a project, environment and (optionally) service. The CLI writes `.launchroom/project.json`. It contains IDs only and is safe to commit. Without a terminal, pass `--project`, `--environment` and `--service`. It defaults to production there.
+
+The CLI warns when you link to production and asks before it does, unless you named the environment with `--environment`. To start an app on your laptop, link to another environment. See [Work on it locally](/docs/projects/work-locally).
 
 Every command also accepts `--project`, `--environment` and `--service` to override the link for one call, so you can work with several services from one directory.
 
@@ -219,7 +221,7 @@ launchroom env pull            # writes .env
 launchroom env pull .env.local
 ```
 
-The file contains the resolved variables of the last deployed revision, with references already filled in, written with mode 0600. The CLI asks before overwriting (`--yes` skips the question) and warns if the file isn't git-ignored. `--no-secrets` leaves secret values out. Secrets need a token with `secrets:read` and a role that may reveal them.
+The file contains the resolved variables of the last deployed revision, with references already filled in, written with mode 0600. The CLI asks before overwriting (`--yes` skips the question) and warns if the file isn't git-ignored. `--no-secrets` leaves secret values out. Secrets need a token with `secrets:read` and a person who may read them: owners and admins, and developers with **Secrets outside production** for every environment except production. The CLI names the values it left out and why.
 
 References to other services resolve to their private names (for example `postgres:5432`), which only work inside the environment.
 
@@ -230,7 +232,11 @@ launchroom run -- npm run dev
 launchroom run --no-secrets -- php artisan migrate --pretend
 ```
 
-`run` starts the command with the variables added on top of your local environment (launchroom's values win), passes signals through and exits with the command's exit code. Nothing is written to disk.
+`run` starts the command with the variables added on top of your local environment (launchroom's values win over what your shell has set), passes signals through and exits with the command's exit code. Nothing is written to disk.
+
+Your own values go into `.env.local`, in the current folder or above it up to the linked one. They win over launchroom's, for example a `DATABASE_URL` of a local database. The CLI prints their names, and warns when the file isn't git-ignored and when a variable still points to an address inside the environment.
+
+Outside production, `run` also opens the PostgreSQL, Redis and Valkey databases the variables point to, for your address and only while the command runs. This needs Data access and a sign-in with **Connect to databases** (`databases:connect`). `--databases read` opens them read-only, `--databases off` leaves them closed. More in [Work on it locally](/docs/projects/work-locally).
 
 Variables that change how programs on your machine start keep your own value: `PATH`, `HOME`, `SHELL`, `BASH_ENV`, `LD_*`, `DYLD_*`, `NODE_OPTIONS`, `PYTHONPATH`, `RUBYOPT`, `GIT_SSH_COMMAND`, `npm_config_*`, the proxy variables and a few more. Otherwise anyone who can change the service's variables could run code on your laptop. The CLI names the ones it kept; `--allow-env NAME` takes launchroom's value for one of them anyway.
 

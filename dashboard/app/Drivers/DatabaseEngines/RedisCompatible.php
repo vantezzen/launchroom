@@ -6,6 +6,7 @@ namespace App\Drivers\DatabaseEngines;
 
 use App\Data\Services\HealthcheckSettings;
 use App\Enums\ConnectionStyle;
+use App\Enums\Databases\PasswordChangeMode;
 use App\Enums\RemoteAccess\RemoteAccessProtocol;
 use App\Enums\VariableType;
 use App\Support\Images\ImageReference;
@@ -176,6 +177,11 @@ abstract readonly class RedisCompatible implements DatabaseEngineDriver
     public function client(): ?string
     {
         return str_replace('-server', '-cli', $this->binary());
+    }
+
+    public function passwordChange(): PasswordChange
+    {
+        return new PasswordChange('REDIS_PASSWORD', PasswordChangeMode::BothUntilRestart);
     }
 
     public function phpExtension(): ?string

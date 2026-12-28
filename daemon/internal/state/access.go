@@ -21,6 +21,15 @@ const (
 	MaxAccessKeys      = 4
 	MaxAccessHosts     = 4
 	MaxAccessEvents    = 50
+	// AccessConnectionsPerMinute is how many new connections an access takes
+	// from one address, MaxAccessConnectionsPerMinute the most a spec can ask
+	// for, for databases opened with a token only (D182).
+	AccessConnectionsPerMinute    = 20
+	MaxAccessConnectionsPerMinute = 300
+	// MaxAccessConnections is how many connections an access holds at once,
+	// AccessRoleConnections how many of them a Postgres role may use.
+	MaxAccessConnections  = 32
+	AccessRoleConnections = 10
 	// MinRSABits is the smallest RSA key accepted for SSH access.
 	MinRSABits = 3072
 )
@@ -219,6 +228,10 @@ type AccessSpec struct {
 	Image ImageRef `json:"image,omitzero"`
 	// IdleTimeout ends the access after this long without a connection or traffic.
 	IdleTimeout Duration `json:"idleTimeout"`
+	// ViaToken marks a database opened with an API token (`launchroom run`).
+	ViaToken bool `json:"viaToken,omitzero" lr:"feature=accessRate"`
+	// ConnectionsPerMinute replaces AccessConnectionsPerMinute (viaToken only).
+	ConnectionsPerMinute int `json:"connectionsPerMinute,omitzero" jsonschema:"minimum=1,maximum=300" lr:"feature=accessRate"`
 }
 
 // TaskType implements TaskSpec.
@@ -234,6 +247,17 @@ func (s *AccessSpec) Validate() error {
 	e.check("idleTimeout", s.IdleTimeout)
 	if d := s.IdleTimeout.Std(); d < 5*time.Minute || d > time.Hour {
 		e.addf("idleTimeout", "must be between 5m and 1h")
+	}
+	if s.ViaToken && s.Kind != AccessDatabase {
+		e.addf("viaToken", "only valid for database access")
+	}
+	if s.ConnectionsPerMinute != 0 {
+		if !s.ViaToken {
+			e.addf("connectionsPerMinute", "only valid for an access opened with a token")
+		}
+		if s.ConnectionsPerMinute < 1 || s.ConnectionsPerMinute > MaxAccessConnectionsPerMinute {
+			e.addf("connectionsPerMinute", "must be between 1 and %d", MaxAccessConnectionsPerMinute)
+		}
 	}
 	checkCount(&e, "allowFrom", len(s.AllowFrom), 1, MaxAccessAllowFrom)
 	for i, p := range s.AllowFrom {
@@ -421,6 +445,9 @@ type AccessStatus struct {
 	PrivateAddresses []IPAddr `json:"privateAddresses,omitzero" jsonschema:"maxItems=4"`
 	// Database is the database a Postgres role connects to (for the connection URL).
 	Database TableName `json:"database,omitzero"`
+	// ConnectionLimit is how many connections the Postgres role of an access
+	// opened with a token may hold at once.
+	ConnectionLimit int `json:"connectionLimit,omitzero" jsonschema:"minimum=1,maximum=32" lr:"feature=accessRate"`
 	// BehindNat: the detected public IPv4 is on no interface of this server.
 	BehindNat         bool          `json:"behindNat,omitzero"`
 	ActiveConnections int           `json:"activeConnections" jsonschema:"minimum=0"`
@@ -451,6 +478,9 @@ func (s *AccessStatus) validate(e *errs, p string) {
 	checkCount(e, p+".privateAddresses", len(s.PrivateAddresses), 0, 4)
 	for i, a := range s.PrivateAddresses {
 		e.check(idx(p+".privateAddresses", i), a)
+	}
+	if s.ConnectionLimit < 0 || s.ConnectionLimit > MaxAccessConnections {
+		e.addf(p+".connectionLimit", "must be between 1 and %d", MaxAccessConnections)
 	}
 	if s.ActiveConnections < 0 || s.Dropped < 0 {
 		e.addf(p, "counts must be >= 0")

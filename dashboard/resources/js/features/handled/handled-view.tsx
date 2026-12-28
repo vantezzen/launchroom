@@ -1,6 +1,8 @@
 import { Link } from '@inertiajs/react';
 import {
+    Bell,
     ChevronRight,
+    CircleArrowUp,
     CircleCheck,
     Cpu,
     DatabaseBackup,
@@ -47,6 +49,8 @@ const STAGE_SERVERS = 8;
 
 const ROW_ICONS: Record<string, LucideIcon> = {
     backups: DatabaseBackup,
+    alerts: Bell,
+    updates: CircleArrowUp,
     certificates: LockKeyhole,
     security_updates: ShieldCheck,
     recoveries: RotateCw,

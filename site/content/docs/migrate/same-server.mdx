@@ -123,6 +123,10 @@ For seven days after the switch the card offers **Switch back**. launchroom's we
 within seconds. Then start the old proxy again with the command from the table above. The old platform was never
 changed, so it serves your apps as before.
 
+The old platform has the data from before the switch. Anything your apps wrote in launchroom since then stays in
+launchroom. If you need it, [export the database](/docs/databases/import-and-export#download) first and import it into
+the old one.
+
 Select Switch back before you start the old proxy. If a proxy container is started while launchroom still holds the
 ports, Docker refuses the start and afterwards starts that container without its networks. For Dokploy, saving its
 Traefik settings once recreates the container and fixes it.

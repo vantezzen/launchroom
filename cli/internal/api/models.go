@@ -258,6 +258,9 @@ type ResolvedEnv struct {
 	Variables map[string]string `json:"variables"`
 	Withheld  []string          `json:"withheld"`
 	Revision  *int              `json:"revision"`
+	// WithheldReason is why Withheld isn't empty; nil from dashboards before
+	// it existed.
+	WithheldReason *string `json:"withheldReason"`
 }
 
 // LoginSession is POST /cli/sessions.

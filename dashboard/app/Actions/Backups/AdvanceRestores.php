@@ -41,7 +41,8 @@ use Throwable;
  *   succeeded (failed: the restore fails and nothing was changed);
  * - waiting_for_target → restoring once the new service runs (fails after
  *   `restore_target_wait_minutes`);
- * - restoring → succeeded/failed comes from the task ({@see SyncBackupTasks}).
+ * - restoring → succeeded/failed comes from the task ({@see SyncBackupTasks});
+ *   a replay that ended early starts over at `retry_at`.
  *
  * The restore task is pinned to the server that runs the target database
  * and feeds `restic dump` into the engine's restore tool there. Volume
@@ -97,7 +98,7 @@ final readonly class AdvanceRestores
         return DB::transaction(function () use ($id): bool {
             $run = RestoreRun::query()->whereKey($id)->with(['safetyBackup', 'destination'])->lockForUpdate()->first();
 
-            if (! $run instanceof RestoreRun) {
+            if (! $run instanceof RestoreRun || $run->retry_at?->isFuture() === true) {
                 return false;
             }
 
@@ -288,7 +289,14 @@ final readonly class AdvanceRestores
         $deployment = $target->active_deployment_id === null ? null : Deployment::query()->with('revision')->find($target->active_deployment_id);
         $env = $this->pointInTime->postgresEnv($target);
 
-        if (! $server instanceof Server || $server->status !== ServerStatus::Online || (! $placement instanceof Placement && $run->switched_at === null) || ! $deployment instanceof Deployment || $deployment->image === null || $env === null) {
+        // Held since its first attempt, so nothing of it runs.
+        $held = $run->switched_at !== null || $run->attempts > 0;
+
+        if (! $server instanceof Server || $server->status !== ServerStatus::Online || (! $placement instanceof Placement && ! $held) || ! $deployment instanceof Deployment || $deployment->image === null || $env === null) {
+            if ($run->attempts > 0) {
+                return ! $run->mayTryAgain() && $this->fail($run, $run->error ?? 'The server that holds the database didn’t come back.');
+            }
+
             if ($run->created_at !== null && $run->created_at->lt(now()->subMinutes(config()->integer('launchroom.backups.restore_target_wait_minutes')))) {
                 $run->transitionTo(RestoreRunStatus::Failed, 'The database to restore into never started on its server. Deploy it, then restore again.');
 
@@ -318,7 +326,7 @@ final readonly class AdvanceRestores
             ),
         );
 
-        $run->daemon_task_id = $task->id;
+        $run->forceFill(['daemon_task_id' => $task->id, 'retry_at' => null]);
 
         if ($run->status === RestoreRunStatus::Restoring) {
             $run->save();

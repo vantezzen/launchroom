@@ -22,6 +22,10 @@ import {
 } from '@/features/canvas/service-node';
 import type { NodeActions } from '@/features/canvas/service-node';
 import { OverviewCard } from '@/features/deployments/overview-card';
+import {
+    DeployingCard,
+    FailedCard,
+} from '@/features/projects/first-deployment';
 import { YoureLive } from '@/features/projects/live-moment';
 import '@/features/canvas/canvas.css';
 
@@ -36,6 +40,7 @@ import '@/features/canvas/canvas.css';
 export const title = 'The live moment';
 
 type Moment = App.Data.LiveMoment.LiveMomentData;
+type FirstDeployment = App.Data.LiveMoment.FirstDeploymentData;
 type Preview = App.Data.SitePreviews.SitePreviewData;
 
 const minutesAgo = (minutes: number): string =>
@@ -83,6 +88,8 @@ const base: Moment = {
     hasCustomDomain: false,
     suggestGit: true,
     hasBackupStorage: false,
+    reachable: true,
+    firstStep: null,
 };
 
 const MOMENTS: { label: string; moment: Moment }[] = [
@@ -120,6 +127,32 @@ const MOMENTS: { label: string; moment: Moment }[] = [
                 iconUrl: icon,
                 title: 'Umami',
             }),
+        },
+    },
+    {
+        label: 'A template with a first step',
+        moment: {
+            ...base,
+            reason: 'template',
+            serviceName: 'pocketbase',
+            logo: 'pocketbase',
+            previewsOn: false,
+            suggestGit: false,
+            firstStep: {
+                title: 'Create your admin account',
+                text: 'The first start printed a link that creates the superuser. Open it with your address in place of http://0.0.0.0:8090.',
+                open: 'logs',
+            },
+        },
+    },
+    {
+        label: 'Only a domain without a DNS record',
+        moment: {
+            ...base,
+            host: 'shop.acme.com',
+            hasCustomDomain: true,
+            reachable: false,
+            suggestGit: false,
         },
     },
     {
@@ -167,6 +200,44 @@ function OnCanvas({ moment }: { moment: Moment }) {
                     onDismiss={() => setClosed(true)}
                     placement="canvas"
                     className="!right-auto !left-4 sm:!right-4 sm:!left-auto"
+                />
+            )}
+        </div>
+    );
+}
+
+/** The first deployment's card, as it floats on the project (D185). */
+function FirstOnCanvas({ deployment }: { deployment: FirstDeployment }) {
+    const [closed, setClosed] = useState(false);
+    const close = () => setClosed(true);
+    const className = '!right-auto !left-4 sm:!right-4 sm:!left-auto';
+
+    return (
+        <div className="relative h-[520px] overflow-hidden rounded-xl border bg-(--recessed)">
+            {closed ? (
+                <div className="flex h-full items-center justify-center">
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setClosed(false)}
+                    >
+                        Show again
+                    </Button>
+                </div>
+            ) : deployment.state === 'failed' ? (
+                <FailedCard
+                    deployment={deployment}
+                    canDeploy
+                    onRetry={close}
+                    onClose={close}
+                    className={className}
+                />
+            ) : (
+                <DeployingCard
+                    deployment={deployment}
+                    onCancel={close}
+                    onClose={close}
+                    className={className}
                 />
             )}
         </div>
@@ -267,8 +338,150 @@ const detail = {
     checks: null,
     canSkipChecks: false,
     securityPatches: [],
+    missingParts: [],
     servedByEdge: null,
+    undo: null,
 } as unknown as App.Data.Deployments.DeploymentDetailData;
+
+const step = (
+    label: string,
+    status: App.Data.Instance.FirstAppStepData['status'],
+    from: number | null = null,
+    to: number | null = null,
+): App.Data.Instance.FirstAppStepData => ({
+    label,
+    status,
+    startedAt: from === null ? null : secondsAgo(from),
+    finishedAt: to === null ? null : secondsAgo(to),
+});
+
+const secondsAgo = (seconds: number): string =>
+    new Date(Date.now() - seconds * 1000).toISOString();
+
+const deploying: FirstDeployment = {
+    state: 'deploying',
+    projectId: 'prj_gallery',
+    environmentId: 'env_gallery',
+    serviceId: 'svc_web',
+    serviceName: 'web',
+    deploymentId: 'dpl_01JD8ZQ7X3',
+    steps: [
+        step('Build', 'running', 38),
+        step('Start', 'pending'),
+        step('Health check', 'pending'),
+        step('Route', 'pending'),
+    ],
+    startedAt: secondsAgo(38),
+    finishedAt: null,
+    lastLine: '✓ 214 modules transformed',
+    host,
+    services: [],
+    canCancel: true,
+    failure: null,
+    failureLogs: null,
+};
+
+const FIRST_DEPLOYMENTS: { label: string; deployment: FirstDeployment }[] = [
+    { label: 'First deployment, building', deployment: deploying },
+    {
+        label: 'Several apps, waiting for a database image',
+        deployment: {
+            ...deploying,
+            steps: [
+                step('Build', 'succeeded', 96, 20),
+                step('Start', 'running', 20),
+                step('Health check', 'pending'),
+                step('Route', 'pending'),
+            ],
+            startedAt: secondsAgo(98),
+            lastLine: 'Waiting for postgres to start',
+            canCancel: false,
+            services: [
+                {
+                    id: 'svc_api',
+                    name: 'api',
+                    logo: 'nodejs',
+                    deploymentId: 'dpl_api',
+                    state: 'live',
+                    step: null,
+                },
+                {
+                    id: 'svc_pg',
+                    name: 'postgres',
+                    logo: 'postgres',
+                    deploymentId: 'dpl_pg',
+                    state: 'deploying',
+                    step: 'Health check',
+                },
+            ],
+        },
+    },
+    {
+        label: 'Build failed',
+        deployment: {
+            ...deploying,
+            state: 'failed',
+            steps: [
+                step('Build', 'failed', 60, 39),
+                step('Start', 'pending'),
+                step('Health check', 'pending'),
+                step('Route', 'pending'),
+            ],
+            startedAt: secondsAgo(60),
+            finishedAt: secondsAgo(39),
+            lastLine: null,
+            canCancel: false,
+            failure: {
+                ...detail,
+                deployment: { ...detail.deployment, status: 'failed' },
+                steps: [
+                    {
+                        name: 'build',
+                        label: 'Build',
+                        status: 'failed',
+                        startedAt: secondsAgo(60),
+                        finishedAt: secondsAgo(39),
+                        durationSeconds: 21,
+                        error: null,
+                    },
+                ],
+                failure: {
+                    class: 'build_error',
+                    title: 'Build failed',
+                    message: 'exit code: 1',
+                    hint: '',
+                    docs: null,
+                },
+                failureExplanation: {
+                    key: 'pnpm_lockfile',
+                    title: 'The lockfile doesn’t match package.json',
+                    cause: 'package.json changed without pnpm-lock.yaml.',
+                    fix: 'Run pnpm install locally, commit the lockfile and push. The push deploys again.',
+                    action: null,
+                    params: {},
+                    secrets: [],
+                    answer: null,
+                    memory: null,
+                    docs: null,
+                },
+            } as unknown as App.Data.Deployments.DeploymentDetailData,
+            failureLogs: {
+                lines: [
+                    'Installing dependencies with pnpm 9.12',
+                    'ERROR: ERR_PNPM_OUTDATED_LOCKFILE Cannot install with "frozen-lockfile"',
+                ].map((text, index) => ({
+                    number: index + 1,
+                    time: secondsAgo(40),
+                    stream: 'stderr',
+                    text,
+                    section: 'build',
+                })),
+                cursor: 1,
+                hasMore: false,
+            } as unknown as App.Data.Deployments.LogPageData,
+        },
+    },
+];
 
 function DeploymentHeader() {
     return (
@@ -338,7 +551,7 @@ const actions: NodeActions = {
 
 const nodeTypes = { service: ServiceNode };
 
-const deploying: App.Data.Canvas.NodeStatusData = {
+const deployingNode: App.Data.Canvas.NodeStatusData = {
     state: 'progress',
     reason: 'deploying',
     label: 'Switching traffic',
@@ -350,7 +563,7 @@ const deploying: App.Data.Canvas.NodeStatusData = {
 } as App.Data.Canvas.NodeStatusData;
 
 const live: App.Data.Canvas.NodeStatusData = {
-    ...deploying,
+    ...deployingNode,
     state: 'active',
     reason: 'live',
     label: 'Live',
@@ -415,11 +628,11 @@ function goLiveNode(status: App.Data.Canvas.NodeStatusData): Node {
 
 /** A node going live: plays once when shown, and on Replay. */
 function GoLiveCanvas() {
-    const [status, setStatus] = useState(deploying);
+    const [status, setStatus] = useState(deployingNode);
     const [run, setRun] = useState(0);
 
     useEffect(() => {
-        setStatus(deploying);
+        setStatus(deployingNode);
         const timer = window.setTimeout(() => setStatus(live), 900);
 
         return () => window.clearTimeout(timer);
@@ -458,6 +671,13 @@ export default function LvLiveMomentStates() {
     return (
         <ReactFlowProvider>
             <div className="flex flex-col gap-10">
+                <div className="grid gap-6 lg:grid-cols-2">
+                    {FIRST_DEPLOYMENTS.map(({ label, deployment }) => (
+                        <State key={label} label={label}>
+                            <FirstOnCanvas deployment={deployment} />
+                        </State>
+                    ))}
+                </div>
                 <div className="grid gap-6 lg:grid-cols-2">
                     {MOMENTS.map(({ label, moment }) => (
                         <State key={label} label={label}>

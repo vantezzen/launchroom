@@ -46,6 +46,7 @@ use Illuminate\Support\Carbon;
  * @property int|null $server_id
  * @property int $user_id
  * @property int|null $daemon_task_id
+ * @property int|null $api_token_id the token that opened it (D182); kept when the token is deleted, so it never looks like one opened in the dashboard
  * @property RemoteAccessKind $kind
  * @property TaskBackedAccessStatus $status
  * @property string $workload_id
@@ -64,6 +65,7 @@ use Illuminate\Support\Carbon;
  * @property AccessHostKeyData|null $host_key
  * @property AccessCertificateData|null $certificate
  * @property string|null $database_name
+ * @property int|null $connection_limit connections the role may hold at once, reported for a database opened with a token
  * @property VolumeOwnerData|null $volume_owner who SFTP reads and writes as in a volume access
  * @property list<string> $private_addresses
  * @property bool $behind_nat
@@ -87,7 +89,7 @@ use Illuminate\Support\Carbon;
  * @property-read User $user
  * @property-read DaemonTask|null $daemonTask
  */
-#[Fillable(['team_id', 'project_id', 'environment_id', 'service_instance_id', 'volume_id', 'server_id', 'user_id', 'kind', 'workload_id', 'slot', 'engine', 'username', 'password', 'public_keys', 'allow_from', 'hosts', 'allow_writes', 'idle_seconds', 'max_seconds', 'expires_at'])]
+#[Fillable(['team_id', 'project_id', 'environment_id', 'service_instance_id', 'volume_id', 'server_id', 'user_id', 'api_token_id', 'kind', 'workload_id', 'slot', 'engine', 'username', 'password', 'public_keys', 'allow_from', 'hosts', 'allow_writes', 'idle_seconds', 'max_seconds', 'expires_at'])]
 #[Hidden(['password'])]
 #[Table(name: 'remote_accesses')]
 final class RemoteAccess extends Model
@@ -198,6 +200,7 @@ final class RemoteAccess extends Model
             'idle_seconds' => 'integer',
             'max_seconds' => 'integer',
             'port' => 'integer',
+            'connection_limit' => 'integer',
             'active_connections' => 'integer',
             'connections' => 'integer',
             'auth_failures' => 'integer',

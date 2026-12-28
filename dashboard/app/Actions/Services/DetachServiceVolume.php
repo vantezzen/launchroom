@@ -13,6 +13,7 @@ use App\Exceptions\DomainRuleViolation;
 use App\Models\ServiceInstance;
 use App\Models\Volume;
 use App\Models\VolumeMount;
+use App\Support\Audit\AuditNames;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -45,7 +46,7 @@ final readonly class DetachServiceVolume
                 teamId: $instance->team_id,
                 subjectType: 'service',
                 subjectId: $instance->service->public_id,
-                meta: ['volume' => $volume->public_id, 'mountPath' => $mount->mount_path, 'instance' => $instance->public_id],
+                meta: [...AuditNames::instance($instance), 'volume' => $volume->public_id, 'mountPath' => $mount->mount_path, 'instance' => $instance->public_id],
             ));
             CanvasChanged::forInstance($instance);
         });

@@ -48,6 +48,19 @@
 #                          Without a terminal and without this flag the
 #                          installer changes nothing and says how to add it.
 #   --no-harden            never offer basic hardening (also LR_HARDEN=0)
+#   --recommended          answer every question about this server with the
+#                          recommended choice (also LR_RECOMMENDED=1): sets
+#                          --install-docker, --raise-inotify,
+#                          --allow-buildkit-userns, --create-swap and --harden,
+#                          each only where this server needs it, and lists the
+#                          changes before the first one. --no-install-docker,
+#                          --no-harden and --harden=… win. SSH logins stay as
+#                          they are.
+#   --first-boot           the installer runs unattended while the server starts
+#                          (also LR_FIRST_BOOT=1; detected under cloud-init):
+#                          installs into /root/launchroom unless --dir says
+#                          otherwise, doesn't print the setup link into the
+#                          boot log, and leaves a message for the next login
 #   --skip-port-check      install even though 80/443 are taken (the dashboard is
 #                          then only reachable on 127.0.0.1:8000)
 #   --side-by-side         install beside another platform whose proxy holds 80
@@ -97,7 +110,9 @@
 # files and the database first and goes back to them if anything fails.
 #
 # Nothing is written outside the install folder, with five exceptions the
-# installer asks about first (or that a flag allows):
+# installer asks about first (or that a flag allows), and on a first boot
+# /etc/profile.d/launchroom-setup.sh, the message at login, which goes away
+# when the setup link is created:
 #   - Docker itself, when it is missing (Docker's official script).
 #   - /etc/sysctl.d/60-launchroom-inotify.conf, when the kernel's inotify limits
 #     are below what launchroom needs (fs.inotify.max_user_watches >= 65536,
@@ -161,9 +176,13 @@ NO_INSTALL_DOCKER="${LR_NO_INSTALL_DOCKER:-0}"
 RAISE_INOTIFY="${LR_RAISE_INOTIFY:-0}"
 ALLOW_BUILDKIT_USERNS="${LR_BUILDKIT_APPARMOR:-0}"
 CREATE_SWAP="${LR_CREATE_SWAP:-0}"
+# The recommended answer to every question about this server (D179).
+RECOMMENDED="${LR_RECOMMENDED:-0}"
 # Basic hardening (D164): "" = ask on a new install, none = never, or the
 # measures to turn on without asking ("updates fail2ban"); --harden or LR_HARDEN.
 HARDEN=""
+# Run by cloud-init on the first boot (detected; --first-boot forces it).
+FIRST_BOOT="${LR_FIRST_BOOT:-0}"
 
 # Test seams (deploy/test/install-sh-test.sh): the terminal prompts are read
 # from, and a folder standing in for / (for /proc/sys, /proc/meminfo,
@@ -1273,9 +1292,29 @@ $PORT_FIXES
 	return "$busy"
 }
 # <<< lib/ports.sh
+# >>> lib/apt.sh
+# apt on a fresh server (docs/11 §2.1g): its own daily jobs often run right
+# after the first boot and hold apt's locks, and apt-get then fails at once.
+APT_LOCK_SECONDS=600
+
+# apt_wait: waits (up to 10 minutes) while the system's own apt jobs run.
+apt_wait() {
+	command -v systemctl >/dev/null 2>&1 || return 0
+	_aw_n=0
+	while [ "$_aw_n" -lt $((APT_LOCK_SECONDS / 5)) ]; do
+		case "$(systemctl is-active apt-daily.service apt-daily-upgrade.service 2>/dev/null || :)" in
+		*activating*) ;;
+		*) return 0 ;;
+		esac
+		[ "$_aw_n" != 0 ] || say "waiting for this server's own package updates to finish"
+		_aw_n=$((_aw_n + 1))
+		sleep 5
+	done
+}
+# <<< lib/apt.sh
 # >>> lib/docker.sh
 # Docker when it is missing (docs/11 §1). Expects INSTALL_DOCKER and
-# NO_INSTALL_DOCKER from the including script.
+# NO_INSTALL_DOCKER from the including script, and lib/apt.sh.
 
 # install_docker: Docker Engine with the compose plugin through Docker's
 # official convenience script (https://get.docker.com), when Docker is
@@ -1298,10 +1337,15 @@ install_docker() {
 	say "installing Docker Engine with Docker's official script (https://get.docker.com)"
 	script="$(mktemp)"
 	download https://get.docker.com "$script" || { rm -f "$script"; die "could not download https://get.docker.com"; }
+	apt_wait
+	# Other programs may still take apt's lock in between: apt-get waits for it.
+	apt_conf="$(mktemp)"
+	printf 'DPkg::Lock::Timeout "%s";\n' "$APT_LOCK_SECONDS" >"$apt_conf"
+	chmod 644 "$apt_conf"
 	# The usual umask: the installer runs with 077, and apt's sandbox user must
 	# read the keyring and sources file the script writes.
-	(umask 022 && run sh "$script") || { rm -f "$script"; die "Docker's install script failed (see its output above)."; }
-	rm -f "$script"
+	(umask 022 && run env APT_CONFIG="$apt_conf" sh "$script") || { rm -f "$script" "$apt_conf"; die "Docker's install script failed (see its output above)."; }
+	rm -f "$script" "$apt_conf"
 	if command -v systemctl >/dev/null 2>&1; then
 		if [ "$(id -u)" = 0 ]; then systemctl enable --now docker >/dev/null 2>&1 || true; else sudo systemctl enable --now docker >/dev/null 2>&1 || true; fi
 	fi
@@ -1326,20 +1370,23 @@ INOTIFY_MIN_INSTANCES=256
 INOTIFY_WATCHES=524288
 INOTIFY_INSTANCES=512
 
+# inotify_low: true when a limit is below the minimum (sets watches and instances).
+inotify_low() {
+	proc="$HOST_ROOT/proc/sys/fs/inotify"
+	watches="$(cat "$proc/max_user_watches" 2>/dev/null || true)"
+	instances="$(cat "$proc/max_user_instances" 2>/dev/null || true)"
+	case "$watches" in "" | *[!0-9]*) return 1 ;; esac
+	case "$instances" in "" | *[!0-9]*) return 1 ;; esac
+	[ "$watches" -lt "$INOTIFY_MIN_WATCHES" ] || [ "$instances" -lt "$INOTIFY_MIN_INSTANCES" ]
+}
+
 # check_inotify: when the limits are low, raises them after asking (or with
 # --raise-inotify), else prints the commands. Writes INOTIFY_FILE outside
 # the install folder. Never during an update (LR_BUNDLE_VERIFIED=1: the
 # installer runs in a helper container then, and the host was checked at install).
 check_inotify() {
 	[ "${LR_BUNDLE_VERIFIED:-}" != 1 ] || return 0
-	proc="$HOST_ROOT/proc/sys/fs/inotify"
-	watches="$(cat "$proc/max_user_watches" 2>/dev/null || true)"
-	instances="$(cat "$proc/max_user_instances" 2>/dev/null || true)"
-	case "$watches" in "" | *[!0-9]*) return 0 ;; esac
-	case "$instances" in "" | *[!0-9]*) return 0 ;; esac
-	if [ "$watches" -ge "$INOTIFY_MIN_WATCHES" ] && [ "$instances" -ge "$INOTIFY_MIN_INSTANCES" ]; then
-		return 0
-	fi
+	inotify_low || return 0
 
 	# Only the keys below the raised value; a higher value stays as it is.
 	conf="" assign="" want="" undo=""
@@ -1416,15 +1463,25 @@ profile launchroom-buildkit flags=(unconfined) {
   userns,
 }'
 
+# apparmor_restricts / apparmor_missing: AppArmor restricts user namespaces
+# here / and launchroom's profile isn't there yet.
+apparmor_restricts() {
+	[ "$(cat "$HOST_ROOT/proc/sys/kernel/apparmor_restrict_unprivileged_userns" 2>/dev/null || true)" = 1 ] &&
+		[ "$(cat "$HOST_ROOT/sys/module/apparmor/parameters/enabled" 2>/dev/null || true)" = Y ]
+}
+apparmor_missing() {
+	apparmor_restricts || return 1
+	[ ! -f "$HOST_ROOT$APPARMOR_PROFILE" ] || [ "$(grep -v '^#' "$HOST_ROOT$APPARMOR_PROFILE")" != "$APPARMOR_RULES" ]
+}
+
 # check_buildkit_apparmor: when AppArmor restricts user namespaces, writes
 # and loads the profile after asking (or with --allow-buildkit-userns),
 # else prints the commands. Never during an update (LR_BUNDLE_VERIFIED=1).
 check_buildkit_apparmor() {
 	[ "${LR_BUNDLE_VERIFIED:-}" != 1 ] || return 0
-	[ "$(cat "$HOST_ROOT/proc/sys/kernel/apparmor_restrict_unprivileged_userns" 2>/dev/null || true)" = 1 ] || return 0
-	[ "$(cat "$HOST_ROOT/sys/module/apparmor/parameters/enabled" 2>/dev/null || true)" = Y ] || return 0
+	apparmor_restricts || return 0
 	file="$HOST_ROOT$APPARMOR_PROFILE"
-	if [ -f "$file" ] && [ "$(grep -v '^#' "$file")" = "$APPARMOR_RULES" ]; then
+	if ! apparmor_missing; then
 		# Already allowed: make sure it is loaded (a no-op when it is).
 		[ "$(id -u)" != 0 ] || apparmor_parser -r -W "$file" >/dev/null 2>&1 ||
 			warn "could not load $APPARMOR_PROFILE; run: apparmor_parser -r -W $APPARMOR_PROFILE"
@@ -1482,20 +1539,23 @@ SWAP_SYSCTL=/etc/sysctl.d/60-launchroom-swap.conf
 SWAP_MB=2048
 SWAP_MAX_MEM_KB=4194304
 
+# swap_missing: true with less than 4 GB of memory and no swap (sets mem_kb).
+swap_missing() {
+	meminfo="$HOST_ROOT/proc/meminfo"
+	mem_kb="$(awk '/^MemTotal:/ { print $2 }' "$meminfo" 2>/dev/null || true)"
+	swap_kb="$(awk '/^SwapTotal:/ { print $2 }' "$meminfo" 2>/dev/null || true)"
+	case "$mem_kb" in "" | *[!0-9]*) return 1 ;; esac
+	case "$swap_kb" in "" | *[!0-9]*) return 1 ;; esac
+	[ "$mem_kb" -lt "$SWAP_MAX_MEM_KB" ] && [ "$swap_kb" = 0 ] || return 1
+	[ ! -r "$HOST_ROOT/proc/swaps" ] || [ "$(sed 1d "$HOST_ROOT/proc/swaps" | grep -c .)" = 0 ]
+}
+
 # check_swap: on small hosts without swap, creates the swap file after
 # asking (or with --create-swap), else prints the commands. Never during an
 # update (LR_BUNDLE_VERIFIED=1).
 check_swap() {
 	[ "${LR_BUNDLE_VERIFIED:-}" != 1 ] || return 0
-	meminfo="$HOST_ROOT/proc/meminfo"
-	mem_kb="$(awk '/^MemTotal:/ { print $2 }' "$meminfo" 2>/dev/null || true)"
-	swap_kb="$(awk '/^SwapTotal:/ { print $2 }' "$meminfo" 2>/dev/null || true)"
-	case "$mem_kb" in "" | *[!0-9]*) return 0 ;; esac
-	case "$swap_kb" in "" | *[!0-9]*) return 0 ;; esac
-	[ "$mem_kb" -lt "$SWAP_MAX_MEM_KB" ] && [ "$swap_kb" = 0 ] || return 0
-	if [ -r "$HOST_ROOT/proc/swaps" ] && [ "$(sed 1d "$HOST_ROOT/proc/swaps" | grep -c .)" != 0 ]; then
-		return 0
-	fi
+	swap_missing || return 0
 	gb="$(awk -v k="$mem_kb" 'BEGIN { printf "%.1f", k / 1048576 }')"
 	why="This server has $gb GB of memory and no swap, so builds can run out of memory"
 	if [ "$(id -u)" != 0 ]; then
@@ -1641,6 +1701,19 @@ harden_fail2ban_on() {
 	fail2ban-client status sshd >/dev/null 2>&1
 }
 
+# harden_supported: Debian or Ubuntu with systemd and apt.
+harden_supported() {
+	case "$(harden_os_field ID)" in debian | ubuntu) ;; *) return 1 ;; esac
+	[ -d "$HOST_ROOT/run/systemd/system" ] && command -v apt-get >/dev/null 2>&1
+}
+
+# harden_missing: prints the measures that are off, on a system that has them.
+harden_missing() {
+	harden_supported || return 0
+	harden_updates_on || printf 'updates '
+	harden_fail2ban_on || printf 'fail2ban '
+}
+
 # hardening_check FRESH: FRESH=1 on a new install (the only run that asks).
 hardening_check() {
 	HARDEN_TODO="" HARDEN_ASK=0
@@ -1656,7 +1729,7 @@ hardening_check() {
 		return 0
 		;;
 	esac
-	if [ ! -d "$HOST_ROOT/run/systemd/system" ] || ! command -v apt-get >/dev/null 2>&1; then
+	if ! harden_supported; then
 		say "skipped basic hardening: it needs systemd and apt, which this server doesn't run."
 		return 0
 	fi
@@ -1664,10 +1737,8 @@ hardening_check() {
 		say "skipped basic hardening: it needs root. To add it later, see $HARDEN_DOCS"
 		return 0
 	fi
-	_hc_missing=""
-	harden_updates_on || _hc_missing="updates"
-	harden_fail2ban_on || _hc_missing="$_hc_missing fail2ban"
-	_hc_missing="${_hc_missing# }"
+	_hc_missing="$(harden_missing)"
+	_hc_missing="${_hc_missing% }"
 	if [ -z "$_hc_missing" ]; then
 		say "basic hardening is already on: automatic security updates and fail2ban."
 		return 0
@@ -1742,16 +1813,18 @@ harden_step() {
 	fi
 }
 
+# Expects lib/apt.sh.
 # harden_apt PACKAGE…: installs packages without questions (apt-get update
 # once per run first: a fresh server's package lists may be old or empty).
 harden_apt() {
 	if [ "$HARDEN_APT_UPDATED" = 0 ]; then
+		apt_wait
 		detail "apt-get update"
 		run env DEBIAN_FRONTEND=noninteractive apt-get update || return 1
 		HARDEN_APT_UPDATED=1
 	fi
 	detail "apt-get install $*"
-	run env DEBIAN_FRONTEND=noninteractive apt-get install -y "$@"
+	run env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout="$APT_LOCK_SECONDS" install -y "$@"
 }
 
 # harden_updates: unattended-upgrades with launchroom's settings file, which
@@ -1833,6 +1906,49 @@ hardening_undo_lines() {
 	[ ! -f "$HOST_ROOT$HARDEN_JAIL_FILE" ] || printf 'fail2ban: %srm %s && %ssystemctl restart fail2ban\n' "$SUDO" "$HARDEN_JAIL_FILE" "$SUDO"
 }
 # <<< lib/hardening.sh
+# >>> lib/recommended.sh
+# --recommended (LR_RECOMMENDED=1; docs/11 §2.1g, D179): the recommended
+# answer to every question about a change outside the install folder, given
+# at once. Each step still decides whether this server needs its change, and
+# --no-install-docker and --no-harden (or --harden=…) win.
+
+# recommended_apply: sets what the single options set (after the arguments
+# and LR_HARDEN are read).
+recommended_apply() {
+	[ "$RECOMMENDED" = 1 ] || return 0
+	INSTALL_DOCKER=1 RAISE_INOTIFY=1 ALLOW_BUILDKIT_USERNS=1 CREATE_SWAP=1
+	[ -n "$HARDEN" ] || harden_option all
+}
+
+# recommended_list: what this run is going to change outside the install
+# folder, before the first of these changes.
+recommended_list() {
+	[ "$RECOMMENDED" = 1 ] && [ "${LR_BUNDLE_VERIFIED:-}" != 1 ] && [ "${LR_INSTALL_SUPERVISED:-}" != 1 ] || return 0
+	_rl_list=""
+	if ! command -v docker >/dev/null 2>&1 && [ "$NO_INSTALL_DOCKER" != 1 ]; then
+		recommended_add "install Docker with Docker's official script (get.docker.com)"
+	fi
+	if [ "$(id -u)" = 0 ]; then
+		! inotify_low || recommended_add "raise the inotify limits ($INOTIFY_FILE)"
+		! apparmor_missing || recommended_add "allow user namespaces for launchroom's build container ($APPARMOR_PROFILE)"
+		! swap_missing || recommended_add "create a 2 GB swap file ($SWAP_FILE)"
+		for _rl_m in $(harden_missing); do
+			case " $HARDEN " in *" $_rl_m "*) recommended_add "turn on $(harden_name "$_rl_m")" ;; esac
+		done
+	fi
+	if [ -z "$_rl_list" ]; then
+		say "--recommended: this server needs no changes outside the install folder."
+		return 0
+	fi
+	say "--recommended makes these changes outside the install folder without asking:"
+	printf '%s\n' "$_rl_list" | while IFS= read -r _rl_line; do say "- $_rl_line"; done
+}
+
+recommended_add() {
+	_rl_list="${_rl_list:+$_rl_list
+}$1"
+}
+# <<< lib/recommended.sh
 # >>> lib/health.sh
 # check_host_health DIR: warns (never stops) when the disk that will hold
 # DIR is nearly full, or when the clock isn't synchronised: launchroom's
@@ -1867,10 +1983,12 @@ check_host_health() {
 # usage: the comment at the top of the script (without the generated note).
 usage() { sed -n '2,/^set -eu$/p' "$0" 2>/dev/null | sed -e '$d' -e '/^# GENERATED/,/^#$/d' -e 's/^# \{0,1\}//'; }
 
-# shell_word WORD: WORD as one shell word (single-quoted when it needs it).
+# shell_quote TEXT: TEXT in single quotes. shell_word WORD: the same, only
+# when WORD needs it.
+shell_quote() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
 shell_word() {
 	case "$1" in
-	"" | *[!A-Za-z0-9._/:=@%+,-]*) printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")" ;;
+	"" | *[!A-Za-z0-9._/:=@%+,-]*) shell_quote "$1" ;;
 	*) printf '%s' "$1" ;;
 	esac
 }
@@ -1891,6 +2009,8 @@ parse_args() {
 		--harden) harden_option all ;;
 		--harden=*) harden_option "${1#--harden=}" ;;
 		--no-harden) harden_option none ;;
+		--recommended) RECOMMENDED=1 ;;
+		--first-boot) FIRST_BOOT=1 ;;
 		--bundle) BUNDLE="${2:?--bundle needs a value}"; shift ;;
 		--no-public-ip-detect) DETECT_IP=0 ;;
 		--no-hibernation) NO_HIBERNATION=1 ;;
@@ -1911,6 +2031,7 @@ parse_args() {
 	done
 	# A flag wins over LR_HARDEN.
 	[ -n "$HARDEN" ] || [ -z "${LR_HARDEN:-}" ] || harden_option "$LR_HARDEN"
+	recommended_apply
 	if [ "$UNSTABLE" = 1 ] && [ "$VERSION" != "latest" ]; then
 		die "--unstable picks the newest release itself; use either --unstable or --version"
 	fi
@@ -1951,6 +2072,7 @@ check_prerequisites() {
 		command -v "$tool" >/dev/null 2>&1 || die "missing required tool: $tool"
 	done
 	check_ports
+	recommended_list
 	command -v docker >/dev/null 2>&1 || install_docker
 	case "$(command -v docker)" in
 	/snap/*) die "Docker from snap is not supported (it cannot see files outside your home folder). Install Docker Engine from docs.docker.com." ;;
@@ -2782,17 +2904,93 @@ is_update() {
 	[ -f "$DIR/.env" ] && [ -f "$DIR/daemon-compose.yml" ] && [ -f "$DIR/data/daemon/enrollment.json" ]
 }
 # <<< lib/install/update.sh
+# >>> lib/install/first-boot.sh
+# install.sh on a server's first boot, run by cloud-init from the provider's
+# user data (docs/11 §2.1g, D179). Nobody is watching: its output lands in
+# /var/log/cloud-init-output.log and often on the serial console, which
+# providers keep and show to others. So the setup link is never printed
+# there, and a message at the next login says how far the install is and
+# which command creates the link. The message holds no secret.
+FIRST_BOOT_NOTICE=/etc/profile.d/launchroom-setup.sh
+FIRST_BOOT_LOG=/var/log/cloud-init-output.log
+
+# first_boot_init: detects cloud-init (its last stage runs the user data) and
+# settles what an interactive shell would have given the installer.
+first_boot_init() {
+	if grep -q '/cloud-final\.service' "$HOST_ROOT/proc/self/cgroup" 2>/dev/null; then FIRST_BOOT=1; fi
+	[ "$FIRST_BOOT" = 1 ] || return 0
+	[ -n "${HOME:-}" ] || export HOME=/root
+	# cloud-init's working directory is /.
+	[ "$DIR" != ./launchroom ] || DIR=/root/launchroom
+}
+
+# first_boot_write: stdin becomes the login message. A profile.d file works on
+# every distribution, on SSH and on the provider's console. It runs in a
+# subshell, only in interactive shells, and never fails a login.
+first_boot_write() {
+	_fb_file="$HOST_ROOT$FIRST_BOOT_NOTICE"
+	(umask 022 && mkdir -p "${_fb_file%/*}" && {
+		printf '# Written by the launchroom installer. Removed once the setup link was created.\n'
+		# shellcheck disable=SC2016 # expanded at login
+		printf 'case $- in *i*) (\ns=""; [ "$(id -u)" = 0 ] || s="sudo "\n'
+		cat
+		printf ') || : ;; esac\n'
+	} >"$_fb_file") || warn "could not write $FIRST_BOOT_NOTICE (the message at login)."
+}
+
+# first_boot_started: the message while the installer runs. When its process
+# is gone (or the server restarted) without first_boot_ready, it stopped.
+# grep, not tail: cloud-init prints the SSH host keys after the error.
+first_boot_started() {
+	[ "$FIRST_BOOT" = 1 ] && [ "$MOVE" = 0 ] && [ "$RESTORE" = 0 ] || return 0
+	# By hand, the installer may print the link.
+	_fb_args="$(printf '%s' "$ARGS" | sed 's/ --first-boot//g')"
+	case "$ARGS " in *" --dir "*) ;; *) _fb_args="$_fb_args --dir $(shell_word "$DIR")" ;; esac
+	first_boot_write <<EOT
+if [ "\$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)" = "$(cat /proc/sys/kernel/random/boot_id 2>/dev/null || :)" ] && [ -d /proc/$$ ]; then
+	printf '\nlaunchroom is being installed. This takes a few minutes.\nWatch it:\n    %stail -f $FIRST_BOOT_LOG\nThen log in again to create your account.\n\n' "\$s"
+else
+	printf '\nThe launchroom install stopped before it was done.\nSee why:\n    %sgrep launchroom $FIRST_BOOT_LOG\nRun it again (this is safe):\n    curl -fsSL https://launchroom.vantezzen.io/install | %ssh -s --%s\n\n' "\$s" "\$s" $(shell_quote "$_fb_args")
+fi
+EOT
+}
+
+# first_boot_ready URL: the message once launchroom runs and waits for its owner.
+first_boot_ready() {
+	first_boot_write <<EOT
+printf '\nlaunchroom is running at %s\nCreate your account: run this command and open the link it prints.\n    %s%s setup-token\n\n' $(shell_quote "$1") "\$s" $(shell_quote "$(shell_word "$DIR/launchroom")")
+EOT
+}
+
+# first_boot_clear: an owner exists, or the setup link was shown.
+first_boot_clear() { rm -f "$HOST_ROOT$FIRST_BOOT_NOTICE" 2>/dev/null || :; }
+
+# finish_first_boot URL: the last lines in cloud-init's log, without the link.
+finish_first_boot() {
+	first_boot_ready "$1"
+	ui_finish
+	ui_heading "launchroom is running at $1"
+	ui_text "The setup link isn't printed here, because this output is kept in a log."
+	ui_command "Log in to this server and create it with:" "sudo $DIR/launchroom setup-token"
+}
+# <<< lib/install/first-boot.sh
 # >>> lib/install/finish.sh
 # install.sh's last screen (docs/11 §2.1, step 8): the dashboard address,
 # the one-time setup link, where the keys are and the helper. Everything it
 # asks the dashboard comes first, while the last step still shows as
 # running; then the progress view ends and the summary follows. The setup
-# link is the only secret the installer prints, and it is never logged.
+# link is the only secret the installer prints, and it is never logged: on a
+# first boot, whose output is a log, it isn't printed (lib/install/first-boot.sh).
 
 finish() {
 	url="$(dashboard_address)"
 	helper="$SUDO$DIR/launchroom"
 	if token="$(artisan launchroom:setup-token --plain 2>/dev/null)"; then has_token=1; else has_token=0; fi
+	if [ "$FIRST_BOOT" = 1 ] && [ "$has_token" = 1 ]; then
+		finish_first_boot "$url"
+		return
+	fi
+	first_boot_clear
 	if [ "$SIDE_BY_SIDE" = 1 ]; then
 		finish_side_by_side
 		return
@@ -2894,10 +3092,12 @@ plan_steps() {
 
 main() {
 	parse_args "$@"
+	first_boot_init
 	umask 077
 	ui_init "launchroom installer"
 	check_root
 	ui_start
+	first_boot_started
 	plan_steps "Checking this server"
 	step "Checking this server"
 	check_prerequisites

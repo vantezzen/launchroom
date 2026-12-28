@@ -20,6 +20,7 @@ function team(
         'secrets:read',
         'domains:write',
         'data:transfer',
+        'databases:connect',
     ];
     const defaults: Ability[] = ['read', 'deploy', 'env:read', 'env:write'];
 
@@ -35,6 +36,7 @@ function team(
             available: !unavailable.includes(value),
             default: defaults.includes(value),
             locked: value === 'read',
+            chosenByName: value === 'databases:connect',
         })),
     };
 }
@@ -65,6 +67,18 @@ describe('access presets', () => {
         expect(presetOf(owner, everything, false)).toBe('custom');
     });
 
+    test('Full access leaves out what is chosen by name, and says when it was chosen', () => {
+        expect(presetAbilities(team('owner'), 'full')).not.toContain(
+            'databases:connect',
+        );
+        expect(
+            abilitySummary({
+                abilities: ['read', 'databases:connect'],
+                fullAccess: true,
+            }).label,
+        ).toBe('Full access and databases');
+    });
+
     test('a viewer gets Read only, Full access and Custom', () => {
         const viewer = team('viewer', [
             'deploy',
@@ -73,6 +87,7 @@ describe('access presets', () => {
             'secrets:read',
             'domains:write',
             'data:transfer',
+            'databases:connect',
         ]);
 
         expect(offeredPresets(viewer)).toEqual(['read', 'full', 'custom']);

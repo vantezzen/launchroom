@@ -28,14 +28,24 @@ The restarts only work while the control plane's Docker Compose project is named
 Alerts are sent by the dashboard, so they stop when it does. One notification channel can also be sent by your servers:
 
 1. Open **Settings → Notifications** as an instance owner.
-2. On a webhook, Slack or Discord channel of the main server's team, open the ⋯ menu and choose **Also use when the dashboard is down**. An email channel works when the dashboard sends mail through SMTP with a password.
+2. On a webhook, Slack or Discord channel of the main server's team, open the ⋯ menu and choose **Also use when the dashboard is down**. An email channel works when [email](/docs/operations/email) is set up. Your servers then use the provider's SMTP server: port 2587 at Resend and Amazon SES, 2525 at Postmark, or the port you entered for your own server.
 3. If the channel's address is on your private network, also choose **Allow a private address**. Private addresses are refused otherwise.
 
 The channel row then says "Also used by your servers when the dashboard is down". One channel per instance can have this.
 
-Two servers send it: the main server after 5 minutes without a working dashboard, and one other server after 10 minutes without contact. That way you hear about it even when the whole main server is gone. The message repeats every 6 hours while the dashboard stays down, and a last message says when it is back. The messages name only the dashboard's address and the server. The sign-in details for the channel are encrypted for those two servers and sent only over HTTPS (or SMTP with TLS).
+The main server sends it after 5 minutes without a working dashboard. If the team has a second server, that one sends it after 10 minutes without contact, also when the whole main server is gone. The message repeats every 6 hours while the dashboard stays down, and a last message says when it is back. The messages name only the dashboard's address and the server. The sign-in details for the channel are encrypted for those servers and sent only over HTTPS (or SMTP with TLS).
 
 Once the dashboard is back, **Settings → System** shows what happened: which services were restarted and why, and which messages were sent or failed. See [After the dashboard is back](#after-the-dashboard-is-back).
+
+### With one server
+
+A single server covers a dashboard that hangs or crashed. It can't send anything when the machine is off or its network is down. Add a free uptime monitor from a provider outside your server and point it at:
+
+```text
+https://<your dashboard>/up/ready
+```
+
+The address needs no sign-in. It answers 200 when the dashboard, its database and its cache work, and 503 when one of them doesn't. The monitor needs to reach the dashboard from the internet, so this doesn't work for a dashboard that is only open on your home network.
 
 ## Find the problem
 
@@ -145,6 +155,10 @@ Pulls the images pinned in `.env` again and restarts launchroom. It backs up the
 ./launchroom reset-password you@example.com
 ```
 
-Prints a link to choose a new password for that account. The link works once and expires after 60 minutes, and a newer link replaces an older one. Creating it signs the account out everywhere, "remember me" sessions included, and counts its e-mail address as confirmed. Two-factor authentication still applies when you sign in. The link is the only secret it prints, and the audit log records that it was created.
+Prints a link to choose a new password for that account. The link works once and expires after 60 minutes, and a newer link replaces an older one. Creating it signs the account out everywhere, "remember me" sessions included. Two-factor authentication still applies when you sign in.
+
+If the account's email address wasn't [confirmed](/docs/teams-and-security/teams-and-roles#confirm-an-email-address) yet, setting the password confirms it and removes the account's passkeys, two-factor sign-in, API tokens, CLI sign-ins and connected AI apps.
+
+The link is the only secret it prints, and the audit log records that it was created.
 
 Use it when the dashboard can't send email. Without a mail setup, **Forgot password?** on the sign-in page points here too.

@@ -102,6 +102,7 @@ function snapshot(): LiveStatus {
         name,
         logo,
         status: entryStatus,
+        canUndo: entryStatus.remedy === 'retry_deploy',
         problem: {
             serviceId,
             serviceName: name,

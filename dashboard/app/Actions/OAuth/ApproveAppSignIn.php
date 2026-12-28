@@ -8,8 +8,8 @@ use App\Actions\Audit\RecordAuditEvent;
 use App\Data\Api\ApproveSignInInput;
 use App\Data\Audit\AuditActor;
 use App\Data\Audit\AuditEntryData;
+use App\Enums\ApiTokenClient;
 use App\Enums\AuditAction;
-use App\Enums\Permission;
 use App\Enums\TeamRole;
 use App\Exceptions\DomainRuleViolation;
 use App\Models\Team;
@@ -46,7 +46,11 @@ final readonly class ApproveAppSignIn
 
         // The exchange checks again; refused here, the person sees why.
         foreach ($abilities as $ability) {
-            if (! $role->can($ability->grants() ?? Permission::View)) {
+            if (! $ability->heldBy(ApiTokenClient::Mcp)) {
+                throw DomainRuleViolation::on('abilities', "\"{$ability->label()}\" isn't available to apps.");
+            }
+
+            if (! $user->mayHoldAbility($team, $ability)) {
                 throw DomainRuleViolation::on('abilities', "Your role in {$team->name} can't use \"{$ability->label()}\", so an app can't either.");
             }
         }
@@ -65,6 +69,7 @@ final readonly class ApproveAppSignIn
             redirectUri: $request->redirectUri,
             codeChallenge: $request->codeChallenge,
             userId: $user->id,
+            sessionEpoch: $user->session_epoch,
             teamId: $team->id,
             abilities: $abilities,
             fullAccess: $input->fullAccess,

@@ -22,6 +22,7 @@ use App\Models\VariableTarget;
 use App\Queries\EnvironmentVariableRows;
 use App\Queries\ServiceVariablesView;
 use App\Services\Variables\VariableStore;
+use App\Support\Audit\AuditNames;
 use App\Support\Variables\EnvFileParser;
 use SensitiveParameter;
 
@@ -122,7 +123,7 @@ final readonly class ApplyRawVariables
                     teamId: $project->team_id,
                     subjectType: 'service',
                     subjectId: $service->public_id,
-                    meta: ['environment' => $environment->public_id, 'created' => $created, 'updated' => $updated, 'removed' => $removed],
+                    meta: [...AuditNames::environment($environment), ...AuditNames::service($service), 'created' => $created, 'updated' => $updated, 'removed' => $removed],
                 ));
             }
 

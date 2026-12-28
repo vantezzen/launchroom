@@ -15,7 +15,7 @@ export const LIFECYCLE_ICON = {
 
 export const LIFECYCLE_CONSEQUENCE = {
     redeploy:
-        'A new deployment of the running version with the configuration deployed last. Staged changes stay staged.',
+        'Deploys the running version again with the settings applied last. Staged changes stay staged.',
     restart:
         'New containers of the running version replace the current ones, one replica at a time when there are several.',
     stop: 'Its containers stop and its domains show a stopped page. Settings, domains, volumes and deployments stay.',

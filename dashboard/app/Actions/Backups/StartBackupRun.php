@@ -27,6 +27,7 @@ use App\Models\Volume;
 use App\Services\Backups\BackupSubjects;
 use App\Services\Backups\BackupTasks;
 use App\Services\Backups\DatabaseWorkloads;
+use App\Services\Backups\DataToRestore;
 use App\Services\Backups\SnapshotTags;
 use App\Support\Refusal;
 use Illuminate\Support\Facades\DB;
@@ -66,6 +67,12 @@ final readonly class StartBackupRun
             return Refusal::conflict($moving);
         }
 
+        $restoring = DataToRestore::refusal($instance, $reason);
+
+        if ($restoring instanceof Refusal) {
+            return $restoring;
+        }
+
         return $volume instanceof Volume
             ? $this->volume($instance, $volume, $reason, $user, $actor, $schedule, $batch)
             : $this->database($instance, $reason, $user, $actor, $schedule, $batch);
@@ -92,6 +99,10 @@ final readonly class StartBackupRun
 
             if (! $destination instanceof BackupDestination) {
                 return $this->noDestination();
+            }
+
+            if ($destination->serversRefuse()) {
+                return $this->needsHttps($destination);
             }
 
             $placement = DatabaseWorkloads::servingPlacement($instance);
@@ -146,6 +157,10 @@ final readonly class StartBackupRun
                 return $this->noDestination();
             }
 
+            if ($destination->serversRefuse()) {
+                return $this->needsHttps($destination);
+            }
+
             $server = $volume->taskServer();
 
             if (! $server instanceof Server || ! $server->status->isApproved()) {
@@ -172,6 +187,11 @@ final readonly class StartBackupRun
     private function noDestination(): Refusal
     {
         return Refusal::on('destination', 'Add a backup destination in Settings → Backups first.');
+    }
+
+    private function needsHttps(BackupDestination $destination): Refusal
+    {
+        return Refusal::on('destination', "The backup destination {$destination->name} uses plain http, which your servers refuse. Change its endpoint to https:// in Settings → Backups.");
     }
 
     private function inFlight(ServiceInstance $instance, ?Volume $volume): ?BackupRun

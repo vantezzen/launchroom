@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Support\Templates;
 
+use App\Data\Templates\TemplateFirstStepData;
 use App\Data\Templates\TemplateInputData;
 use App\Data\Templates\TemplateSignInData;
 use App\Support\Compose\YamlLineIndex;
@@ -42,6 +43,8 @@ final readonly class TemplateDefinition
         public ?string $starter = null,
         /** The first sign-in of the app (U27). */
         public ?TemplateSignInData $signIn = null,
+        /** What to do once it runs (D185). */
+        public ?TemplateFirstStepData $firstStep = null,
     ) {}
 
     public function input(string $id): ?TemplateInputData

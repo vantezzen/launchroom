@@ -155,7 +155,7 @@ final readonly class VercelProject
         }
 
         if (($config->legacyRoutes ?? 0) > 0) {
-            $notes[] = new SourceUnsupported(UnsupportedFeature::PathRouting, 'vercel.json uses the older routes list. Those rules aren’t imported; launchroom has no rules per path.');
+            $notes[] = new SourceUnsupported(UnsupportedFeature::PathRouting, 'vercel.json uses the older routes list. Those rules aren’t imported; launchroom has no redirects, rewrites or headers for single paths.');
         }
 
         foreach ($config->notes ?? [] as $note) {
@@ -212,7 +212,7 @@ final readonly class VercelProject
         }
 
         if ($config->legacyRoutes > 0) {
-            $notes[] = new SourceUnsupported(UnsupportedFeature::PathRouting, 'vercel.json uses the older routes list. Those rules aren’t imported; launchroom has no rules per path.');
+            $notes[] = new SourceUnsupported(UnsupportedFeature::PathRouting, 'vercel.json uses the older routes list. Those rules aren’t imported; launchroom has no redirects, rewrites or headers for single paths.');
         }
 
         foreach ($config->notes as $note) {

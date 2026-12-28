@@ -9,7 +9,8 @@ before each change outside it.
 
 <Callout title="No server yet?">
 [Get a server](/docs/getting-started/get-a-server) shows what to rent (Ubuntu 24.04, 2 vCPU and 4 GB of memory) and
-how to open a terminal on it.
+how to log in. With its [start script](/docs/getting-started/get-a-server#start-script), the server installs launchroom
+by itself and you can skip to [your owner account](#create-the-owner-account).
 </Callout>
 
 ## Run the installer
@@ -18,6 +19,13 @@ Run it in the directory where `launchroom/` should live, for example your home d
 
 ```sh title="On the server"
 curl -fsSL https://launchroom.vantezzen.io/install | sudo sh
+```
+
+The installer asks before each change to the server, and Enter accepts the recommended choice. To accept them all at
+once, add `--recommended`. It lists what it is going to change first:
+
+```sh title="On the server"
+curl -fsSL https://launchroom.vantezzen.io/install | sudo sh -s -- --recommended
 ```
 
 The installer runs as root. Without `sudo` it stops before changing anything and shows the command with `sudo`. If you
@@ -41,7 +49,8 @@ appears in gray; questions appear under their step, and Enter accepts the recomm
 
 <Screenshot id="installer" />
 
-With the questions a fresh Ubuntu server asks, the same moment as text:
+<Accordions>
+<Accordion title="The same output as text, with the questions a fresh Ubuntu server asks">
 
 ```text
 launchroom installer
@@ -63,6 +72,9 @@ launchroom installer
 
 Full log: ./launchroom/install.log
 ```
+
+</Accordion>
+</Accordions>
 
 When it's done, the steps stay on screen and the dashboard's address and your setup link follow:
 
@@ -123,13 +135,16 @@ certificate warning, the certificate is still being issued: wait a minute and re
 After sign-in, **Get started** guides you through the remaining steps:
 
 1. Deploy the first app, on a free address that works right away.
-2. Make it yours: your own domain, and GitHub for deploys on every push.
-3. Set up backups to storage off this server.
+2. Optional setup, each part skippable: your own domain, GitHub for deploys on every push, backups to storage off this
+   server with automatic updates, and alerts by email, Slack, Discord or webhook.
+
+If launchroom can't send email yet, the alerts step asks for a provider. Invitations and password resets use it too, see
+[Set up email](/docs/operations/email).
 
 Get started also recommends two-factor authentication, which is optional. The first app counts as deployed once it is
-live, not when its project exists. When every step is done or skipped, the done steps collapse into one line and
-**Remove from sidebar** hides the page. [Deploy your first app](/docs/getting-started/first-deploy) follows the same
-steps.
+live, not when its project exists. When every step is done or skipped, the page shows what launchroom now does
+automatically on this install, and **Remove from sidebar** hides it. [Deploy your first
+app](/docs/getting-started/first-deploy) follows the same steps.
 
 ## Requirements
 
@@ -138,7 +153,7 @@ steps.
 | Operating system | Linux, x86_64 or arm64. Debian and Ubuntu are first-class; any distribution with a recent Docker Engine should work. |
 | Docker | Docker Engine 24 or newer with the compose plugin. Docker installed from snap is not supported. The installer can install it for you. |
 | User | root. The command runs the installer with `sudo`, so the default user of a fresh server works too. |
-| Memory | 2 GB minimum, 4 GB recommended, with 2 vCPU: for the dashboard, small apps and builds on the same server. 1 GB works when builds run on a separate build server. Below 2 GB the installer warns and continues. |
+| Memory | 2 GB minimum, 4 GB recommended, with 2 vCPU: for the dashboard, small apps and builds on the same server. 1 GB works when builds run on a separate build server. Below 2 GB the installer warns and continues. See [server sizes](/docs/getting-started/get-a-server#server-sizes). |
 | Ports | 80 and 443 (TCP) free and reachable from the internet (the installer names whatever holds them), plus 443/UDP for HTTP/3. UDP 3478 helps other servers connect directly once you add them. Another platform on the same server can keep 80 and 443 until you switch, see [Install beside your current platform](/docs/migrate/same-server). |
 | Kernel | inotify limits of at least 65,536 watches (`fs.inotify.max_user_watches`) and 256 instances (`fs.inotify.max_user_instances`). On Ubuntu 23.10 and later, builds need launchroom's AppArmor profile. The installer can set up both. |
 | Outbound | HTTPS to GitHub (the release bundle) and to the container registries the images come from. |
@@ -147,7 +162,8 @@ steps.
 
 The installer creates no systemd units and never edits Docker's `daemon.json`. Outside its folder it only creates Docker
 objects labelled `launchroom.managed=true`, with five exceptions. It asks before each one, and only when the server
-needs it:
+needs it. An install from a start script also leaves a login message in `/etc/profile.d/launchroom-setup.sh` until you
+create the setup link.
 
 | Change | Asked when | Without a terminal |
 |---|---|---|
@@ -159,7 +175,10 @@ needs it:
 
 The questions are asked on the terminal, so they work with `curl … | sudo sh`. Without a terminal (cloud-init, CI,
 other automation), the installer changes nothing on its own: it stops when Docker is missing and prints the commands
-for the rest, unless you pass the flags above. Each flag also has an environment variable, listed in the
+for the rest, unless you pass the flags above. `--recommended` stands for all of them: each change is still only made
+where the server needs it, and `--no-install-docker` or `--no-harden` leave one out. None of them changes how you log in
+over SSH. fail2ban blocks an address for a while after several wrong passwords, also yours; the provider's console still
+works then. Each flag also has an environment variable, listed in the
 [installer reference](/docs/reference/installer#installer-options).
 
 <Accordions>
@@ -321,6 +340,8 @@ What stays on the server:
 
 Other servers you added have their own small install folder. See
 [Uninstalling a server](/docs/how-it-works/launchroomd#uninstalling-a-server).
+
+To take your data and settings with you first, see [Leaving launchroom](/docs/operations/leaving-launchroom).
 
 ## Next steps
 

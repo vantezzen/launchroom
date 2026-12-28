@@ -21,6 +21,7 @@ use App\Enums\Previews\PreviewStatus;
 use App\Events\DaemonTaskFinished;
 use App\Jobs\AdvanceDeploymentJob;
 use App\Jobs\Backups\SyncBackupTaskJob;
+use App\Jobs\Databases\AdvanceDatabasePasswordsJob;
 use App\Jobs\Databases\AdvanceDatabaseUpgradesJob;
 use App\Jobs\Dockerfiles\AdvanceDockerfileGenerationJob;
 use App\Jobs\Moves\AdvanceServerMovesJob;
@@ -86,6 +87,7 @@ final readonly class RouteFinishedDaemonTask
             // Object copies belong to import items: AdvanceImportsOnTask moves their run (D144).
             DaemonTaskType::Logs, DaemonTaskType::Cleanup, DaemonTaskType::CertRetry, DaemonTaskType::Hibernation, DaemonTaskType::ObjectCopy,
             DaemonTaskType::HostInspection, DaemonTaskType::DbMaintenance => null,
+            DaemonTaskType::DbPassword => static fn (): PendingDispatch => dispatch(new AdvanceDatabasePasswordsJob),
             // A test of the server itself is read by its page; one of a storage is kept on it (D170).
             DaemonTaskType::ServerTest => $this->storageTest->handle(...),
             DaemonTaskType::StorageSetup => $this->storageSetup->handle(...),

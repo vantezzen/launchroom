@@ -19,7 +19,7 @@ final class MemberData extends Data
         public bool $isCurrentUser,
         public bool $canEdit,
         public bool $canRemove,
-        /** @var list<Permission> individually granted Console/Data access (docs/09 R33) */
+        /** @var list<Permission> individually granted Console, Data or secrets access (docs/09 R9, R33) */
         public array $grants = [],
         /** @var list<Permission> grants the viewer may switch for this member */
         public array $grantable = [],

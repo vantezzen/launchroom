@@ -10,7 +10,8 @@ store the file. Environments, previews, backups and promotion work on these serv
 
 ## Start from a template
 
-Open **New project**. **Start from a template** shows a few templates; **All templates** opens the gallery with a
+Open **New project** and type the template's name into the field, for example `listmonk`, then press Enter. A few
+templates are shown below it; **All templates** opens the gallery with a
 search field, category filters and one card per template with its service count and the resources it needs.
 
 If you paste the repository URL of an app that has a template, such as `github.com/umami-software/umami`, New project
@@ -42,7 +43,7 @@ because Appwrite runs them through the server's Docker socket).
 | Developer tools | Gitea, PocketBase, Appsmith, Keycloak (with PostgreSQL), Anubis |
 | Storage | Nextcloud (with PostgreSQL and Valkey), versitygw (S3-compatible storage) |
 | Search | Meilisearch, Elasticsearch (with Kibana) |
-| Monitoring | Uptime Kuma, Grafana (with PostgreSQL), Prometheus, Langfuse (with PostgreSQL, ClickHouse, Redis and S3 storage) |
+| Monitoring | GlitchTip (with PostgreSQL, see [Track errors with GlitchTip](/docs/observability/error-tracking)), Uptime Kuma, Grafana (with PostgreSQL), Prometheus, Langfuse (with PostgreSQL, ClickHouse, Redis and S3 storage) |
 | Data | Metabase, RabbitMQ, Postgres with pgvector, Postgres with PostGIS |
 
 **Anubis** protects another service from AI scrapers: add it from the catalog on the canvas of the project it protects,
@@ -82,14 +83,13 @@ as a file.
 
 ### Add a template to an existing project
 
-On a canvas, open **Add → From the catalog**. Pick a template, fill in its inputs and choose **Add to canvas**. The new
+On a canvas, open **Add → From a template**. Pick a template, fill in its inputs and choose **Add to canvas**. The new
 services are staged like any addition ("3 new services") and go live with **Deploy** in the toolbar (or **Review & apply** once the environment has been deployed). If a name is taken,
 the new service gets the next free slug and its references are rewritten to match.
 
 ## Import a Compose file
 
-Open **New project** and choose **Compose file** under "Other ways to start", below the repositories and templates.
-Before any Git provider is connected, it is a card right under the URL field instead.
+Open **New project** and choose **Compose file** under **Other sources**.
 
 <Steps>
 <Step>

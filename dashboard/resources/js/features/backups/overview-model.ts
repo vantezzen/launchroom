@@ -428,7 +428,11 @@ export function attentionTone(
         return null;
     }
 
-    if (item.state === 'failed' || item.storageRemoved) {
+    if (
+        item.state === 'failed' ||
+        item.storageRemoved ||
+        item.backUp.disabled?.code === 'storage_needs_https'
+    ) {
         return 'error';
     }
 
@@ -490,6 +494,10 @@ export function attentionDetail(
 ): string {
     if (item.storageRemoved) {
         return 'Its backup destination was removed. Pick another one to keep backing it up.';
+    }
+
+    if (item.backUp.disabled?.code === 'storage_needs_https') {
+        return item.backUp.disabled.message;
     }
 
     if (item.state === 'overdue') {

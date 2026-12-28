@@ -15,15 +15,25 @@ profile launchroom-buildkit flags=(unconfined) {
   userns,
 }'
 
+# apparmor_restricts / apparmor_missing: AppArmor restricts user namespaces
+# here / and launchroom's profile isn't there yet.
+apparmor_restricts() {
+	[ "$(cat "$HOST_ROOT/proc/sys/kernel/apparmor_restrict_unprivileged_userns" 2>/dev/null || true)" = 1 ] &&
+		[ "$(cat "$HOST_ROOT/sys/module/apparmor/parameters/enabled" 2>/dev/null || true)" = Y ]
+}
+apparmor_missing() {
+	apparmor_restricts || return 1
+	[ ! -f "$HOST_ROOT$APPARMOR_PROFILE" ] || [ "$(grep -v '^#' "$HOST_ROOT$APPARMOR_PROFILE")" != "$APPARMOR_RULES" ]
+}
+
 # check_buildkit_apparmor: when AppArmor restricts user namespaces, writes
 # and loads the profile after asking (or with --allow-buildkit-userns),
 # else prints the commands. Never during an update (LR_BUNDLE_VERIFIED=1).
 check_buildkit_apparmor() {
 	[ "${LR_BUNDLE_VERIFIED:-}" != 1 ] || return 0
-	[ "$(cat "$HOST_ROOT/proc/sys/kernel/apparmor_restrict_unprivileged_userns" 2>/dev/null || true)" = 1 ] || return 0
-	[ "$(cat "$HOST_ROOT/sys/module/apparmor/parameters/enabled" 2>/dev/null || true)" = Y ] || return 0
+	apparmor_restricts || return 0
 	file="$HOST_ROOT$APPARMOR_PROFILE"
-	if [ -f "$file" ] && [ "$(grep -v '^#' "$file")" = "$APPARMOR_RULES" ]; then
+	if ! apparmor_missing; then
 		# Already allowed: make sure it is loaded (a no-op when it is).
 		[ "$(id -u)" != 0 ] || apparmor_parser -r -W "$file" >/dev/null 2>&1 ||
 			warn "could not load $APPARMOR_PROFILE; run: apparmor_parser -r -W $APPARMOR_PROFILE"

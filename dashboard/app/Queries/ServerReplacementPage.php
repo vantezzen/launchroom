@@ -6,13 +6,13 @@ namespace App\Queries;
 
 use App\Data\Servers\DeviceData;
 use App\Data\Servers\ReplaceableServerData;
-use App\Data\Servers\ReplacementPlanItemData;
 use App\Data\Servers\ServerReplacementData;
 use App\Enums\ServerReplacementStatus;
 use App\Enums\ServerStatus;
 use App\Models\Server;
 use App\Models\ServerReplacement;
 use App\Models\User;
+use App\Services\Backups\PointInTimeRecovery;
 
 /**
  * Props of the "Replace server" wizard (resources/js/pages/servers/replace.tsx).
@@ -50,19 +50,14 @@ final readonly class ServerReplacementPage
             ->orderBy('name')
             ->get();
 
-        $plan = $server->status === ServerStatus::Revoked ? [] : array_map(static fn (array $entry): ReplacementPlanItemData => new ReplacementPlanItemData(
-            $entry['instance']->public_id,
-            "{$entry['instance']->service->name} ({$entry['instance']->environment->project->name} / {$entry['instance']->environment->name})",
-            $entry['stateful'],
-            $entry['restore'] === null ? null : substr($entry['restore']['snapshot'], 0, 8),
-            $entry['restore']['takenAt'] ?? null,
-            $entry['reason'],
-        ), $this->plan->for($server));
+        $plan = $server->status === ServerStatus::Revoked ? [] : ServerReplacementPlan::items($this->plan->for($server));
 
         return [
             'server' => ReplaceableServerData::fromServer($server, is_string($replacedBy) ? $replacedBy : null),
             'candidates' => array_values($candidates->map(static fn (Server $candidate): ReplaceableServerData => ReplaceableServerData::fromServer($candidate))->all()),
             'plan' => $plan,
+            // Candidates that can't replay archived changes, and why: a backup is used there.
+            'replayRefusals' => array_filter($candidates->mapWithKeys(static fn (Server $candidate): array => [$candidate->public_id => PointInTimeRecovery::replayRefusal($server, $candidate)])->all()),
             'replacement' => $replacement instanceof ServerReplacement ? ServerReplacementData::fromReplacement($replacement) : null,
             'blockedReason' => $blocked,
             // Left out of the replacement and still recorded here (D170).

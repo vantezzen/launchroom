@@ -4,21 +4,29 @@ declare(strict_types=1);
 
 namespace App\Queries;
 
+use App\Data\Alerts\AlertChannelData;
 use App\Data\Backups\RecoveryKitStatusData;
 use App\Data\Instance\FirstAppData;
+use App\Data\Instance\OnboardingAlertsData;
 use App\Data\Instance\OnboardingData;
 use App\Data\Instance\OnboardingNextData;
 use App\Data\Instance\OnboardingProgressData;
 use App\Data\Instance\OnboardingStateData;
 use App\Data\Instance\OnboardingStepData;
 use App\Data\Instance\TeamOnboardingStateData;
+use App\Data\Mail\MailProviderData;
 use App\Data\Servers\ServerData;
+use App\Data\SitePreviews\SitePreviewData;
+use App\Enums\Alerts\AlertChannelKind;
+use App\Enums\Alerts\AlertDeliveryStatus;
 use App\Enums\DomainKind;
 use App\Enums\Instance\OnboardingScope;
 use App\Enums\Instance\OnboardingStep;
 use App\Enums\Instance\OnboardingStepStatus;
 use App\Enums\ServerStatus;
+use App\Models\Alerts\AlertChannel;
 use App\Models\Backups\BackupDestination;
+use App\Models\Deployment;
 use App\Models\Git\GitHubApp;
 use App\Models\Git\GitHubInstallation;
 use App\Models\InstanceSettings;
@@ -26,10 +34,12 @@ use App\Models\Project;
 use App\Models\Server;
 use App\Models\ServerIngressSwitch;
 use App\Models\ServiceInstance;
+use App\Models\SitePreview;
 use App\Models\Team;
 use App\Models\TeamInvitation;
 use App\Models\User;
 use App\Services\Dns\EdgeAddresses;
+use App\Support\Auth\OutgoingMail;
 use App\Support\GeneratedHostname;
 use App\Support\Network\ServerAddress;
 use Illuminate\Database\Eloquent\Builder;
@@ -39,12 +49,13 @@ use Laravel\Fortify\Features;
 /**
  * The first-run checklist (docs/08 §3.1, U07) in the order server, first app
  * (on the free address), your own domain, deploys on every push, backups off
- * the server. Each step is derived from real state: the server is connected,
+ * the server with automatic updates, alerts. Each step is derived from real state: the server is connected,
  * the first app is live (FirstApp), not just created, the platform domain
  * was confirmed after the DNS check (`domainConfirmed`), GitHub is installed,
  * backups are set up (team storage, and for the instance owner launchroom's
  * own storage and a confirmed recovery kit, all from the one setup on the
- * Backups page).
+ * Backups page, and a decision about automatic updates, which need that
+ * backup), and a channel delivered a message (D181).
  *
  * Two scopes (U06): the instance owner's checklist (every step; the server
  * is the control plane; stored in `instance_settings.onboarding`), and a
@@ -59,6 +70,8 @@ final readonly class OnboardingChecklist
         private SmallServerHint $smallServer,
         private FirstApp $firstApp,
         private TeamServerReadiness $readiness,
+        private OutageCoverage $outage,
+        private UpdatesPage $updates,
     ) {}
 
     /**
@@ -93,6 +106,7 @@ final readonly class OnboardingChecklist
         $scope ??= $this->scopeFor($user, $team) ?? OnboardingScope::Instance;
         ['server' => $server, 'app' => $app, 'installation' => $installation, 'recoveryKit' => $recoveryKit, 'teamStorage' => $teamStorage, 'projectCount' => $projectCount, 'firstApp' => $firstApp, 'steps' => $steps, 'stored' => $stored, 'besideProxy' => $besideProxy] = $this->state($settings, $scope, $team);
         $down = $team instanceof Team ? $this->downServers($team) : ['servers' => [], 'count' => 0];
+        $liveInstance = $this->liveInstance($firstApp);
         $githubConnected = $installation instanceof GitHubInstallation;
         $ipv4 = ServerAddress::ipv4($server?->public_ipv4);
         $address = $ipv4 ?? ServerAddress::ipv6($server?->public_ipv6);
@@ -120,13 +134,18 @@ final readonly class OnboardingChecklist
             appsDomainVerified: $settings->onboarding?->verified($settings->apps_domain),
             smallServerHint: $team instanceof Team ? $this->smallServer->for($user, $team) : null,
             firstApp: $firstApp,
-            whatsNext: $this->whatsNext($user, $team, $firstApp),
+            whatsNext: $this->whatsNext($user, $team, $liveInstance),
             scope: $scope,
             serverReadiness: $team instanceof Team ? $this->readiness->for($team, $user) : null,
             downServers: $down['servers'],
             downServerCount: $down['count'],
             besideProxy: $besideProxy,
             dnsProvider: $settings->dns_provider !== null,
+            alerts: $team instanceof Team ? $this->alerts($user, $team) : new OnboardingAlertsData,
+            updates: $scope === OnboardingScope::Instance ? $this->updates->preferences() : null,
+            canManageBackups: $team instanceof Team && Gate::forUser($user)->allows('create', [BackupDestination::class, $team]),
+            backupDestinationName: $team instanceof Team ? $this->destinationName($team) : null,
+            sitePreview: $this->sitePreview($liveInstance, $firstApp),
         );
     }
 
@@ -134,16 +153,9 @@ final readonly class OnboardingChecklist
      * Next steps (D109): offered only to someone who may do it, and only
      * while it isn't done.
      */
-    private function whatsNext(User $user, ?Team $team, ?FirstAppData $firstApp): OnboardingNextData
+    private function whatsNext(User $user, ?Team $team, ?ServiceInstance $instance): OnboardingNextData
     {
         $gate = Gate::forUser($user);
-        $instance = $firstApp?->state === 'live'
-            ? ServiceInstance::query()
-                ->whereHas('service', static fn (Builder $query) => $query->where('public_id', $firstApp->serviceId))
-                ->whereHas('environment', static fn (Builder $query) => $query->where('public_id', $firstApp->environmentId))
-                ->with('service')
-                ->first()
-            : null;
 
         return new OnboardingNextData(
             customDomain: $instance instanceof ServiceInstance
@@ -153,6 +165,70 @@ final readonly class OnboardingChecklist
                 && $gate->allows('create', [TeamInvitation::class, $team])
                 && $team->memberships()->count() <= 1,
         );
+    }
+
+    private function liveInstance(?FirstAppData $firstApp): ?ServiceInstance
+    {
+        return $firstApp?->state === 'live'
+            ? ServiceInstance::query()
+                ->whereHas('service', static fn (Builder $query) => $query->where('public_id', $firstApp->serviceId))
+                ->whereHas('environment', static fn (Builder $query) => $query->where('public_id', $firstApp->environmentId))
+                ->with(['service', 'activeDeployment.sitePreview'])
+                ->first()
+            : null;
+    }
+
+    /** The first app's picture (D166) beside its server once nothing is left. */
+    private function sitePreview(?ServiceInstance $instance, ?FirstAppData $firstApp): ?SitePreviewData
+    {
+        $deployment = $instance?->activeDeployment;
+
+        return $deployment instanceof Deployment && $deployment->sitePreview instanceof SitePreview && $firstApp instanceof FirstAppData
+            ? SitePreviewData::fromModel($deployment->sitePreview, $firstApp->projectId, $firstApp->environmentId, $deployment->public_id)
+            : null;
+    }
+
+    private function destinationName(Team $team): ?string
+    {
+        $name = BackupDestination::query()->where('team_id', $team->id)->orderBy('id')->value('name');
+
+        return is_string($name) ? $name : null;
+    }
+
+    private function alerts(User $user, Team $team): OnboardingAlertsData
+    {
+        $gate = Gate::forUser($user);
+        $canManage = $gate->allows('create', [AlertChannel::class, $team]);
+        $mailConfigured = OutgoingMail::configured();
+        $canSetUpEmail = $gate->allows('manageInstance');
+
+        return new OnboardingAlertsData(
+            channels: array_values(AlertChannel::query()->where('team_id', $team->id)->orderBy('id')->get()
+                ->map(static fn (AlertChannel $channel): AlertChannelData => AlertChannelData::fromChannel($channel, $gate->allows('update', $channel)))->all()),
+            canManage: $canManage,
+            mailConfigured: $mailConfigured,
+            canSetUpEmail: $canSetUpEmail,
+            mailProviders: $canManage && $canSetUpEmail && ! $mailConfigured ? MailProviderData::offered() : [],
+            defaultEmail: $user->email,
+            outage: $this->outage->for($user, $team),
+        );
+    }
+
+    /**
+     * Whether a message reached a channel of the team. A later failure is
+     * Needs attention's to report (D175); it doesn't reopen the step while
+     * the earlier delivery is on record.
+     */
+    private function alertsArrive(Team $team): bool
+    {
+        return AlertChannel::query()
+            ->where('team_id', $team->id)
+            ->where('enabled', true)
+            ->unless(OutgoingMail::configured(), static fn (Builder $query) => $query->where('kind', '!=', AlertChannelKind::Email->value))
+            ->where(static fn (Builder $query) => $query
+                ->where('last_delivery_ok', true)
+                ->orWhereHas('deliveries', static fn (Builder $delivery) => $delivery->where('status', AlertDeliveryStatus::Sent->value)))
+            ->exists();
     }
 
     private function recommendTwoFactor(InstanceSettings $settings, User $user): bool
@@ -244,7 +320,9 @@ final readonly class OnboardingChecklist
             OnboardingStep::Github->value => $installation instanceof GitHubInstallation,
             // One setup (Backups page) connects storage for the team's data and,
             // for the instance owner, for launchroom itself, then the recovery kit.
-            OnboardingStep::Backups->value => $teamStorage && (! $instance || ! $recoveryKit->needsAttention),
+            // Automatic updates need that backup, so the step also asks about them.
+            OnboardingStep::Backups->value => $teamStorage && (! $instance || (! $recoveryKit->needsAttention && ($settings->auto_update || $onboarding->manualUpdates))),
+            OnboardingStep::Alerts->value => $team instanceof Team && $this->alertsArrive($team),
         ]);
 
         if ($besideProxy) {

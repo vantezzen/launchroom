@@ -1,5 +1,5 @@
 # Docker when it is missing (docs/11 §1). Expects INSTALL_DOCKER and
-# NO_INSTALL_DOCKER from the including script.
+# NO_INSTALL_DOCKER from the including script, and lib/apt.sh.
 
 # install_docker: Docker Engine with the compose plugin through Docker's
 # official convenience script (https://get.docker.com), when Docker is
@@ -22,10 +22,15 @@ install_docker() {
 	say "installing Docker Engine with Docker's official script (https://get.docker.com)"
 	script="$(mktemp)"
 	download https://get.docker.com "$script" || { rm -f "$script"; die "could not download https://get.docker.com"; }
+	apt_wait
+	# Other programs may still take apt's lock in between: apt-get waits for it.
+	apt_conf="$(mktemp)"
+	printf 'DPkg::Lock::Timeout "%s";\n' "$APT_LOCK_SECONDS" >"$apt_conf"
+	chmod 644 "$apt_conf"
 	# The usual umask: the installer runs with 077, and apt's sandbox user must
 	# read the keyring and sources file the script writes.
-	(umask 022 && run sh "$script") || { rm -f "$script"; die "Docker's install script failed (see its output above)."; }
-	rm -f "$script"
+	(umask 022 && run env APT_CONFIG="$apt_conf" sh "$script") || { rm -f "$script" "$apt_conf"; die "Docker's install script failed (see its output above)."; }
+	rm -f "$script" "$apt_conf"
 	if command -v systemctl >/dev/null 2>&1; then
 		if [ "$(id -u)" = 0 ]; then systemctl enable --now docker >/dev/null 2>&1 || true; else sudo systemctl enable --now docker >/dev/null 2>&1 || true; fi
 	fi

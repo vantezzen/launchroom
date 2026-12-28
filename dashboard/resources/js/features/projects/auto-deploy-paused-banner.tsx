@@ -19,13 +19,14 @@ export function AutoDeployPausedBanner({
     return (
         <div
             role="status"
-            className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t px-3 py-2 md:px-4"
+            className="flex items-center gap-x-3 border-t px-3 py-1.5 md:px-4"
         >
             <Pause
                 aria-hidden="true"
                 className="size-4 shrink-0 text-status-progress"
             />
-            <p className="type-body">
+            <p className="min-w-0 type-label sm:hidden">Auto-deploy paused</p>
+            <p className="min-w-0 type-body max-sm:hidden">
                 <span className="font-medium">
                     {environment.name} is rolled back.
                 </span>{' '}
@@ -46,7 +47,8 @@ export function AutoDeployPausedBanner({
                             variant="outline"
                             disabled={processing}
                         >
-                            Resume auto-deploy
+                            Resume
+                            <span className="max-sm:sr-only">auto-deploy</span>
                         </Button>
                     )}
                 </Form>

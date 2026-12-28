@@ -20,6 +20,7 @@ const engines: App.Data.Canvas.DatabaseEngineOptionData[] = [
         defaultVersion: '18',
         tagline: 'Relational, the default',
         provides: ['DATABASE_URL'],
+        connectionKeys: { url: ['DATABASE_URL'] },
         category: 'relational',
         flavours: [
             {
@@ -45,6 +46,7 @@ const engines: App.Data.Canvas.DatabaseEngineOptionData[] = [
         defaultVersion: '8.4',
         tagline: 'Relational',
         provides: ['DATABASE_URL'],
+        connectionKeys: { url: ['DATABASE_URL'] },
         category: 'relational',
         flavours: [],
     },
@@ -55,6 +57,7 @@ const engines: App.Data.Canvas.DatabaseEngineOptionData[] = [
         defaultVersion: '7',
         tagline: 'Cache and queues',
         provides: ['REDIS_URL'],
+        connectionKeys: { url: ['REDIS_URL'] },
         category: 'key_value',
         flavours: [],
     },

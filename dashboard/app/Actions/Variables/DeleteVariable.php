@@ -11,6 +11,7 @@ use App\Enums\AuditAction;
 use App\Events\CanvasChanged;
 use App\Exceptions\DomainRuleViolation;
 use App\Models\Variable;
+use App\Support\Audit\AuditNames;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -38,7 +39,7 @@ final readonly class DeleteVariable
                 teamId: $variable->team_id,
                 subjectType: 'variable',
                 subjectId: $variable->public_id,
-                meta: ['key' => $variable->key],
+                meta: [...AuditNames::variable($variable->project, $variable->service), 'key' => $variable->key],
             ));
             CanvasChanged::forProject($variable->project_id);
         });

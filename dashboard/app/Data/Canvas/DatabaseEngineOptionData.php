@@ -19,6 +19,7 @@ final class DatabaseEngineOptionData extends Data
      * @param  list<string>  $versions
      * @param  list<string>  $provides  every variable a connection can inject, in any style
      * @param  list<DatabaseFlavourOptionData>  $flavours  images with extensions built in (D132)
+     * @param  array<string, list<string>>  $connectionKeys  the variables a new connection sets, by style
      */
     public function __construct(
         public DatabaseEngine $engine,
@@ -29,6 +30,7 @@ final class DatabaseEngineOptionData extends Data
         public array $provides = [],
         public DatabaseEngineCategory $category = DatabaseEngineCategory::Relational,
         public array $flavours = [],
+        public array $connectionKeys = [],
     ) {}
 
     /**
@@ -38,11 +40,13 @@ final class DatabaseEngineOptionData extends Data
     {
         $engine = $driver->engine();
         $provides = $driver->exportedKeys();
+        $connectionKeys = [];
 
         foreach (ConnectionStyle::cases() as $style) {
-            $provides = [...$provides, ...array_keys($driver->connectionVariables($style, 'db'))];
+            $connectionKeys[$style->value] = array_keys($driver->connectionVariables($style, 'db'));
+            $provides = [...$provides, ...$connectionKeys[$style->value]];
         }
 
-        return new self($engine, $engine->label(), $driver->versions(), $driver->defaultVersion(), $engine->tagline(), array_values(array_unique($provides)), $driver->category(), $flavours);
+        return new self($engine, $engine->label(), $driver->versions(), $driver->defaultVersion(), $engine->tagline(), array_values(array_unique($provides)), $driver->category(), $flavours, $connectionKeys);
     }
 }

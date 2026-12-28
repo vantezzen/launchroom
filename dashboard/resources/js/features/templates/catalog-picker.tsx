@@ -52,7 +52,7 @@ export function CatalogPicker({
                     setFailed(
                         cause instanceof Error
                             ? cause.message
-                            : 'The catalog didn’t load.',
+                            : 'The templates didn’t load.',
                     ),
             );
 
@@ -120,7 +120,7 @@ export function CatalogPicker({
     if (!data) {
         return (
             <p className="flex items-center gap-2 type-small text-muted-foreground">
-                <Spinner /> Loading the catalog…
+                <Spinner /> Loading the templates…
             </p>
         );
     }

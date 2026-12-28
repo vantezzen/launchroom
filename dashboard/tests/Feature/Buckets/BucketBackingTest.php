@@ -18,6 +18,7 @@ use App\Enums\PromotionClass;
 use App\Enums\TeamRole;
 use App\Models\AuditEvent;
 use App\Models\Buckets\BucketBacking;
+use App\Models\Connection;
 use App\Models\DaemonTask;
 use App\Models\Environment;
 use App\Models\Placement;
@@ -304,4 +305,18 @@ test('servers without the copy feature refuse cleanly and nothing is stored', fu
 
     expect(BucketBacking::query()->count())->toBe(0)
         ->and($this->instance->refresh()->storage_provider)->toBeNull();
+});
+
+test('an app connects to a Bucket from the canvas and from the form that adds one', function (): void {
+    $web = Projects::image($this->project, 'web');
+    $preview = $this->actingAs($this->developer)
+        ->getJson(route('projects.connections.preview', [$this->project, $this->production, 'from' => $web->public_id, 'to' => $this->storage->public_id]))
+        ->assertOk()->assertJsonPath('error', null)->json('variables');
+    expect($preview)->not->toBeEmpty();
+
+    $this->actingAs($this->developer)->post(route('projects.services.store', [$this->project, $this->production]), [
+        'name' => 'media', 'kind' => 'bucket', 'buckets' => [['name' => 'media']], 'connectTo' => [$web->public_id],
+    ])->assertRedirect()->assertSessionHasNoErrors();
+    $media = Service::query()->where('slug', 'media')->sole();
+    expect(Connection::query()->where('from_service_id', $web->id)->pluck('to_service_id')->all())->toBe([$media->id]);
 });

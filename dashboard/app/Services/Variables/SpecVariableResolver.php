@@ -95,14 +95,19 @@ final readonly class SpecVariableResolver
 
     /**
      * Secret taint over the same scopes resolution uses, shared preview
-     * services included.
+     * services included. With $production, only secrets production uses or
+     * used count (D182).
      */
-    public function taint(Project $project, EnvironmentSpec $spec): SecretTaint
+    public function taint(Project $project, EnvironmentSpec $spec, ?ProductionSecretMarks $production = null): SecretTaint
     {
+        $isSecret = $production instanceof ProductionSecretMarks
+            ? fn (VariableSpec $variable): bool => $variable->type === VariableType::Secret && $production->has($project, $this->decrypt($project, $variable))
+            : null;
+
         return SecretTaint::fromSpec($spec, array_filter(array_map(
             fn (string $baseEnvironmentId): ?EnvironmentSpec => $this->baseSpec($project, $baseEnvironmentId),
             $this->sharedServices($project, $spec),
-        )));
+        )), $isSecret);
     }
 
     /**

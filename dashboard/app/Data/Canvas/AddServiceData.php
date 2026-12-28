@@ -8,6 +8,7 @@ use App\Data\Attributes\PublicIdOf;
 use App\Data\Services\BucketSettings;
 use App\Data\Services\DatabaseSource;
 use App\Data\Services\ExternalKey;
+use App\Data\Services\ScheduleSettings;
 use App\Enums\DatabaseEngine;
 use App\Enums\DatabaseFlavour;
 use App\Enums\ServiceKind;
@@ -70,6 +71,8 @@ final class AddServiceData extends Data
         /** Databases and Bucket services: the storage for the data (D170); null leaves the server to the first deploy. */
         #[PublicIdOf('sto')]
         public ?string $storage = null,
+        /** Crons: when it runs, saved with the service (D185); null runs the command continuously. */
+        public ?ScheduleSettings $schedule = null,
     ) {}
 
     /**
@@ -87,6 +90,7 @@ final class AddServiceData extends Data
             'parentServiceId' => ['required_if:kind,worker,cron'],
             'startCommand' => ['nullable', 'array', 'min:1', 'max:256', 'required_if:kind,worker,cron'],
             'startCommand.*' => ['string', 'max:4096'],
+            'schedule' => ['nullable', 'prohibited_unless:kind,cron'],
             'connectTo' => ['nullable', 'array', 'max:20', 'prohibited_unless:kind,database,bucket,external'],
             'preset' => ['required_if:kind,external', 'prohibited_unless:kind,external'],
             'keys' => ['nullable', 'array', 'max:16', 'prohibited_unless:kind,external'],

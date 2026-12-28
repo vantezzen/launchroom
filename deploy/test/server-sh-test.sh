@@ -647,7 +647,7 @@ printf '%s\n' "$KEY" >"$cp_dir/data/daemon/cp-key"
 printf '{"serverId":"srv_x","controlPlaneUrl":"https://dash.example.com"}\n' >"$cp_dir/data/daemon/enrollment.json"
 STUB_UNAME=Linux STUB_INFO='Ubuntu 24.04.2 LTS|vps-1' STUB_EXISTING="launchroom|$cp_dir" run cp-host
 refused cp-host 'already connected to this launchroom (https://dash.example.com)'
-has "$WORK/cp-host.out" 'another team comes in a later update'
+has "$WORK/cp-host.out" 'A server belongs to one team'
 [ ! -e "$WORK/cp-host/home/launchroomd" ] || fail "cp-host wrote ./launchroomd"
 lacks "$WORK/cp-host/docker.log" 'compose up'
 
@@ -699,6 +699,14 @@ STUB_UNAME=Linux STUB_INFO='Debian GNU/Linux 12 (bookworm)|vps-1' STUB_OS=debian
 ok harden-self-update
 lacks "$WORK/harden-self-update/docker.log" 'apt-get'
 lacks "$WORK/harden-self-update.out" 'hardening'
+STUB_VERIFIED='' STUB_UNAME=Linux STUB_INFO='Debian GNU/Linux 12 (bookworm)|vps-1' STUB_OS=debian STUB_TTY=n run rec-server --recommended
+ok rec-server
+lacks "$WORK/rec-server/tty" 'Turn on'
+has "$WORK/rec-server.out" '^launchroom: - turn on fail2ban for SSH'
+has "$WORK/rec-server/root/etc/fail2ban/jail.d/launchroom-sshd.local" '^enabled = true$'
+STUB_VERIFIED='' STUB_OS=debian STUB_TTY='' run rec-mac --recommended
+ok rec-mac
+lacks "$WORK/rec-mac.out" 'outside the install folder'
 STUB_VERIFIED='' STUB_OS=debian STUB_TTY='' run harden-mac --harden
 ok harden-mac
 lacks "$WORK/harden-mac/docker.log" 'apt-get'

@@ -9,7 +9,8 @@ use Illuminate\Validation\Rule;
 use Spatie\LaravelData\Data;
 
 /**
- * Get started checklist: dismiss or reopen it, skip or un-skip a step.
+ * Get started checklist: dismiss or reopen it, skip or un-skip a step,
+ * leave updates manual.
  */
 final class UpdateOnboardingData extends Data
 {
@@ -17,6 +18,8 @@ final class UpdateOnboardingData extends Data
         public ?bool $dismissed = null,
         public ?string $skip = null,
         public ?string $unskip = null,
+        /** Go on without automatic updates (the instance owner's checklist only). */
+        public ?bool $manualUpdates = null,
     ) {}
 
     /**

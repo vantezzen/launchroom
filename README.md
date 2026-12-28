@@ -23,7 +23,7 @@ launchroom is a self-hosted PaaS for your apps and databases, on one server or s
 
 - **Deploy from git.** Pick a repository and a domain. launchroom builds the app, gets the certificate and deploys every push without downtime.
 - **Add servers with one command.** launchroom sets up the private network, the image registry and the routing between them. You don't exchange SSH keys.
-- **Managed on your server.** Production databases are backed up daily, and a backup is restored every week to check it. Every public app sits behind a web firewall.
+- **Managed on your server.** Once you connect S3 storage, production databases are backed up daily, and a backup is restored every week to check it. Every public app sits behind a web firewall.
 - **Used in production.** Our own projects run on one VPS for €12 a month, which handled 234 million requests in 30 days ([case study](https://launchroom.vantezzen.io/case-study)).
 - **Free and open source.** MIT licensed, every feature included, no account with us.
 
@@ -42,7 +42,7 @@ launchroom is a self-hosted PaaS for your apps and databases, on one server or s
 - **Your computer at home builds, your VPS serves.** launchroom sends builds to the machine at home and ships the images to the servers that run them.
 - **Run apps at home too.** Visitors connect to your VPS, which passes requests to the machine at home over the private network. You open no ports on your router.
 - **Drop in a database.** Add Postgres, MySQL, MariaDB, Redis/Valkey, MongoDB or ClickHouse to the canvas and it is connected: credentials, private network path and startup order are set up for you. Backups go to your own S3 storage, with point-in-time recovery for Postgres.
-- **A preview for every pull request.** Each pull request gets its own address and its own database, and the link is posted in the pull request.
+- **Previews for pull requests.** Switch them on for a project, and each pull request gets its own address and its own database, with the link posted in the pull request.
 - **Every server on one screen.** See each server's load, which service takes how much CPU and memory, and how the servers are connected.
 - **Builds without a Dockerfile.** Next.js, Laravel, Django, FastAPI, Node servers, static sites and more are detected and built; a repository Dockerfile is used when there is one.
 - **Releases you can undo.** Health-checked rollouts, instant rollback, staged changes, environments and Compare & promote from staging to production.
@@ -69,6 +69,16 @@ curl -fsSL https://launchroom.vantezzen.io/install | sudo sh -s -- --domain dash
 The [install guide](https://launchroom.vantezzen.io/docs/getting-started/install) covers requirements, DNS and your first deploy. Then [add a server](https://launchroom.vantezzen.io/docs/servers/add-a-server) or [deploy your first app](https://launchroom.vantezzen.io/docs/getting-started/first-deploy).
 
 More servers join with one line: Linux machines (x86_64 or arm64), and Macs with OrbStack, Docker Desktop or Colima. A Mac builds for every server, x86 included, and with OrbStack or Colima it can run apps too ([macOS guide](https://launchroom.vantezzen.io/docs/servers/macos)).
+
+### Set it up with your coding agent
+
+The launchroom skill teaches Claude Code, Cursor, Codex and other agents to deploy to your server:
+
+```bash
+npx skills add vantezzen/launchroom
+```
+
+Then ask, for example, "Deploy this app on my VPS". You install launchroom, create the project and enter secrets yourself. To let the agent use your dashboard directly, [connect it over MCP](https://launchroom.vantezzen.io/docs/projects/ai-agents).
 
 ### Verify the release
 
@@ -102,6 +112,7 @@ Repository layout:
 - `daemon/`: `launchroomd`, the per-server daemon, plus `dockerd-guard` and the ambassador (Go)
 - `cli/`: the `launchroom` CLI (Go)
 - `protocol/`: dashboard ↔ daemon contract (JSON Schemas, signing spec)
+- `skills/`: the launchroom skill for coding agents
 - `packages/`: JS packages (`@vantezzen/launchroom-next-adapter`)
 - `deploy/`: install bundles, install scripts and images
 - `site/`: website and user docs

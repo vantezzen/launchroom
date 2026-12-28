@@ -64,16 +64,22 @@ function Item({
 const urlOf = (item: TeamNavItem) =>
     typeof item.href === 'string' ? item.href : item.href.url;
 
-/** "Activity, 3" / "Settings, Update ready" for screen readers. */
+/** "3 open alerts" where a bare number could be read as anything. */
+const countText = (item: TeamNavItem) =>
+    item.meta && item.counts
+        ? `${item.meta} ${item.counts[item.meta === '1' ? 0 : 1]}`
+        : item.meta;
+
+/** "Activity, 3 open alerts" / "Settings, Update ready" for screen readers. */
 const spoken = (item: TeamNavItem) =>
-    [item.title, item.meta, item.dot].filter(Boolean).join(', ');
+    [item.title, countText(item), item.dot].filter(Boolean).join(', ');
 
 /**
  * Phones (below md, D114): a fixed bottom bar with the daily pages
  * (Projects, Servers, Logs; Analytics without Logs), Search (⌘K) and More,
  * a sheet with every other page in sidebar order. Counts stay on their
- * page; More shows the open alerts as a count (U41), else a mark while
- * something inside it has one. 56 px plus
+ * page; More has a mark while something inside it has one, without a number:
+ * the systems badge in the top bar is the one count of what needs someone. 56 px plus
  * the safe-area inset; `--phone-nav-h` (app.css) keeps page content,
  * floating bars and toasts above it. Sheets and dialogs sit above it
  * (z-50). The mark in the top bar still opens the full navigation sheet
@@ -83,7 +89,7 @@ export function PhoneNav() {
     const props = usePage().props;
     const { currentUrl } = useCurrentUrl();
     const [more, setMore] = useState(false);
-    const { bar, more: rest, moreCount } = phoneNav(teamNavItems(props));
+    const { bar, more: rest } = phoneNav(teamNavItems(props));
 
     const isActive = (item: TeamNavItem) => {
         if (item.external) {
@@ -164,7 +170,6 @@ export function PhoneNav() {
                         icon={Ellipsis}
                         label="More"
                         active={moreActive}
-                        count={moreCount}
                         dot={moreMarked.length > 0}
                     />
                 </button>
@@ -196,7 +201,7 @@ export function PhoneNav() {
                                     </span>
                                     {item.meta && (
                                         <span className="type-small text-muted-foreground tabular-nums">
-                                            {item.meta}
+                                            {countText(item)}
                                         </span>
                                     )}
                                     {item.dot && (

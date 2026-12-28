@@ -36,6 +36,7 @@ it.
 | A server stops serving your domains | On | Its web server is down for 2 minutes, for example because another program holds port 80 | It serves again |
 | CPU stays high | On, 90 % for 10 min | Average CPU of the whole server stays above the threshold | The average drops 10 points below it |
 | Memory stays high | On, 90 % for 10 min | Memory in use out of what the server has | The average drops 10 points below it |
+| A database runs out of connections | On, 80 % for 3 min | Connections in use out of what a managed PostgreSQL, MySQL or MariaDB allows. The alert names the services that connect. Previews never alert | The average drops 10 points below it |
 | A disk is nearly full | On, 90 % | The server's disk or an added [storage](/docs/servers/storage) is this full | Usage is 5 points below the threshold |
 | A disk will be full soon | On | Less than a week left at the growth of the last two days, on a disk that is at least half full. A single import or build doesn't count. The alert names the service that makes the disk grow | More than ten days left, or it stopped growing that fast |
 | Storage goes missing | On | A disk or network share that launchroom uses isn't there for 2 minutes. Its services wait | It is back |
@@ -54,6 +55,7 @@ Alerts are either **warning** or **critical**:
 - Failed deploys and crashing services are critical in production and warnings elsewhere.
 - Offline servers, servers that stop serving your domains and failed backups are always critical.
 - A disk at 95 % or more, an error rate of 25 % or more, and a certificate with less than 3 days left (or already expired) become critical.
+- A database that uses 95 % of its connections or more becomes critical.
 - High CPU and memory are warnings.
 
 ### Thresholds
@@ -64,6 +66,7 @@ Under **Alert rules → Each alert**, each rule has a switch. Rules with a thres
 |---|---|---|
 | Requests start failing | 1 to 100 % | 1 to 30 min |
 | CPU stays high, Memory stays high | 10 to 100 % | 1 to 30 min |
+| A database runs out of connections | 50 to 99 % | 1 to 30 min |
 | A disk is nearly full | 50 to 99 % | |
 | A certificate is about to expire | 1 to 29 days | |
 
@@ -90,7 +93,7 @@ Alerts are about problems. A channel can also hear good news: open its ⋯ menu,
 
 A typical setup is a Slack channel for the team with deploy news on, and email for alerts only. Webhooks receive these as `deployment.live`, `deployment.rolled_back` and `preview.ready` events, signed like alerts.
 
-Email uses your launchroom's mail settings. If no mailer is configured, the Notifications page says so.
+Email channels need [email to be set up](/docs/operations/email) on your launchroom. Until then the Notifications page says so. When the last message to a channel failed, it is also listed under **Needs attention**.
 
 Webhook URLs and signing secrets are stored encrypted and never shown again in full. The page shows only the host and the last four characters. Outgoing requests go to public addresses only, never to private networks or the control plane itself, and don't follow redirects.
 
@@ -109,7 +112,18 @@ Alerts also appear on the **Activity** page (filter **Alerts**) with how long th
 
 ## When the dashboard itself is down
 
-Alerts come from the dashboard, so they stop while it is down. One channel can also be sent by your servers in that case. As an instance owner, open the channel's ⋯ menu and choose **Also use when the dashboard is down**. It has to be a webhook, Slack or Discord channel of the main server's team, or email when the dashboard sends mail through SMTP with a password. For an address on your private network, also choose **Allow a private address**. See [When the dashboard is down](/docs/operations/when-the-dashboard-is-down#get-a-message-when-the-dashboard-is-down).
+Alerts come from the dashboard, so they stop while it is down. One channel can also be sent by your servers in that case. As an instance owner, open the channel's ⋯ menu and choose **Also use when the dashboard is down**. It has to be a webhook, Slack or Discord channel of the main server's team, or email when [email](/docs/operations/email) is set up. For an address on your private network, also choose **Allow a private address**. See [When the dashboard is down](/docs/operations/when-the-dashboard-is-down#get-a-message-when-the-dashboard-is-down).
+
+### When the whole server is down
+
+A server can't report its own outage. When the dashboard's server is off or loses its network, no alert goes out unless a second server of the same team is running. With one server, add a free uptime monitor from any provider outside your server:
+
+1. Create an HTTP monitor for `https://<your dashboard>/up/ready`, for example `https://launchroom.example.com/up/ready`.
+2. Let it check every 1 to 5 minutes and send alerts to an address that isn't hosted on this server.
+
+Get started and **Settings → Notifications** show the address with a copy button while no second server watches the first.
+
+The address needs no sign-in. It answers 200 when the dashboard, its database and its cache work, and 503 when one of them doesn't. The monitor can only reach a dashboard that is open to the internet. Add a second monitor for the address of your most important app.
 
 ## Automatic rollbacks
 
@@ -200,7 +214,25 @@ def verify(raw_body: bytes, header: str, secret: str) -> bool:
 
 Answer with any 2xx status to confirm delivery. A failed delivery is tried up to three times in total, a few minutes apart, and the failure is recorded on the channel. Failed deliveries don't change the alert itself.
 
-To reach a paging tool, point the generic webhook at a small receiver that forwards to your on-call system.
+## Errors inside your apps
+
+These rules watch deploys, services and servers. An exception your app handles or answers with an error page doesn't trigger them. An error tracker reports those: [Track errors with GlitchTip](/docs/observability/error-tracking).
+
+## Paging services
+
+launchroom has no channel of its own for paging services. A service that opens incidents from emails works with an **Email** channel. Your launchroom needs [email set up](/docs/operations/email) for this.
+
+For PagerDuty:
+
+1. In PagerDuty, open **Services → Service Directory** and pick a service. On the **Integrations** tab, click **Add an integration**, choose **Email** and click **Add**.
+2. Open the new integration and copy its **Integration Email**.
+3. In launchroom, open **Settings → Notifications** and add an **Email** channel with that address only.
+4. Open the channel's ⋯ menu and choose **Only critical alerts**.
+5. Send a test and check that PagerDuty opens an incident.
+
+PagerDuty opens a new incident for every email, and launchroom also sends one when a problem is resolved. To keep those out, click **Edit Integration** in PagerDuty. Under **Email Filters**, accept an email only if its subject doesn't match the regex `^Resolved:`. You then close incidents in PagerDuty yourself. PagerDuty describes this in [Email Integration](https://docs.pagerduty.com/integrations/email-integration-guide) and [Filters and Rules](https://docs.pagerduty.com/integrations/email-integration-guide/email-management-filters-and-rules).
+
+For other tools, point the webhook at a receiver of your own that forwards the event.
 
 <Cards>
   <Card title="Resources" href="/docs/observability/metrics" description="The numbers behind the CPU and memory rules." />

@@ -122,8 +122,8 @@ dashboard can't use a server as a way into the host:
 - The firewall rules are in place before any app, build or one-off container starts. Otherwise nothing starts.
 - Caddy may only proxy to your containers, to other servers over the private network and to the dashboard.
 
-To relax any of this, for example for a GPU, change the server's own install folder. That needs access to the
-machine.
+There is no setting that relaxes this. Services can't use a GPU, a USB device, a folder of the server or its network
+directly.
 
 ### The firewall
 

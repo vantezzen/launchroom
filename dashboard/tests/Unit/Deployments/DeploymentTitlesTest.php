@@ -26,6 +26,10 @@ test('titles name the change', function (array $items, bool $first, ?string $tit
     'one variable added' => [[dtItem('services.svc_web.variables.var_1', 'web: variable GREETING added', ChangeKind::Added)], false, 'GREETING added'],
     'one variable removed' => [[dtItem('services.svc_web.variables.var_1', 'web: variable GREETING removed', ChangeKind::Removed)], false, 'GREETING removed'],
     'a connection variable' => [[dtItem('services.svc_web.connectionVariables.var_1', 'web: connection variable DATABASE_URL added', ChangeKind::Added)], false, 'DATABASE_URL added'],
+    'a connection to a database' => [[
+        dtItem('connections.con_1', 'Connection web → postgres added', ChangeKind::Added),
+        dtItem('services.svc_web.connectionVariables.var_1', 'web: connection variable DATABASE_URL added', ChangeKind::Added),
+    ], false, 'Connection web → postgres added'],
     'a setting' => [[dtItem('services.svc_web.deploy.startCommand', 'web: startCommand')], false, 'Start command changed'],
     'a build setting' => [[dtItem('services.svc_web.build.dockerfilePath', 'web: build dockerfilePath')], false, 'Build dockerfile path changed'],
     'turned on' => [[dtItem('services.svc_web.enabled', 'web: enabled')], false, 'Turned on'],

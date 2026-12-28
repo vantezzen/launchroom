@@ -372,6 +372,8 @@ type TaskResults struct {
 	// DbMaintenance is set for succeeded db_maintenance tasks and for
 	// refused ones (D169).
 	DbMaintenance *DbMaintenanceResult `json:"dbMaintenance,omitzero" jsonschema:"nullable"`
+	// DbPassword is set for succeeded and refused db_password tasks (D180).
+	DbPassword *DbPasswordResult `json:"dbPassword,omitzero" jsonschema:"nullable"`
 	// StorageSetup and VolumeCopy are set for succeeded and refused
 	// storage_setup and volume_copy tasks (D170).
 	StorageSetup *StorageSetupResult `json:"storageSetup,omitzero" jsonschema:"nullable"`
@@ -390,7 +392,7 @@ func (r TaskResults) ForOutcome(o TaskOutcome) TaskResults {
 	if o == OutcomeSucceeded {
 		return r
 	}
-	out := TaskResults{SelfUpdate: r.SelfUpdate, Session: r.Session, Access: r.Access, DbMaintenance: r.DbMaintenance,
+	out := TaskResults{SelfUpdate: r.SelfUpdate, Session: r.Session, Access: r.Access, DbMaintenance: r.DbMaintenance, DbPassword: r.DbPassword,
 		StorageSetup: r.StorageSetup, VolumeCopy: r.VolumeCopy, StreamRefusal: r.StreamRefusal}
 	if o != OutcomeReleased {
 		out.Inspection = r.Inspection
@@ -564,6 +566,9 @@ func (c *TaskCompletion) Validate() error {
 	}
 	if c.DbMaintenance != nil {
 		c.DbMaintenance.validate(&e)
+	}
+	if c.DbPassword != nil {
+		c.DbPassword.validate(&e)
 	}
 	if c.StorageSetup != nil {
 		c.StorageSetup.validate(&e)

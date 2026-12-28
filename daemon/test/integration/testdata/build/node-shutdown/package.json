@@ -1,0 +1,12 @@
+{
+  "name": "node-shutdown",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "echo starting && node server.js"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

@@ -18,13 +18,15 @@ import { noLayout } from '@/lib/pages';
 
 type Props = {
     status?: string;
+    /** Why the person was signed out and what comes next. */
+    notice?: string | null;
     canResetPassword: boolean;
 };
 
 /**
  * Sign in (direction §9.15): passkey first, then email and password.
  */
-export default function Login({ status, canResetPassword }: Props) {
+export default function Login({ status, notice, canResetPassword }: Props) {
     return (
         <AuthFrame
             title="Sign in to launchroom"
@@ -33,6 +35,11 @@ export default function Login({ status, canResetPassword }: Props) {
             <Head title="Sign in" />
 
             {status && <AuthNotice>{status}</AuthNotice>}
+            {notice && (
+                <p className="text-center type-small text-muted-foreground">
+                    {notice}
+                </p>
+            )}
 
             <div className="flex flex-col gap-6">
                 <PasskeySignIn

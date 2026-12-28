@@ -16,9 +16,10 @@ use App\Models\Alerts\AlertChannel;
 use App\Models\Server;
 use App\Models\Team;
 use App\Models\User;
+use App\Queries\OutageCoverage;
 use App\Services\Alerts\AlertRuleSettings;
 use App\Services\Alerts\FallbackWatchdog;
-use App\Services\Alerts\Senders\EmailSender;
+use App\Support\Auth\OutgoingMail;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
@@ -32,7 +33,7 @@ use Inertia\Response;
  */
 final class NotificationSettingsController extends Controller
 {
-    public function edit(#[CurrentUser] User $user, AlertRuleSettings $rules, #[CurrentTeam] Team $team): Response
+    public function edit(#[CurrentUser] User $user, AlertRuleSettings $rules, FallbackWatchdog $watchdog, OutageCoverage $outage, #[CurrentTeam] Team $team): Response
     {
         Gate::authorize('viewAny', [AlertChannel::class, $team]);
 
@@ -55,10 +56,13 @@ final class NotificationSettingsController extends Controller
             'openAlerts' => array_values($open->map(AlertSummaryData::fromAlert(...))->all()),
             'openAlertCount' => $openCount,
             'canManage' => Gate::allows('create', [AlertChannel::class, $team]),
-            'mailConfigured' => EmailSender::configured(),
+            'mailConfigured' => OutgoingMail::configured(),
+            'canSetUpEmail' => Gate::allows('manageInstance'),
             // "Also use it when launchroom itself is down" (OD7): instance owners, a channel of the main server's team.
             'canSetFallback' => Gate::allows('manageInstance') && Server::query()->controlPlane()->where('team_id', $team->id)->exists(),
-            'fallbackEmailAvailable' => FallbackWatchdog::smtpAvailable(),
+            'fallbackEmailAvailable' => $watchdog->smtpAvailable(),
+            // One server can't report its own outage (D181): the address for an outside monitor.
+            'outage' => $outage->for($user, $team),
             'defaultEmail' => $user->email,
         ]);
     }

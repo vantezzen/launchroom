@@ -189,10 +189,11 @@ export const questionGroups: QuestionGroup[] = [
                 q: 'What is launchroom?',
                 a: [
                     'launchroom is a free, open-source deploy platform under the MIT license that you install on your own Linux server. It deploys apps from git, runs PostgreSQL, MySQL, MariaDB, Redis, MongoDB and ClickHouse with backups, gives every pull request a preview, and includes logs, metrics, request analytics, alerts, a web firewall and vulnerability checks. More servers, including machines at home, can join later.',
-                    'It’s a young project (v0.1.x) by an independent developer.',
+                    'It is in active development and runs our own production apps, which handled 234 million requests in 30 days on one server for €12 a month.',
                 ],
                 links: [
                     { href: '/', label: 'Overview' },
+                    { href: '/case-study', label: 'Case study' },
                     { href: '/docs/getting-started/install', label: 'Install' },
                 ],
             },

@@ -4,6 +4,27 @@ All changes to launchroomd ↔ dashboard contract. Format: one section per proto
 
 ## v1 (unreleased)
 
+### Point-in-time restores that can't work (2026-12-28, D176)
+
+Additive.
+
+- Failure class `archive_unusable`, on a failed `restore` task of kind `base_backup`: the base backup is missing or broken, or Postgres can't replay the archive. Any other failure may be tried again. launchroomd from before doesn't send it, so its failures all count as worth another try.
+
+### Databases opened with a token (2026-12-28, D182)
+
+Additive. New daemon feature `accessRate`, always announced.
+
+- `AccessSpec.viaToken?` (database only) and `AccessSpec.connectionsPerMinute?` (1 to 300, only with `viaToken`): new connections a minute from one address. Without them it stays 20.
+- With `viaToken`, `AccessStatus.events[]` of type `connected` carry a `count`: one per address and heartbeat.
+- With `viaToken`, `AccessStatus.connectionLimit?` (1 to 32): connections the Postgres role may hold at once.
+
+### Database passwords and connections (2026-12-28, D180)
+
+Additive. New daemon features `dbPassword` and `dbConnections`, always announced.
+
+- Task `db_password` (`dbPassword`), spec `{workload, engine: postgres | mysql | mariadb | redis | valkey | mongodb, password, other, keepOther?}`. `password` and `other` are sealed task tokens (purposes `db_password`, `db_password_other`). Afterwards the service's own login signs in with `password`; with `keepOther` also with `other` (MySQL, MariaDB, Redis, Valkey). Running it again is safe. Result `dbPassword` `{otherValid, refusal?}`, also reported with a failed task that carries a `refusal`: `login_refused`, `root_refused`. A refusal means nothing changed; another failure means nobody knows.
+- `Report.metrics.workloads[].connections?` and `maxConnections?` (`dbConnections`): client connections in use and allowed of managed Postgres, MySQL and MariaDB databases, read once a minute.
+
 ### Hashed files of apps served by the edge (2026-12-27, D171)
 
 Additive. New daemon feature `edgeAssets`, announced together with `edgeStatic`.

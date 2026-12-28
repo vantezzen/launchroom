@@ -154,7 +154,7 @@ it('reads the static site with its values, form, domains, redirects and headers'
         [UnsupportedFeature::Other, 'Netlify build plugins (netlify-plugin-hugo-cache-resources) don’t run here.'],
         [UnsupportedFeature::Other, 'Values for branch deploys (ANALYTICS_ID) aren’t imported: previews here share one set of preview values.'],
         [UnsupportedFeature::PathRouting, 'Netlify passes these paths on to other addresses: /docs/* → https://docs.acme.io/:splat (200). launchroom routes paths only to services of the same project; move them into the app, or add a path rule after the import if the target runs on launchroom too.'],
-        [UnsupportedFeature::PathRouting, 'These redirect and rewrite rules aren’t imported: /pricing → /plans (302), /blog/* → /news/:splat (301). launchroom has no rules per path; handle them in the app.'],
+        [UnsupportedFeature::PathRouting, 'These redirect and rewrite rules aren’t imported: /pricing → /plans (302), /blog/* → /news/:splat (301). launchroom has no redirects or rewrites for single paths; handle them in the app.'],
         [UnsupportedFeature::BasicAuth, '/internal/* asks for a password at Netlify (Basic-Auth). Protect the service in launchroom instead.'],
         [UnsupportedFeature::Other, 'Headers for /assets/* aren’t imported: launchroom sets response headers for the whole domain.'],
     ]);

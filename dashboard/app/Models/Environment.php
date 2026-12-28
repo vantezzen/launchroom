@@ -40,7 +40,7 @@ use Illuminate\Support\Str;
  * @property bool $auto_deploy_paused
  * @property int|null $last_applied_revision_id
  * @property string $network_subnet
- * @property int|null $runtime_log_retention_days runtime log retention: null = off (production starts with 1 day, OD4)
+ * @property int|null $runtime_log_retention_days runtime log retention: null = off (production starts with 7 days, D178)
  * @property int|null $runtime_log_max_mb size cap of the retained runtime logs
  * @property string|null $hibernation previews (docs/24 §2.2): null follows the project's preview settings, `off` never hibernates
  * @property EnvironmentProtectionData|null $protection non-preview environments: only team members may open its domains (D128)
@@ -61,8 +61,8 @@ final class Environment extends Model
         'secrets_withheld' => false,
     ];
 
-    /** Runtime log retention a new production environment starts with (D41 amendment, OD4). */
-    public const int PRODUCTION_LOG_DAYS = 1;
+    /** Runtime log retention a new production environment starts with (D41 amendment, D178). */
+    public const int PRODUCTION_LOG_DAYS = 7;
 
     public const int PRODUCTION_LOG_MAX_MB = 256;
 
@@ -147,6 +147,16 @@ final class Environment extends Model
     public function retainsRuntimeLogs(): bool
     {
         return $this->runtime_log_retention_days !== null && $this->runtime_log_retention_days > 0;
+    }
+
+    /**
+     * A rollback of production pauses auto-deploy (docs/04 §8), but only
+     * where a push could deploy: without a repository nothing would wait.
+     */
+    public function rollbackPausesAutoDeploy(): bool
+    {
+        return $this->kind === EnvironmentKind::Production
+            && $this->serviceInstances()->whereHas('service', static fn (Builder $query) => $query->whereRaw("source->>'type' = 'git'"))->exists();
     }
 
     public const string NETWORK_ID_PREFIX = 'net';

@@ -1,9 +1,13 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useSettled } from '@/hooks/use-settled';
 import { RequestFailed, requestJson } from '@/lib/http';
 import { branches, index as repositories } from '@/routes/git/repositories';
 import { preview as composePreview } from '@/routes/projects/compose';
-import { image as imageInspect, inspect } from '@/routes/projects/import';
+import {
+    address,
+    image as imageInspect,
+    inspect,
+} from '@/routes/projects/import';
 
 type Repository = App.Data.Git.GitRepositoryData;
 type Inspection = App.Data.Projects.RepositoryInspectionData;
@@ -11,14 +15,18 @@ type ComposePreview = App.Data.Blueprints.ComposePreviewData;
 
 const newProjectKeys = {
     all: ['new-project'] as const,
-    repositories: () => [...newProjectKeys.all, 'repositories'] as const,
+    repositories: (search = '') =>
+        [...newProjectKeys.all, 'repositories', search] as const,
     branches: (repository: string) =>
         [...newProjectKeys.all, 'branches', repository] as const,
     inspection: (repository: string, branch: string) =>
         [...newProjectKeys.all, 'inspection', repository, branch] as const,
     composePreview: (payload: unknown) =>
         [...newProjectKeys.all, 'compose-preview', payload] as const,
-    image: (image: string) => [...newProjectKeys.all, 'image', image] as const,
+    addresses: (name: string, services: string[]) =>
+        [...newProjectKeys.all, 'addresses', name, ...services] as const,
+    image: (image: string, project?: string) =>
+        [...newProjectKeys.all, 'image', image, project ?? null] as const,
 };
 
 export function failureMessage(
@@ -30,6 +38,54 @@ export function failureMessage(
     }
 
     return error instanceof RequestFailed ? error.message : fallback;
+}
+
+/**
+ * The repositories the team's git connections reach, recent pushes first.
+ * The last answer stays while the next search loads.
+ */
+export function useRepositories(search: string, connected: boolean) {
+    const settled = useSettled(search, 200);
+
+    return useQuery({
+        queryKey: newProjectKeys.repositories(settled),
+        queryFn: ({ signal }) =>
+            requestJson<{ repositories: Repository[] }>(
+                'get',
+                repositories({ query: { search: settled || undefined } }).url,
+                undefined,
+                signal,
+            ),
+        enabled: connected,
+        retry: false,
+        placeholderData: keepPreviousData,
+        select: (data) => data.repositories,
+    });
+}
+
+/** The free addresses the project would get, in the order of its services. */
+export function usePredictedAddresses(name: string, services: string[]) {
+    const asked = useSettled(
+        JSON.stringify([name.trim(), services.map((item) => item.trim())]),
+        400,
+    );
+    const [project, list] = JSON.parse(asked) as [string, string[]];
+
+    return useQuery({
+        queryKey: newProjectKeys.addresses(project, list),
+        queryFn: ({ signal }) =>
+            requestJson<App.Data.Projects.AddressPredictionData>(
+                'get',
+                address({ query: { name: project, services: list } }).url,
+                undefined,
+                signal,
+            ),
+        enabled: project !== '' && list.length > 0 && !list.includes(''),
+        retry: false,
+        staleTime: 60_000,
+        placeholderData: keepPreviousData,
+        select: (data) => data.hostnames,
+    });
 }
 
 /**
@@ -95,24 +151,12 @@ export function useRepositoryInspection(
     });
 }
 
-function useDebounced<T>(value: T, ms: number): T {
-    const [debounced, setDebounced] = useState(value);
-
-    useEffect(() => {
-        const timer = window.setTimeout(() => setDebounced(value), ms);
-
-        return () => window.clearTimeout(timer);
-    }, [value, ms]);
-
-    return debounced;
-}
-
 /**
  * What a Compose file becomes, half a second after the last edit. The last
  * answer stays on screen while the next one loads.
  */
 export function useComposePreview(payload: object, ready: boolean) {
-    const debounced = useDebounced(payload, 500);
+    const debounced = useSettled(payload, 500);
 
     return useQuery({
         queryKey: newProjectKeys.composePreview(debounced),
@@ -135,14 +179,18 @@ export function useComposePreview(payload: object, ready: boolean) {
  * What the registry says about an image before the project exists (U04):
  * found or not, and the ports it declares. Kept for a few minutes so going
  * back and forth between the start screen and the image step is instant.
+ * `project` is the project the image is added to: people who may add
+ * services to it can read images without being able to create projects.
  */
-export function useImageInspection(image: string | null) {
+export function useImageInspection(image: string | null, project?: string) {
     return useQuery({
-        queryKey: newProjectKeys.image(image ?? ''),
+        queryKey: newProjectKeys.image(image ?? '', project),
         queryFn: ({ signal }) =>
             requestJson<App.Data.Projects.ImageInspectionData>(
                 'get',
-                imageInspect({ query: { image: image ?? '' } }).url,
+                imageInspect({
+                    query: { image: image ?? '', project },
+                }).url,
                 undefined,
                 signal,
             ),

@@ -66,6 +66,9 @@ func (d *execDocker) ExecStream(_ context.Context, _ string, o docker.ExecOption
 	if d.failDrop.Load() && strings.Contains(string(in), "DROP ROLE") {
 		return docker.ExecResult{ExitCode: 2, Stderr: "psql: connection refused"}, nil
 	}
+	if strings.Contains(string(in), "CREATE ROLE") && o.Stdout != nil {
+		_, _ = io.WriteString(o.Stdout, "25\n")
+	}
 	return docker.ExecResult{}, nil
 }
 
@@ -442,5 +445,70 @@ func TestAccessRefusedByPolicyOrTarget(t *testing.T) {
 	task.ID = "tsk_01J9Z8X7W6V5T4S3R2Q1P0N9S9"
 	if _, err := h.handler()(context.Background(), task); err == nil || !strings.Contains(err.Error(), "access password") {
 		t.Fatalf("re-targeted password: %v", err)
+	}
+}
+
+// A database opened with a token (D182): its own rate, and one event with a
+// count per address instead of an event and a heartbeat per connection.
+func TestAccessOpenedWithATokenCountsConnections(t *testing.T) {
+	for _, c := range []struct {
+		viaToken bool
+		rate     int
+		want     int
+	}{{true, 50, 50}, {false, 0, state.AccessConnectionsPerMinute}} {
+		h := newHarness(t)
+		ctx, cancel := context.WithCancel(context.Background())
+		task := h.task(t, state.AccessDatabase)
+		spec, _ := task.Spec.(*state.AccessSpec)
+		spec.ViaToken, spec.ConnectionsPerMinute = c.viaToken, c.rate
+		ctx, hp := tasks.HandlerContext(ctx)
+		res, errc := runHandler(ctx, h.handler(), task)
+		waitRules(t, h, 1)
+		st := probe{hp}.wait(t)
+		if want := map[bool]int{true: 25}[c.viaToken]; st.ConnectionLimit != want {
+			t.Fatalf("token %v: connection limit %d, want %d", c.viaToken, st.ConnectionLimit, want)
+		}
+		ok := 0
+		for range c.want + 5 {
+			conn, err := dialPG(t, st.Port, testRole)
+			if err != nil {
+				continue
+			}
+			select {
+			case <-h.upMsgs:
+				ok++
+			case <-time.After(5 * time.Second):
+				t.Fatal("upstream got nothing")
+			}
+			_ = conn.Close()
+		}
+		if ok != c.want {
+			t.Fatalf("token %v: %d connections admitted, want %d", c.viaToken, ok, c.want)
+		}
+		if c.viaToken {
+			select {
+			case <-hp.Heartbeats():
+				t.Fatal("a connection asked for a heartbeat")
+			case <-time.After(100 * time.Millisecond):
+			}
+			// Not delivered: counted again with the next one.
+			for _, delivered := range []bool{false, true} {
+				got, done := hp.Reporter().HeartbeatStatus()
+				if len(got.Events) != 1 || got.Events[0].Count != c.want || got.Events[0].Type != state.AccessEventConnected {
+					t.Fatalf("events %+v", got.Events)
+				}
+				done(delivered)
+			}
+			if got, _ := hp.Reporter().HeartbeatStatus(); len(got.Events) != 0 {
+				t.Fatalf("events reported twice: %+v", got.Events)
+			}
+		}
+		cancel()
+		if r := <-res; r.Access == nil || r.Access.Connections != c.want {
+			t.Fatalf("result %+v", r.Access)
+		}
+		if err := <-errc; err != nil {
+			t.Logf("handler: %v", err)
+		}
 	}
 }

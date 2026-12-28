@@ -1,8 +1,10 @@
 package commands
 
 import (
+	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -66,6 +68,8 @@ func (a *App) linkCmd() *cobra.Command {
 				if len(persistent) == 0 {
 					return exitcode.New(exitcode.NotFound, fmt.Errorf("%s has no environments", project.Name))
 				}
+				// Production last: a laptop rarely needs it.
+				slices.SortStableFunc(persistent, func(a, b api.Environment) int { return productionRank(a) - productionRank(b) })
 				labels := make([]string, len(persistent))
 				for i, e := range persistent {
 					labels[i] = e.Name + " (" + e.Kind + ")"
@@ -75,6 +79,12 @@ func (a *App) linkCmd() *cobra.Command {
 					return err
 				}
 				env = persistent[i]
+			}
+			if env.Kind == api.EnvironmentKindProduction {
+				// Naming it with --environment is the decision already.
+				if err := a.warnProductionLink(env, a.flags.environment == ""); err != nil {
+					return err
+				}
 			}
 			l := link.Link{URL: s.URL, ProjectID: project.ID, EnvironmentID: env.ID}
 			var svcName string
@@ -107,6 +117,31 @@ func (a *App) linkCmd() *cobra.Command {
 			})
 		},
 	}
+}
+
+func productionRank(e api.Environment) int {
+	if e.Kind == api.EnvironmentKindProduction {
+		return 1
+	}
+	return 0
+}
+
+// warnProductionLink says what a link to production means for this
+// directory, and asks when a person picked it on a terminal.
+func (a *App) warnProductionLink(env api.Environment, ask bool) error {
+	p := a.Printer
+	p.Warning("This links the directory to production. `launchroom run` then starts your app with production's values, and `launchroom env` and `launchroom deploy` change production.")
+	if !ask || !p.TTY || p.JSON {
+		return nil
+	}
+	ok, err := a.confirm(fmt.Sprintf("Link to %s?", env.Name))
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return exitcode.New(exitcode.Refused, errors.New("not linked: pick another environment, or create one in the dashboard"))
+	}
+	return nil
 }
 
 func (a *App) statusCmd() *cobra.Command {

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\Databases\DatabaseMaintenanceController;
+use App\Http\Controllers\Databases\DatabasePasswordController;
 use App\Http\Controllers\Databases\DatabaseUpgradeController;
 use App\Http\Controllers\Transfers\CopyController;
 use App\Http\Controllers\Transfers\DownloadController;
@@ -99,6 +100,17 @@ Route::middleware(['web', 'auth', 'verified'])->group(function (): void {
     Route::post('transfers/services/{serviceInstance}/maintenance/cancel', [DatabaseMaintenanceController::class, 'cancel'])
         ->middleware('throttle:30,1')
         ->name('transfers.services.maintenance.cancel');
+
+    // Another password for a managed database (D180, docs/14 §20).
+    Route::get('transfers/services/{serviceInstance}/password', [DatabasePasswordController::class, 'show'])
+        ->middleware('throttle:120,1')
+        ->name('transfers.services.password.show');
+    Route::post('transfers/services/{serviceInstance}/password', [DatabasePasswordController::class, 'store'])
+        ->middleware('throttle:10,1')
+        ->name('transfers.services.password.store');
+    Route::post('transfers/services/{serviceInstance}/password/continue', [DatabasePasswordController::class, 'continue'])
+        ->middleware('throttle:10,1')
+        ->name('transfers.services.password.continue');
 
     Route::get('transfers/{transfer}', [TransferController::class, 'show'])
         ->middleware('throttle:120,1')

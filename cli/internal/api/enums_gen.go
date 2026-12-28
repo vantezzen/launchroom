@@ -4,21 +4,22 @@ package api
 
 // APIAbility values (components.schemas.ApiAbility).
 const (
-	APIAbilityRead           = "read"
-	APIAbilityDeploy         = "deploy"
-	APIAbilityEnvRead        = "env:read"
-	APIAbilityEnvWrite       = "env:write"
-	APIAbilitySecretsRead    = "secrets:read"
-	APIAbilityDomainsWrite   = "domains:write"
-	APIAbilityDataTransfer   = "data:transfer"
-	APIAbilityRun            = "run"
-	APIAbilityFix            = "fix"
-	APIAbilityUpdate         = "update"
-	APIAbilityProjectsImport = "projects:import"
+	APIAbilityRead             = "read"
+	APIAbilityDeploy           = "deploy"
+	APIAbilityEnvRead          = "env:read"
+	APIAbilityEnvWrite         = "env:write"
+	APIAbilitySecretsRead      = "secrets:read"
+	APIAbilityDomainsWrite     = "domains:write"
+	APIAbilityDataTransfer     = "data:transfer"
+	APIAbilityRun              = "run"
+	APIAbilityFix              = "fix"
+	APIAbilityUpdate           = "update"
+	APIAbilityProjectsImport   = "projects:import"
+	APIAbilityDatabasesConnect = "databases:connect"
 )
 
 // APIAbilityValues lists every APIAbility value in the API's order.
-var APIAbilityValues = []string{APIAbilityRead, APIAbilityDeploy, APIAbilityEnvRead, APIAbilityEnvWrite, APIAbilitySecretsRead, APIAbilityDomainsWrite, APIAbilityDataTransfer, APIAbilityRun, APIAbilityFix, APIAbilityUpdate, APIAbilityProjectsImport}
+var APIAbilityValues = []string{APIAbilityRead, APIAbilityDeploy, APIAbilityEnvRead, APIAbilityEnvWrite, APIAbilitySecretsRead, APIAbilityDomainsWrite, APIAbilityDataTransfer, APIAbilityRun, APIAbilityFix, APIAbilityUpdate, APIAbilityProjectsImport, APIAbilityDatabasesConnect}
 
 // APITokenClient values (components.schemas.ApiTokenClient).
 const (
@@ -248,6 +249,21 @@ const (
 
 // DataUnlockValues lists every DataUnlock value in the API's order.
 var DataUnlockValues = []string{DataUnlockDokployExternalPort, DataUnlockCoolifyMakePublic, DataUnlockRailwayPublicNetworking, DataUnlockSecretConnectionString, DataUnlockNetlifyDatabaseOwner, DataUnlockHerokuPgBackups, DataUnlockRenderIpAllowList, DataUnlockCaproverPortMapping, DataUnlockPortainerPublishPort, DataUnlockFlyProxy, DataUnlockSupabaseNetworkRestrictions, DataUnlockDockerHostDump}
+
+// DatabaseEngine values (components.schemas.DatabaseEngine).
+const (
+	DatabaseEnginePostgres    = "postgres"
+	DatabaseEngineMysql       = "mysql"
+	DatabaseEngineMariadb     = "mariadb"
+	DatabaseEngineRedis       = "redis"
+	DatabaseEngineValkey      = "valkey"
+	DatabaseEngineMongodb     = "mongodb"
+	DatabaseEngineClickhouse  = "clickhouse"
+	DatabaseEngineMeilisearch = "meilisearch"
+)
+
+// DatabaseEngineValues lists every DatabaseEngine value in the API's order.
+var DatabaseEngineValues = []string{DatabaseEnginePostgres, DatabaseEngineMysql, DatabaseEngineMariadb, DatabaseEngineRedis, DatabaseEngineValkey, DatabaseEngineMongodb, DatabaseEngineClickhouse, DatabaseEngineMeilisearch}
 
 // DeploymentFailureClass values (components.schemas.DeploymentFailureClass).
 const (
@@ -928,6 +944,16 @@ const (
 // StatusToneValues lists every StatusTone value in the API's order.
 var StatusToneValues = []string{StatusToneActive, StatusToneProgress, StatusToneFailed, StatusToneWarning, StatusToneIdle, StatusToneStaged}
 
+// TaskBackedAccessStatus values (components.schemas.TaskBackedAccessStatus).
+const (
+	TaskBackedAccessStatusPending = "pending"
+	TaskBackedAccessStatusOpen    = "open"
+	TaskBackedAccessStatusEnded   = "ended"
+)
+
+// TaskBackedAccessStatusValues lists every TaskBackedAccessStatus value in the API's order.
+var TaskBackedAccessStatusValues = []string{TaskBackedAccessStatusPending, TaskBackedAccessStatusOpen, TaskBackedAccessStatusEnded}
+
 // TeamRole values (components.schemas.TeamRole).
 const (
 	TeamRoleOwner     = "owner"
@@ -1072,3 +1098,15 @@ const (
 
 // WafModeValues lists every WafMode value in the API's order.
 var WafModeValues = []string{WafModeOff, WafModeLog, WafModeBlock}
+
+// WithheldReason values (components.schemas.WithheldReason).
+const (
+	WithheldReasonNotRequested     = "not_requested"
+	WithheldReasonToken            = "token"
+	WithheldReasonRole             = "role"
+	WithheldReasonProduction       = "production"
+	WithheldReasonUsedInProduction = "used_in_production"
+)
+
+// WithheldReasonValues lists every WithheldReason value in the API's order.
+var WithheldReasonValues = []string{WithheldReasonNotRequested, WithheldReasonToken, WithheldReasonRole, WithheldReasonProduction, WithheldReasonUsedInProduction}

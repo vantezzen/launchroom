@@ -202,6 +202,8 @@ func TestLoadErrors(t *testing.T) {
 		{"bad https port", nil, with(EnvHTTPSRedirectPort, "0"), EnvHTTPSRedirectPort},
 		{"bad firewall mode", nil, with(EnvFirewall, "permissive"), EnvFirewall},
 		{"firewall allow-list not a cidr", nil, with(EnvFirewallAllowPrivate, "192.168.1.1"), EnvFirewallAllowPrivate},
+		{"firewall allow-list host bits set", nil, with(EnvFirewallAllowPrivate, "192.168.1.5/24"), EnvFirewallAllowPrivate},
+		{"firewall allow-list one bad entry", nil, with(EnvFirewallAllowPrivate, "192.168.1.0/24,nas.local"), EnvFirewallAllowPrivate},
 		{"firewall allow-list everything", nil, with(EnvFirewallAllowPrivate, "0.0.0.0/0"), EnvFirewallAllowPrivate},
 	}
 	for _, tc := range cases {

@@ -21,6 +21,7 @@ use App\Exceptions\DomainRuleViolation;
 use App\Models\Backups\BackupDestination;
 use App\Models\Backups\BackupRun;
 use App\Models\Backups\RestoreRun;
+use App\Models\Databases\DatabasePasswordRun;
 use App\Models\Databases\DatabaseUpgradeRun;
 use App\Models\Placement;
 use App\Models\ServiceInstance;
@@ -188,6 +189,12 @@ final readonly class StartCopy
 
         if (DataCopyRun::openInto($target->id)) {
             throw DomainRuleViolation::conflict('A copy into this service is already running.');
+        }
+
+        $changing = DatabasePasswordRun::blocks($target->id, 'Copy');
+
+        if ($changing !== null) {
+            throw DomainRuleViolation::conflict($changing);
         }
 
         if (DatabaseUpgradeRun::workingOn($target->id)) {

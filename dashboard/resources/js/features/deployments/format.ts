@@ -53,7 +53,10 @@ export function firstLine(text: string | null): string | null {
  * what started it.
  */
 export function deploymentTitle(
-    deployment: App.Data.Deployments.DeploymentSummaryData,
+    deployment: Pick<
+        App.Data.Deployments.DeploymentSummaryData,
+        'title' | 'commitMessage' | 'trigger'
+    >,
 ): string {
     return (
         deployment.title ??
@@ -70,6 +73,26 @@ export function deploymentTitle(
                     ? 'Start'
                     : triggerLabel(deployment.trigger))
     );
+}
+
+/** How another deployment of the same commit is named: "Replaced by a rollback 2 hours ago". */
+export function deploymentNoun(trigger: DeploymentTrigger): string {
+    const nouns: Record<DeploymentTrigger, string> = {
+        push: 'a push',
+        pr: 'a pull request',
+        tag: 'a tag',
+        manual: 'a redeploy',
+        rollback: 'a rollback',
+        promote: 'a promotion',
+        config: 'a settings change',
+        api: 'a redeploy',
+        restart: 'a restart',
+        start: 'a start',
+        update: 'an update',
+        security_update: 'a security update',
+    };
+
+    return nouns[trigger];
 }
 
 /** "main" from "refs/heads/main". */

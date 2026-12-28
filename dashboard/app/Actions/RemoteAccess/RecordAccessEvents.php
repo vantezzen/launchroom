@@ -48,7 +48,8 @@ final readonly class RecordAccessEvents
             }
 
             if ($type === 'connected') {
-                $access->connections++;
+                // Counted per address for a database opened with a token.
+                $access->connections += is_int($event['count'] ?? null) ? max(1, $event['count']) : 1;
             }
 
             $this->audit->handle(new AuditEntryData(

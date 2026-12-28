@@ -11,6 +11,10 @@ website: https://ghost.org
 license: MIT
 repositories:
     - https://github.com/tryghost/ghost
+firstStep:
+    title: Create your admin account
+    text: Ghost Admin asks for the site title and your account on the first visit.
+    open: /ghost
 inputs:
     - id: domain
       label: Domain

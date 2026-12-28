@@ -37,7 +37,7 @@ final readonly class ReplacePreviousControlPlane
             throw DomainRuleViolation::on('replace', 'This server hasn’t enrolled yet, or there is no previous dashboard server to replace.');
         }
 
-        $restore = ServerReplacementPlan::restorable($this->plan->for($previous));
+        $restore = ServerReplacementPlan::restorable($this->plan->for($previous, $current));
 
         return $this->replace->handle($previous, $current, $restore, $user, $actor, recovery: true, places: $places, confirmed: $confirmed);
     }

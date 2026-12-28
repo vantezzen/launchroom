@@ -1,0 +1,60 @@
+schema: launchroom.template/v1
+id: glitchtip
+name: GlitchTip
+tagline: Error tracking for your apps, with the Sentry SDKs.
+description: >-
+    Collects the errors of your apps, groups them into issues and keeps the
+    stack trace of each. Works with the Sentry SDK your framework already
+    has. Also checks uptime and receives logs and performance data.
+category: monitoring
+logo: glitchtip
+website: https://glitchtip.com
+license: MIT
+repositories:
+    - https://gitlab.com/glitchtip/glitchtip-backend
+firstStep:
+    title: Create the first account
+    text: Until it exists, anyone with the address can register. After that, registration is closed.
+    open: /register
+notes:
+    - Open GlitchTip right after the first deploy and register. The first account can be created by anyone with the address; registration closes after it.
+    - To report errors, create a project in GlitchTip, copy its DSN and add it on your app's canvas with Add → External service → GlitchTip.
+    - GlitchTip sends no email until you set it up. Add an email service on this canvas and connect GlitchTip to it. launchroom's own email settings aren't shared with it.
+    - To let more people register, set ENABLE_USER_REGISTRATION to True for as long as you need it.
+    - Plan for 1 GB of memory. Events are deleted after 90 days (GLITCHTIP_RETENTION_DAYS).
+inputs:
+    - id: domain
+      label: Domain
+      type: domain
+      optional: true
+      description: Your apps send errors here, and it is part of every DSN. Leave empty to use the generated address.
+services:
+    glitchtip:
+        image: docker.io/glitchtip/glitchtip:7.0.3@sha256:c25e1eb4cfdab78e58a9a32e6a91e2ba883151c3424ae82673b275318436150a
+        ports: ['8000']
+        environment:
+            GLITCHTIP_DOMAIN: ${self.public_url}
+            SECRET_KEY: ${generate:hex:32}
+            DATABASE_URL: ${service.db.url}
+            # Empty turns Valkey off: Postgres holds the task queue, cache and
+            # sessions, GlitchTip's own small setup.
+            VALKEY_URL: ''
+            # Closes sign-up after the first account.
+            ENABLE_USER_REGISTRATION: 'False'
+            # At its default, INFO, the scheduler writes three lines a second.
+            LOG_LEVEL: WARNING
+        volumes:
+            - uploads:/code/uploads
+        depends_on: [db]
+        healthcheck:
+            test: ['CMD', 'curl', '-f', 'http://localhost:8000/_health/']
+            start_period: 180s
+        x-launchroom:
+            releases: https://gitlab.com/glitchtip/glitchtip-backend/-/releases
+            name: GlitchTip
+            logo: glitchtip
+            domain: ${input.domain}
+    db:
+        x-launchroom:
+            name: Postgres
+            database: { engine: postgres, version: '18' }

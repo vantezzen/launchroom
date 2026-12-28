@@ -179,3 +179,15 @@ test('launchroom\'s backup can\'t be started by anyone but an instance owner', f
 
     $this->actingAs(memberOf($team, TeamRole::Admin))->post(route('backups.control-plane.run'))->assertForbidden();
 });
+
+test('back up everything gives the reason that applies when nothing can start', function (): void {
+    [$team, , , $postgres] = Backups::runningPostgres();
+    $owner = memberOf($team, TeamRole::Owner);
+    Backups::destination($team, $owner);
+    $postgres->forceFill(['stopped_at' => now()])->save();
+
+    $this->actingAs($owner)->get(route('backups.index'))
+        ->assertInertia(fn ($page) => $page
+            ->where('page.everything.action.disabled.code', 'stopped')
+            ->where('page.everything.action.disabled.message', fn (string $m): bool => str_contains($m, 'is stopped')));
+});

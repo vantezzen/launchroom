@@ -12,20 +12,23 @@ SWAP_SYSCTL=/etc/sysctl.d/60-launchroom-swap.conf
 SWAP_MB=2048
 SWAP_MAX_MEM_KB=4194304
 
+# swap_missing: true with less than 4 GB of memory and no swap (sets mem_kb).
+swap_missing() {
+	meminfo="$HOST_ROOT/proc/meminfo"
+	mem_kb="$(awk '/^MemTotal:/ { print $2 }' "$meminfo" 2>/dev/null || true)"
+	swap_kb="$(awk '/^SwapTotal:/ { print $2 }' "$meminfo" 2>/dev/null || true)"
+	case "$mem_kb" in "" | *[!0-9]*) return 1 ;; esac
+	case "$swap_kb" in "" | *[!0-9]*) return 1 ;; esac
+	[ "$mem_kb" -lt "$SWAP_MAX_MEM_KB" ] && [ "$swap_kb" = 0 ] || return 1
+	[ ! -r "$HOST_ROOT/proc/swaps" ] || [ "$(sed 1d "$HOST_ROOT/proc/swaps" | grep -c .)" = 0 ]
+}
+
 # check_swap: on small hosts without swap, creates the swap file after
 # asking (or with --create-swap), else prints the commands. Never during an
 # update (LR_BUNDLE_VERIFIED=1).
 check_swap() {
 	[ "${LR_BUNDLE_VERIFIED:-}" != 1 ] || return 0
-	meminfo="$HOST_ROOT/proc/meminfo"
-	mem_kb="$(awk '/^MemTotal:/ { print $2 }' "$meminfo" 2>/dev/null || true)"
-	swap_kb="$(awk '/^SwapTotal:/ { print $2 }' "$meminfo" 2>/dev/null || true)"
-	case "$mem_kb" in "" | *[!0-9]*) return 0 ;; esac
-	case "$swap_kb" in "" | *[!0-9]*) return 0 ;; esac
-	[ "$mem_kb" -lt "$SWAP_MAX_MEM_KB" ] && [ "$swap_kb" = 0 ] || return 0
-	if [ -r "$HOST_ROOT/proc/swaps" ] && [ "$(sed 1d "$HOST_ROOT/proc/swaps" | grep -c .)" != 0 ]; then
-		return 0
-	fi
+	swap_missing || return 0
 	gb="$(awk -v k="$mem_kb" 'BEGIN { printf "%.1f", k / 1048576 }')"
 	why="This server has $gb GB of memory and no swap, so builds can run out of memory"
 	if [ "$(id -u)" != 0 ]; then

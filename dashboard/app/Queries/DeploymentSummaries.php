@@ -10,8 +10,11 @@ use App\Data\SitePreviews\SitePreviewData;
 use App\Enums\CheckGateState;
 use App\Enums\DeploymentFilter;
 use App\Enums\DeploymentStatus;
+use App\Enums\DeploymentTrigger;
+use App\Enums\EnvironmentKind;
 use App\Models\Deployment;
 use App\Models\Domain;
+use App\Models\EnvironmentRevision;
 use App\Models\ServiceInstance;
 use App\Models\SitePreview;
 use App\Models\User;
@@ -39,7 +42,7 @@ final class DeploymentSummaries
             'serviceInstance:id,public_id,service_id,environment_id,active_deployment_id,stopped_at,stopped_by_id',
             'serviceInstance.service:id,public_id,name,slug,project_id',
             'serviceInstance.service.project:id,public_id',
-            'environment:id,public_id,name,slug,project_id',
+            'environment:id,public_id,name,slug,project_id,kind',
             'rollbackOf:id,public_id',
             // A version launchroom rolled back from says so (probation, D118).
             'supersededBy:id,rollback_reason',
@@ -67,6 +70,14 @@ final class DeploymentSummaries
             ->pluck('name', 'id')
             ->all();
 
+        // Applied changes only: a redeploy of the same revision has no note of its own.
+        /** @var array<int, string> $notes */
+        $notes = EnvironmentRevision::query()
+            ->whereIn('id', $deployments->where('trigger', DeploymentTrigger::Config)->pluck('revision_id')->filter()->unique()->values()->all())
+            ->whereNotNull('message')
+            ->pluck('message', 'id')
+            ->all();
+
         /** @var array<int, list<string>> $domains */
         $domains = Domain::query()
             ->whereIn('service_instance_id', $deployments->pluck('service_instance_id')->unique()->values()->all())
@@ -83,6 +94,7 @@ final class DeploymentSummaries
             $deployment->actor_id === null ? null : ($actors[$deployment->actor_id] ?? null),
             $domains[$deployment->service_instance_id] ?? [],
             $actors,
+            $deployment->trigger === DeploymentTrigger::Config && $deployment->revision_id !== null ? ($notes[$deployment->revision_id] ?? null) : null,
         ))->all());
     }
 
@@ -134,7 +146,7 @@ final class DeploymentSummaries
      * @param  list<string>  $urls
      * @param  array<int, string>  $names  member names by id
      */
-    private function row(Deployment $deployment, ?string $actorName, array $urls, array $names): DeploymentSummaryData
+    private function row(Deployment $deployment, ?string $actorName, array $urls, array $names, ?string $note): DeploymentSummaryData
     {
         $instance = $deployment->serviceInstance;
         $active = $instance->active_deployment_id === $deployment->id;
@@ -183,6 +195,8 @@ final class DeploymentSummaries
             preview: $deployment->sitePreview instanceof SitePreview
                 ? SitePreviewData::fromModel($deployment->sitePreview, $service->project->public_id, $deployment->environment->public_id, $deployment->public_id)
                 : null,
+            note: $note,
+            canCompare: $active && $deployment->environment->kind === EnvironmentKind::Persistent,
         );
     }
 

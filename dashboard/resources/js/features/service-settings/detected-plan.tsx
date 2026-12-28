@@ -1,4 +1,4 @@
-import { Plus, TriangleAlert, X } from 'lucide-react';
+import { Plus, X } from 'lucide-react';
 import { useState } from 'react';
 import { MetaLine } from '@/components/patterns/meta-line';
 import { Button } from '@/components/ui/button';
@@ -12,6 +12,7 @@ import { PlanAsks } from '@/features/variables/plan-asks';
 import { useClipboard } from '@/hooks/use-clipboard';
 import { cn } from '@/lib/utils';
 import { vocabulary } from '@/lib/vocabulary';
+import { PlanWarnings } from './plan-warnings';
 
 type Plan = App.Data.Canvas.DetectedPlanData;
 
@@ -233,7 +234,6 @@ export function DetectedPlan({
     const decisions = plan.presets.flatMap((preset) =>
         preset.decisions.map((decision) => ({ preset, decision })),
     );
-    const warnings = plan.warnings;
 
     return (
         <div className="flex flex-col gap-4 rounded-lg border p-4">
@@ -367,22 +367,7 @@ export function DetectedPlan({
 
             <PlanAsks plan={plan} />
 
-            {warnings.length > 0 && (
-                <ul className="flex flex-col gap-1.5">
-                    {warnings.map((warning) => (
-                        <li key={warning} className="flex gap-2 type-small">
-                            <TriangleAlert
-                                aria-hidden="true"
-                                className="mt-0.5 size-3.5 shrink-0 text-status-progress"
-                            />
-                            <span>
-                                <span className="sr-only">Warning: </span>
-                                {warning}
-                            </span>
-                        </li>
-                    ))}
-                </ul>
-            )}
+            <PlanWarnings warnings={plan.warnings} className="gap-1.5" />
 
             {showPlanJson && plan.planJson && (
                 <div>

@@ -18,8 +18,12 @@ import {
     service as serviceDeployments,
 } from '@/routes/deployments';
 import { redeploy as redeployService } from '@/routes/deployments/service';
-import { shortSha } from '@/lib/format';
-import { ROLLBACK_CONSEQUENCE, RollbackRows } from './rollback-rows';
+import { RedeployRows } from './redeploy-rows';
+import {
+    ROLLBACK_CONSEQUENCE,
+    RollbackRows,
+    rollbackTitle,
+} from './rollback-rows';
 import type { RollbackSide } from './rollback-rows';
 import { LIFECYCLE_CONSEQUENCE } from '@/features/service-lifecycle/lifecycle';
 import {
@@ -86,7 +90,7 @@ function describe(action: PendingAction): {
     switch (action.kind) {
         case 'rollback':
             return {
-                title: `Roll back ${action.deployment.serviceName} to ${shortSha(action.deployment.commitSha) ?? action.deployment.id}?`,
+                title: rollbackTitle(action.deployment),
                 body: (
                     <RollbackRows
                         current={action.current ?? null}
@@ -94,12 +98,7 @@ function describe(action: PendingAction): {
                         deployment={deploymentArgs(action.deployment)}
                     />
                 ),
-                description: (
-                    <>
-                        {ROLLBACK_CONSEQUENCE} In production, new pushes wait
-                        until you resume auto-deploy.
-                    </>
-                ),
+                description: ROLLBACK_CONSEQUENCE,
                 confirm: 'Roll back',
             };
         case 'redeploy':
@@ -114,13 +113,26 @@ function describe(action: PendingAction): {
 
             return {
                 title: `Redeploy ${action.deployment.serviceName}?`,
-                description:
-                    'A new deployment of the same commit with the last deployed configuration. Staged changes stay staged.',
+                body: (
+                    <RedeployRows
+                        project={action.deployment.projectId}
+                        environment={action.deployment.environmentId}
+                        service={action.deployment.serviceId}
+                    />
+                ),
+                description: `${action.deployment.commitSha === null ? 'Deploys the service again' : 'Deploys the same commit again'} with the settings applied last. Staged changes stay staged.`,
                 confirm: 'Redeploy',
             };
         case 'redeploy-service':
             return {
                 title: `Redeploy ${action.name}?`,
+                body: (
+                    <RedeployRows
+                        project={action.project}
+                        environment={action.environment}
+                        service={action.service}
+                    />
+                ),
                 description: LIFECYCLE_CONSEQUENCE.redeploy,
                 confirm: 'Redeploy',
             };
@@ -237,10 +249,13 @@ export function DeploymentActionDialog({
             open={action !== null}
             onOpenChange={(open) => !open && onClose()}
         >
-            <DialogContent>
+            {/* A long name or message wraps instead of widening the dialog. */}
+            <DialogContent className="[&>*]:min-w-0">
                 {text && action && (
                     <>
-                        <DialogTitle>{text.title}</DialogTitle>
+                        <DialogTitle className="[overflow-wrap:anywhere]">
+                            {text.title}
+                        </DialogTitle>
                         {text.body}
                         <DialogDescription>
                             {text.description}

@@ -15,6 +15,7 @@ use App\Enums\Backups\BackupSubject;
 use App\Enums\Backups\RestoreRunStatus;
 use App\Enums\DaemonFeature;
 use App\Enums\DatabaseEngine;
+use App\Enums\Databases\DatabasePasswordStatus;
 use App\Enums\DomainKind;
 use App\Enums\Moves\MoveImagePlatform;
 use App\Enums\Moves\MoveItemKind;
@@ -28,6 +29,7 @@ use App\Enums\Transfers\ImportRunStatus;
 use App\Models\Backups\BackupDestination;
 use App\Models\Backups\BackupRun;
 use App\Models\Backups\RestoreRun;
+use App\Models\Databases\DatabasePasswordRun;
 use App\Models\Deployment;
 use App\Models\Domain;
 use App\Models\InstanceSettings;
@@ -175,6 +177,7 @@ final readonly class MovePlanner
     public function plan(Server $source, ?Server $target, bool $controlPlane = false, bool $checkDns = false, ?StorageStepResult $places = null, ?array $images = null): MovePlanData
     {
         $services = $this->services($source);
+        $changing = DatabasePasswordRun::query()->whereIn('service_instance_id', array_map(static fn (array $entry): int => $entry['instance']->id, $services))->whereIn('status', DatabasePasswordStatus::open())->with('serviceInstance.service')->orderBy('id')->get();
         $leftOut = [];
         $places ??= $target instanceof Server ? $this->places($source, $target) : null;
 
@@ -216,6 +219,11 @@ final readonly class MovePlanner
         $files = array_values(array_filter($services, static fn (array $entry): bool => $entry['kind'] === MoveItemKind::Files));
 
         $blockers = [...$blockers, ...$this->sourceBlockers($source, $controlPlane)];
+
+        // Also on a disk that comes along: its own move starts later, without asking again.
+        foreach ($changing as $run) {
+            $blockers[] = "The password of {$run->serviceInstance->service->name} is being changed. Finish that first.";
+        }
 
         if ($target instanceof Server) {
             $blockers = [...$blockers, ...$this->targetBlockers($source, $target, $services !== [], $stateful !== [], $files !== [])];

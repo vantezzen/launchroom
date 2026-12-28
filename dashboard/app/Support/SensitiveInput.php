@@ -22,7 +22,7 @@ final class SensitiveInput
     ];
 
     /** Any key that contains one of these (case-insensitive) is sensitive too. */
-    private const string PATTERN = '/password|passphrase|secret|token|private_?key|access_?key|credential|authorization|cookie/i';
+    private const string PATTERN = '/password|passphrase|secret|token|private_?key|access_?key|api_?key|credential|authorization|cookie/i';
 
     public static function isSensitive(string $key): bool
     {

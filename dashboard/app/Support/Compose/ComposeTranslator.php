@@ -73,7 +73,7 @@ final class ComposeTranslator
         'cgroup_parent' => 'cgroup_parent is refused: launchroom sets limits itself.',
         'devices' => 'devices is refused: services never get host devices.',
         'device_cgroup_rules' => 'device_cgroup_rules is refused: services never get host devices.',
-        'gpus' => 'gpus is refused for now: GPUs need a local policy on the server.',
+        'gpus' => 'gpus is refused: services can’t use the server’s GPU.',
         'sysctls' => 'sysctls is refused: kernel settings stay the server’s.',
         'security_opt' => 'security_opt is refused: seccomp and AppArmor always stay on.',
         'extra_hosts' => 'extra_hosts is refused: services reach each other by name.',

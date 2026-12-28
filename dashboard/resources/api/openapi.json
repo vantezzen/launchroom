@@ -31,13 +31,13 @@
             "name": "Commands"
         },
         {
+            "name": "Data"
+        },
+        {
             "name": "Deployments"
         },
         {
             "name": "Logs"
-        },
-        {
-            "name": "Data"
         },
         {
             "name": "Environments"
@@ -584,6 +584,115 @@
                             },
                             "reconnect": {
                                 "$ref": "#/components/schemas/StreamReconnectEvent"
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthenticated"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Invalid"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/RateLimited"
+                    }
+                }
+            }
+        },
+        "/database-accesses/{remoteAccess}": {
+            "delete": {
+                "operationId": "endDatabaseAccess",
+                "summary": "End a database access this token opened",
+                "description": "Requires the `databases:connect` ability.",
+                "tags": [
+                    "Data"
+                ],
+                "x-launchroom-ability": "databases:connect",
+                "x-launchroom-scope": "service",
+                "security": [
+                    {
+                        "token": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "remoteAccess",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^acc_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Done."
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthenticated"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Invalid"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/RateLimited"
+                    }
+                }
+            },
+            "get": {
+                "operationId": "getDatabaseAccess",
+                "summary": "A database access this token opened",
+                "description": "Requires the `databases:connect` ability.",
+                "tags": [
+                    "Data"
+                ],
+                "x-launchroom-ability": "databases:connect",
+                "x-launchroom-scope": "service",
+                "security": [
+                    {
+                        "token": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "remoteAccess",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^acc_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/DatabaseAccessResource"
+                                        }
+                                    }
+                                }
                             }
                         }
                     },
@@ -2271,6 +2380,14 @@
                             ],
                             "minimum": 0
                         }
+                    },
+                    {
+                        "name": "healthChecks",
+                        "in": "query",
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
                     }
                 ],
                 "responses": {
@@ -2414,6 +2531,14 @@
                                 "null"
                             ],
                             "minimum": 0
+                        }
+                    },
+                    {
+                        "name": "healthChecks",
+                        "in": "query",
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
                         }
                     }
                 ],
@@ -3078,6 +3203,88 @@
                                     "properties": {
                                         "data": {
                                             "$ref": "#/components/schemas/CronRequestRunResource"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthenticated"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Invalid"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/RateLimited"
+                    }
+                }
+            }
+        },
+        "/environments/{environment}/services/{service}/database-accesses": {
+            "post": {
+                "operationId": "openDatabaseAccess",
+                "summary": "Open a database outside production for your address",
+                "description": "PostgreSQL, Redis and Valkey. Needs a personal token and Data access. The port answers to the address of this request only, over TLS. Read the access until `port` is set, and delete it when you are done. Revoking the token closes it.\n\nRequires the `databases:connect` ability.",
+                "tags": [
+                    "Data"
+                ],
+                "x-launchroom-ability": "databases:connect",
+                "x-launchroom-scope": "service",
+                "security": [
+                    {
+                        "token": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "environment",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^env_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+                        }
+                    },
+                    {
+                        "name": "service",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^svc_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/OpenDatabaseAccessInput"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/DatabaseAccessResource"
                                         }
                                     }
                                 }
@@ -8002,7 +8209,8 @@
                     "run",
                     "fix",
                     "update",
-                    "projects:import"
+                    "projects:import",
+                    "databases:connect"
                 ],
                 "description": "What an API token may do. The single list: routes declare one (RequireTokenAbility) and self::grants() narrows the owner's role inside User::hasTeamPermission(), so a token never exceeds its owner and never reaches a permission no ability maps to (servers, members, team, exposure; backups only through the opt-in `data:transfer` on the transfer endpoints; exec only through the opt-in `run` on the command endpoints, D105, and never a console or SSH; image changes only through `update` on the app-update endpoint, D106; imports from other platforms only through `projects:import` on the import endpoints, D134). Values are stored on tokens: never rename one."
             },
@@ -8441,7 +8649,7 @@
                         }
                     },
                     "fullAccess": {
-                        "description": "Every ability the holder's role allows, including ones added later (D113); `abilities` is what that is now.",
+                        "description": "Every ability the holder's role allows, including ones added later (D113), except `databases:connect` unless it was chosen; `abilities` is what that is now.",
                         "type": "boolean"
                     },
                     "client": {
@@ -9244,7 +9452,7 @@
                         }
                     },
                     "fullAccess": {
-                        "description": "Every ability the role allows, including ones added later (D113); `abilities` is what that is now.",
+                        "description": "Every ability the role allows, including ones added later (D113), except `databases:connect` unless it was chosen; `abilities` is what that is now.",
                         "type": "boolean"
                     },
                     "user": {
@@ -10223,6 +10431,123 @@
                     "docker_host_dump"
                 ],
                 "description": "What the user does at the source so a launchroom server can reach a database for the copy, shown as steps on the reach_database question."
+            },
+            "DatabaseAccessResource": {
+                "type": "object",
+                "description": "A database opened for `launchroom run`, only for the token that opened it.",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "$ref": "#/components/schemas/TaskBackedAccessStatus"
+                    },
+                    "engine": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/DatabaseEngine"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    },
+                    "addresses": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "port": {
+                        "description": "Null until the server listens.",
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    },
+                    "database": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "username": {
+                        "type": "string"
+                    },
+                    "password": {
+                        "description": "Null once it ended.",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "certificatePem": {
+                        "description": "The certificate to trust; it names the first address.",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "allowWrites": {
+                        "type": "boolean"
+                    },
+                    "allowFrom": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "connectionsPerMinute": {
+                        "description": "New connections a minute the server takes from one address; fewer on an older server.",
+                        "type": "integer"
+                    },
+                    "connectionLimit": {
+                        "description": "Connections it takes at a time: a share of what the database allows, known once the server listens.",
+                        "type": "integer"
+                    },
+                    "expiresAt": {
+                        "type": "string"
+                    },
+                    "endReason": {
+                        "description": "Why it ended.",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "id",
+                    "status",
+                    "engine",
+                    "addresses",
+                    "port",
+                    "database",
+                    "username",
+                    "password",
+                    "certificatePem",
+                    "allowWrites",
+                    "allowFrom",
+                    "connectionsPerMinute",
+                    "connectionLimit",
+                    "expiresAt",
+                    "endReason"
+                ],
+                "additionalProperties": false
+            },
+            "DatabaseEngine": {
+                "type": "string",
+                "enum": [
+                    "postgres",
+                    "mysql",
+                    "mariadb",
+                    "redis",
+                    "valkey",
+                    "mongodb",
+                    "clickhouse",
+                    "meilisearch"
+                ],
+                "description": "Database engines with a driver in App\\Drivers\\DatabaseEngines."
             },
             "DecodeTraceInput": {
                 "type": "object",
@@ -14064,6 +14389,11 @@
                         "description": "Printed by the web server inside the app's image, not the app (WebServerLine, D125).",
                         "type": "boolean",
                         "default": false
+                    },
+                    "healthCheck": {
+                        "description": "The request log of launchroom's own health check (HealthCheckLine, D178).",
+                        "type": "boolean",
+                        "default": false
                     }
                 },
                 "required": [
@@ -14450,6 +14780,22 @@
                     "nothing"
                 ],
                 "description": "What an open Needs-you question holds back: the start of the run, the project's deploy step, the database's copy step, or nothing (the plan's default answer applies)."
+            },
+            "OpenDatabaseAccessInput": {
+                "type": "object",
+                "description": "Open a database for the caller's own address.",
+                "properties": {
+                    "allowWrites": {
+                        "description": "Rows only: never the schema, roles or settings.",
+                        "type": "boolean",
+                        "default": false
+                    },
+                    "durationMinutes": {
+                        "type": "integer",
+                        "default": 120
+                    }
+                },
+                "additionalProperties": false
             },
             "OwnerInput": {
                 "type": "object",
@@ -14863,6 +15209,17 @@
                         "type": [
                             "integer",
                             "null"
+                        ]
+                    },
+                    "withheldReason": {
+                        "description": "Why `withheld` isn't empty (null: nothing was left out).",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/WithheldReason"
+                            },
+                            {
+                                "type": "null"
+                            }
                         ]
                     }
                 },
@@ -15550,6 +15907,15 @@
                 ],
                 "additionalProperties": false
             },
+            "TaskBackedAccessStatus": {
+                "type": "string",
+                "enum": [
+                    "pending",
+                    "open",
+                    "ended"
+                ],
+                "description": "Lifecycle of an interactive session or a temporary remote access: pending until its server leases the task, open while the task runs, ended when it finishes (or was cancelled before a server took it)."
+            },
             "TeamAnalyticsData": {
                 "type": "object",
                 "description": "Request analytics of every project of a team: totals against the previous period, requests per project and bucket (aligned with `timestamps`), the split by server and the top paths across all projects (`pathRequests` is the traffic the path data covers).",
@@ -16175,6 +16541,17 @@
                     "services"
                 ],
                 "additionalProperties": false
+            },
+            "WithheldReason": {
+                "type": "string",
+                "enum": [
+                    "not_requested",
+                    "token",
+                    "role",
+                    "production",
+                    "used_in_production"
+                ],
+                "description": "Why `GET …/env` left secrets out. The CLI turns it into a sentence and what to do about it."
             },
             "Error": {
                 "type": "object",

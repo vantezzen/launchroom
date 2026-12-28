@@ -55,6 +55,10 @@ final readonly class ConfigureRegistryStorage
                 throw DomainRuleViolation::on('accessKeyId', 'Enter the access key and secret of an S3 key that can read, write and delete in this bucket.');
             }
 
+            if ($storage instanceof RegistryStorage && ! $newKeys && ! S3Location::sameServer($storage->endpoint, $endpoint)) {
+                throw DomainRuleViolation::on('secretAccessKey', 'Enter the access key and secret again for another endpoint.');
+            }
+
             $privateNewlyAllowed = $input->allowPrivateNetwork && (! $storage instanceof RegistryStorage || ! $storage->allow_private_network || $storage->endpoint !== $endpoint);
 
             $storage ??= new RegistryStorage;

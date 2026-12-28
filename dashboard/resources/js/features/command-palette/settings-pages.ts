@@ -3,6 +3,7 @@ import { edit as editAppearance } from '@/routes/appearance';
 import { index as editBackups } from '@/routes/backups';
 import { edit as editDashboardDomain } from '@/routes/dashboard-domain';
 import { edit as editDockerfileGeneration } from '@/routes/dockerfile-generation';
+import { edit as editEmail } from '@/routes/email-settings';
 import { edit as editGit } from '@/routes/git';
 import { edit as editInstanceSecurity } from '@/routes/instance-security';
 import { edit as editMove } from '@/routes/move';
@@ -92,6 +93,13 @@ export const SETTINGS_PAGES: SettingsPageEntry[] = [
         group: 'This launchroom',
         url: () => editUpdates().url,
         keywords: 'version upgrade release',
+        ownerOnly: true,
+    },
+    {
+        label: 'Email',
+        group: 'This launchroom',
+        url: () => editEmail().url,
+        keywords: 'smtp mail server resend postmark ses',
         ownerOnly: true,
     },
     {

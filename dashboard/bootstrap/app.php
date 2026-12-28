@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Exceptions\DomainRuleViolation;
 use App\Http\Api\ApiExceptionRenderer;
 use App\Http\Errors\ErrorPageRenderer;
+use App\Http\Middleware\EnsureAddressIsKnown;
 use App\Http\Middleware\EnsureSessionIsCurrent;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
@@ -109,7 +110,7 @@ return Application::configure(basePath: dirname(__DIR__))
         );
 
         // `throttle:N,M` counts per user (or IP) and route, not per user alone.
-        $middleware->alias(['throttle' => ThrottleRequestsPerRoute::class]);
+        $middleware->alias(['throttle' => ThrottleRequestsPerRoute::class, 'verified' => EnsureAddressIsKnown::class]);
 
         // CSP (nonce), HSTS (production), nosniff, frame and referrer policy (docs/09 R26).
         $middleware->append(SecurityHeaders::class);

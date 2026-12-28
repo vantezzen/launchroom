@@ -8,6 +8,7 @@ use App\Actions\OAuth\ApproveAppSignIn;
 use App\Actions\OAuth\DenyAppSignIn;
 use App\Data\Api\ApproveSignInInput;
 use App\Data\OAuth\AppSignInData;
+use App\Enums\ApiTokenClient;
 use App\Exceptions\OAuthError;
 use App\Http\Controllers\Controller;
 use App\Models\ApiToken;
@@ -49,7 +50,7 @@ final class AppSignInController extends Controller
         return Inertia::render('oauth/authorize', [
             'app' => AppSignInData::for($signIn),
             'problem' => null,
-            'teamOptions' => $options->teams($user),
+            'teamOptions' => $options->teams($user, ApiTokenClient::Mcp),
             'lifetimes' => ApiTokenOptions::lifetimes(),
             'defaultLifetime' => ApiTokenOptions::defaultLifetime(),
         ])->toResponse($request);

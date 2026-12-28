@@ -12,7 +12,9 @@ use App\Enums\DomainKind;
 use App\Exceptions\DomainRuleViolation;
 use App\Models\Domain;
 use App\Models\ServiceInstance;
+use App\Support\Audit\AuditNames;
 use App\Support\Hostname;
+use App\Support\Ingress\TakenHostname;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
@@ -70,7 +72,7 @@ final readonly class SetWwwRedirect
                     teamId: $domain->team_id,
                     subjectType: 'domain',
                     subjectId: $domain->public_id,
-                    meta: ['hostname' => $domain->hostname, 'enabled' => $enabled],
+                    meta: [...AuditNames::domain($domain), 'hostname' => $domain->hostname, 'enabled' => $enabled],
                 ));
 
                 $instance = ServiceInstance::query()->find($domain->service_instance_id);
@@ -80,7 +82,7 @@ final readonly class SetWwwRedirect
                 }
             });
         } catch (UniqueConstraintViolationException) {
-            throw DomainRuleViolation::on('wwwRedirect', "{$www} is already in use by another service.");
+            throw DomainRuleViolation::on('wwwRedirect', TakenHostname::message($domain->team_id, [$www], "{$www} is already in use."));
         }
     }
 }

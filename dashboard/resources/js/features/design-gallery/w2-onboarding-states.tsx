@@ -5,8 +5,9 @@ export const title = 'Get started';
 
 /**
  * Get started in the U07 order (server, first app, your own domain, deploys
- * on every push, backups) with sample data: fresh, half done, settled with
- * skipped steps, complete, a down server, and a team owner's checklist with
+ * on every push, backups and updates, alerts) with sample data: fresh, half
+ * done, each part of the backups and alerts steps, settled with skipped
+ * steps, complete, a down server, and a team owner's checklist with
  * no server (U06). Buttons act on sample ids only.
  */
 
@@ -15,7 +16,89 @@ type Step = App.Data.Instance.OnboardingStepData;
 type StepId = App.Enums.Instance.OnboardingStep;
 type Server = App.Data.Servers.ServerData;
 
-const ORDER: StepId[] = ['server', 'project', 'domain', 'github', 'backups'];
+const ORDER: StepId[] = [
+    'server',
+    'project',
+    'domain',
+    'github',
+    'backups',
+    'alerts',
+];
+
+const channel: App.Data.Alerts.AlertChannelData = {
+    id: 'nch_gallery',
+    kind: 'slack',
+    name: 'Slack',
+    hint: 'hooks.slack.com …x7Qd',
+    recipients: [],
+    enabled: true,
+    minSeverity: 'warning',
+    lastDeliveryAt: new Date().toISOString(),
+    lastDeliveryOk: true,
+    lastError: null,
+    canManage: true,
+    fallback: false,
+    allowPrivateHosts: false,
+    events: [],
+};
+
+const outage: App.Data.Alerts.OutageCoverageData = {
+    serverName: 'fra-1',
+    outsideServerName: null,
+    fallbackEmailAvailable: true,
+    monitorUrl: 'https://launchroom.example.com/up/ready',
+    publicAddress: true,
+};
+
+const key = (name: string, label: string) => ({
+    key: name,
+    label,
+    secret: true,
+    required: true,
+    hint: null,
+    placeholder: null,
+});
+
+const mailProviders = [
+    {
+        id: 'resend',
+        name: 'Resend',
+        logo: 'resend',
+        usesApi: true,
+        fields: [key('RESEND_API_KEY', 'API key')],
+    },
+    {
+        id: 'postmark',
+        name: 'Postmark',
+        logo: 'postmark',
+        usesApi: true,
+        fields: [key('POSTMARK_TOKEN', 'Server API token')],
+    },
+] as App.Data.Mail.MailProviderData[];
+
+function alerts(
+    over: Partial<App.Data.Instance.OnboardingAlertsData> = {},
+): App.Data.Instance.OnboardingAlertsData {
+    return {
+        channels: [],
+        canManage: true,
+        mailConfigured: false,
+        canSetUpEmail: true,
+        mailProviders,
+        defaultEmail: 'mara@example.com',
+        outage,
+        ...over,
+    };
+}
+
+const updates: App.Data.Updates.UpdatePreferencesData = {
+    channel: 'stable',
+    autoUpdate: false,
+    canAutoUpdate: false,
+    windowStart: 2,
+    windowEnd: 5,
+    timezone: 'Europe/Berlin',
+};
 
 function server(over: Partial<Server> = {}): Server {
     return {
@@ -132,6 +215,25 @@ function sample(
         downServerCount: 0,
         besideProxy: false,
         dnsProvider: false,
+        alerts: alerts(
+            scope === 'team'
+                ? { canSetUpEmail: false, mailProviders: [], outage: null }
+                : status.alerts === 'done'
+                  ? { channels: [channel] }
+                  : {},
+        ),
+        updates:
+            scope === 'team'
+                ? null
+                : {
+                      ...updates,
+                      autoUpdate: status.backups === 'done',
+                      canAutoUpdate: status.backups === 'done',
+                  },
+        canManageBackups: true,
+        backupDestinationName:
+            status.backups === 'done' ? 'Cloudflare R2' : null,
+        sitePreview: null,
         ...over,
     };
 }
@@ -168,6 +270,63 @@ export default function W2OnboardingStates() {
                     onboarding={sample({ server: 'done', project: 'done' })}
                 />
             </Frame>
+            <Frame label="Backups done, updates to decide">
+                <GetStarted
+                    onboarding={sample(
+                        {
+                            server: 'done',
+                            project: 'done',
+                            domain: 'skipped',
+                            github: 'done',
+                        },
+                        {
+                            teamBackupsConfigured: true,
+                            backupDestinationName: 'Cloudflare R2',
+                            recoveryKit: {
+                                destinationConfigured: true,
+                                passphraseSet: true,
+                                passphraseSetAt: null,
+                                kitDownloadedAt: null,
+                                kitConfirmedAt: '2026-11-20',
+                                needsAttention: false,
+                            },
+                            updates: { ...updates, canAutoUpdate: true },
+                        },
+                    )}
+                />
+            </Frame>
+            <Frame label="Alerts open, email not set up">
+                <GetStarted
+                    onboarding={sample({
+                        server: 'done',
+                        project: 'done',
+                        domain: 'skipped',
+                        github: 'done',
+                        backups: 'done',
+                    })}
+                />
+            </Frame>
+            <Frame label="Team member without the rights for alerts and backups">
+                <GetStarted
+                    onboarding={sample(
+                        {
+                            server: 'done',
+                            project: 'done',
+                            github: 'done',
+                        },
+                        {
+                            scope: 'team',
+                            canManageBackups: false,
+                            alerts: alerts({
+                                canManage: false,
+                                canSetUpEmail: false,
+                                mailProviders: [],
+                                outage: null,
+                            }),
+                        },
+                    )}
+                />
+            </Frame>
             <Frame label="Only optional steps left">
                 <GetStarted
                     onboarding={sample({
@@ -176,6 +335,7 @@ export default function W2OnboardingStates() {
                         domain: 'skipped',
                         github: 'done',
                         backups: 'skipped',
+                        alerts: 'skipped',
                     })}
                 />
             </Frame>
@@ -188,6 +348,7 @@ export default function W2OnboardingStates() {
                             domain: 'done',
                             github: 'done',
                             backups: 'done',
+                            alerts: 'done',
                         },
                         { whatsNext: { customDomain: true, invite: false } },
                     )}
@@ -202,6 +363,7 @@ export default function W2OnboardingStates() {
                             domain: 'skipped',
                             github: 'skipped',
                             backups: 'done',
+                            alerts: 'done',
                         },
                         {
                             downServers: [

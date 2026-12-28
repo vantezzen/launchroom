@@ -14,6 +14,7 @@ use App\Exceptions\DomainRuleViolation;
 use App\Models\ServiceInstance;
 use App\Models\Volume;
 use App\Services\Volumes\StagedVolumes;
+use App\Support\Audit\AuditNames;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -77,7 +78,7 @@ final readonly class RemoveServiceVolume
                 teamId: $instance->team_id,
                 subjectType: 'service',
                 subjectId: $instance->service->public_id,
-                meta: ['volume' => $volume->public_id, 'mountPath' => $volume->mount_path, 'instance' => $instance->public_id, 'staged' => $staged],
+                meta: [...AuditNames::instance($instance), 'volume' => $volume->public_id, 'mountPath' => $volume->mount_path, 'instance' => $instance->public_id, 'staged' => $staged],
             ));
             CanvasChanged::forInstance($instance);
 

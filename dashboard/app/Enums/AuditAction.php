@@ -113,6 +113,10 @@ enum AuditAction: string
     // Cleaning up a database's tables (D169); meta maintenance (vacuum, vacuum_full) and table.
     case DatabaseMaintenanceStarted = 'database.maintenance_started';
     case DatabaseMaintenanceCancelled = 'database.maintenance_cancelled';
+    // Password changes of a database (D180); meta outcome (changed, put_back, failed, attention), never a value.
+    case DatabasePasswordChangeStarted = 'database.password_change_started';
+    case DatabasePasswordChangeContinued = 'database.password_change_continued';
+    case DatabasePasswordChangeFinished = 'database.password_change_finished';
     case RestoreSwapped = 'backup.restore_swapped';
     case BackupVolumeUpdated = 'backup.volume_updated';
     case FinalBackupSkipped = 'backup.final_backup_skipped';
@@ -261,6 +265,9 @@ enum AuditAction: string
     case ConfigFileInvalid = 'config_file.invalid';
     case ConfigFileExported = 'config_file.exported';
     case ConfigFileSettingsUpdated = 'config_file.settings_updated';
+    // Settings → Email (D175).
+    case EmailSettingsUpdated = 'instance.email_settings_updated';
+    case EmailSettingsRemoved = 'instance.email_settings_removed';
     // Generate a Dockerfile (docs/20).
     case AiProviderUpdated = 'ai_provider.updated';
     case DockerfileGenerationTeamChanged = 'team.dockerfile_generation_changed';
@@ -316,6 +323,8 @@ enum AuditAction: string
     /** A new address waits for confirmation; the old one stays until then. */
     case AccountEmailChangeRequested = 'account.email_change_requested';
     case AccountPasswordReset = 'account.password_reset';
+    /** A reset proved an address nobody had proven; earlier sign-ins were removed. */
+    case AccountAddressProven = 'account.address_proven';
     case AccountTwoFactorEnabled = 'account.two_factor_enabled';
     case AccountTwoFactorDisabled = 'account.two_factor_disabled';
     case AccountRecoveryCodesRegenerated = 'account.recovery_codes_regenerated';

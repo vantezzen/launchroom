@@ -126,3 +126,10 @@ test('a match never prints its values', function (): void {
 
     expect(print_r($match, true))->not->toContain('sk_live_');
 });
+
+test('a self-hosted DSN is found once, as Sentry; GlitchTip is picked by hand (D183)', function (): void {
+    $matches = exMatch(['SENTRY_DSN' => 'https://0123456789abcdef0123456789abcdef@errors.example.com/1', 'SENTRY_AUTH_TOKEN' => 'sntrys_'.str_repeat('a', 20)]);
+
+    expect(array_keys($matches))->toBe(['sentry'])
+        ->and($matches['sentry']->complete())->toBeTrue();
+});

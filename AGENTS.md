@@ -6,6 +6,7 @@ launchroom is a self-hosted PaaS (Vercel/Railway UX on your own servers). **The 
 - `dashboard/` — Laravel 13 + Inertia 3 + React control plane (PHP 8.4+, Postgres, Valkey, Horizon, Reverb). See `docs/10-codebase-conventions.md` §2–3.
 - `daemon/` — `launchroomd`, the Go daemon (one per server; called "agent" before D27). User-facing UI never says "daemon" or "agent": it talks about servers (docs/README.md D27). See `docs/03-daemon-protocol.md`, `docs/10-codebase-conventions.md` §4.
 - `cli/` — the `launchroom` CLI, a separate Go module over the public API (D36). See `docs/16-api-and-cli.md`.
+- `skills/` — the launchroom skill users install into their coding agents (`npx skills add vantezzen/launchroom`). `make test-cli` checks its commands against the CLI. See `docs/16-api-and-cli.md` §8.
 - `packages/` — published JS packages (`@vantezzen/launchroom-next-adapter`).
 - `protocol/` — JSON Schemas generated from Go types + shared fixtures (contract between dashboard and daemon).
 - `deploy/` — what users install (compose bundles, install scripts, image Dockerfiles).

@@ -37,11 +37,14 @@ final readonly class CreateRobotToken
 
     public function handle(User $creator, Team $team, CreateRobotTokenInput $input, AuditActor $actor): NewApiToken
     {
-        $role = $creator->roleIn($team) ?? throw DomainRuleViolation::forbidden("You aren't a member of that team.");
+        if (! $creator->belongsToTeam($team)) {
+            throw DomainRuleViolation::forbidden("You aren't a member of that team.");
+        }
+
         [$project, $service] = $this->scope($team, $input);
         $name = mb_substr(trim($input->name), 0, 80);
 
-        return DB::transaction(function () use ($creator, $team, $role, $input, $project, $service, $name, $actor): NewApiToken {
+        return DB::transaction(function () use ($creator, $team, $input, $project, $service, $name, $actor): NewApiToken {
             $robot = new User;
             $robot->forceFill([
                 'name' => $name,
@@ -52,7 +55,7 @@ final readonly class CreateRobotToken
                 'current_team_id' => $team->id,
             ])->save();
 
-            $new = $this->issuer->issue($robot, $team, $role, $name, $input->abilityList(), $input->expiresInDays, ApiTokenClient::Robot, $actor->ip, $project, $service, $input->fullAccess);
+            $new = $this->issuer->issue($robot, $team, $creator, $name, $input->abilityList(), $input->expiresInDays, ApiTokenClient::Robot, $actor->ip, $project, $service, $input->fullAccess);
 
             $this->audit->handle(new AuditEntryData(
                 action: AuditAction::RobotTokenCreated,

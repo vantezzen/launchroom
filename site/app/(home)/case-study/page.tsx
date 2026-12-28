@@ -81,8 +81,8 @@ export default function Page() {
                             €12 a month. It has 4 cores and 8 GB of memory.
                             <br />
                             There is no second server, but it backs up to CloudFlare R2, so I can instantly deploy a new
-                            server from that if anything fails. For me, the analytics services don't need to be rock
-                            solid reliable - otherwise I'd add a second server here to improve availability.
+                            server from that if anything fails. For me, the analytics services don’t need to be rock
+                            solid reliable - otherwise I’d add a second server here to improve availability.
                         </p>
 
                         <h2>What runs on it</h2>
@@ -148,7 +148,7 @@ export default function Page() {
                             </li>
                             <li>
                                 <strong>Disk:</strong> it filled up over the month, because Umami stores every visit. I
-                                moved the Umami database to a separate disk using launchroom's Storage feature.
+                                moved the Umami database to a separate disk using launchroom’s Storage feature.
                             </li>
                         </ul>
 
@@ -160,7 +160,7 @@ export default function Page() {
                             app. In these 30 days the firewall blocked 67,000 requests.
                         </p>
                         <p>
-                            Thanks to launchroom's <Link href="/features/analytics">Analytics</Link> feature, I could
+                            Thanks to launchroom’s <Link href="/features/analytics">Analytics</Link> feature, I could
                             always see exactly what being handled by the server currently.
                         </p>
 

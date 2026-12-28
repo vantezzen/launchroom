@@ -1,0 +1,51 @@
+---
+title: When a server gets too small
+description: Find what uses the memory, CPU or disk of a server, then free some, move builds away, resize the server or add another one.
+---
+
+A server is too small when builds run out of memory, deploys stop because no server has enough free memory, or **Memory stays high** and **CPU stays high** alerts keep coming back.
+
+## Find what uses it
+
+Open **Servers** and pick the server. The **Services** list shows which service uses how much CPU and memory. The **Disk** section shows what takes the space.
+
+## Options
+
+Start at the top. The first two cost nothing.
+
+### Free some room
+
+- Stop services you don't need, and close old previews. [Hibernation](/docs/projects/hibernation) stops idle ones by itself.
+- Look for a service whose memory keeps growing. A lower memory limit restarts it earlier and protects the others.
+- For the disk, select **Free space now** on the server's page. See [Disk](/docs/troubleshooting/servers#disk).
+
+### Move builds away
+
+Builds use the most CPU and memory for a few minutes at a time. Add a second machine with the **Build** role, for example [one at home](/docs/servers/home-machines), then turn off **Build** on the first server.
+
+### Resize the server
+
+Most providers can give a server more CPU and memory. This needs a restart, so everything on the server is offline for a few minutes.
+
+1. Make a [backup](/docs/databases/backups).
+2. Resize the server in your provider's console and start it.
+3. Check the server's page in launchroom. It shows the new CPU and memory once the server reports again.
+4. Raise the limits of services that need more under **Settings → Scaling**. Limits you set stay as they are.
+
+Some providers can't make a disk smaller again. If yours asks, resize only CPU and memory to keep that option.
+
+### Add a server
+
+[Add a server](/docs/servers/add-a-server) with **Run apps**. Apps without a volume can run on either server after their next deploy. Databases and apps with a volume stay where their data is until you move them.
+
+### Move to a bigger server
+
+- For a server that runs apps, open it under **Servers** and choose **Move to another server**.
+- For the server with the dashboard, see [Move launchroom to a new server](/docs/migrate/move-to-a-new-server).
+
+See [server sizes](/docs/getting-started/get-a-server#server-sizes) for how much the new one needs.
+
+<Cards>
+  <Card title="Scaling" href="/docs/projects/scaling" description="Replicas, and CPU and memory per service." />
+  <Card title="Roles and placement" href="/docs/servers/roles-and-placement" description="What each server does and what may run where." />
+</Cards>

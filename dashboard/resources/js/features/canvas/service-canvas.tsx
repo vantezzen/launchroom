@@ -15,7 +15,7 @@ import type {
     OnConnectEnd,
     OnNodeDrag,
 } from '@xyflow/react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
     KeyboardEvent as ReactKeyboardEvent,
     MouseEvent as ReactMouseEvent,
@@ -34,12 +34,14 @@ import type { AddChoice } from '@/features/add-service/store';
 import { CanvasContextMenu } from './canvas-context-menu';
 import { CanvasMap, useCanvasMap } from './canvas-map';
 import { CanvasToolbar } from './canvas-toolbar';
+import { canConnect } from './connect';
 import { ConnectPopover } from './connect-popover';
 import { ConnectionEdge } from './connection-edge';
 import { EdgePopover } from './edge-popover';
 import { GroupFrame } from './group-frame';
 import type { GroupFlowNode } from './group-frame';
 import { framesFor, groupIndex, groupOf } from './groups';
+import { prefersReducedMotion, useCanvasView } from './use-canvas-view';
 import { NodeActionConfirm, NodeContextMenu } from './node-context-menu';
 import type { NodeMenuAction } from './node-context-menu';
 import { NodeActionsContext, ServiceNode } from './service-node';
@@ -93,13 +95,6 @@ function mountLinks(volumes: App.Data.Canvas.CanvasVolumeData[]) {
             target: volume.id,
         })),
     );
-}
-
-/** The floating service panel's width on desktop (service-panel.tsx). */
-const PANEL_WIDTH = 680;
-
-function prefersReducedMotion(): boolean {
-    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
 /**
@@ -202,7 +197,7 @@ export function ServiceCanvas({
     const [removing, setRemoving] = useState<string | null>(null);
     const [connecting, setConnecting] = useState(false);
     const [, copy] = useClipboard();
-    const initialFit = useRef(false);
+    const { showAll, onMoveStart } = useCanvasView(flowNodes, activeServiceId);
     const canConsole = abilities.console;
     const map = useCanvasMap(nodes.length);
 
@@ -356,19 +351,13 @@ export function ServiceCanvas({
                 savePositions(positions);
             }
 
-            window.requestAnimationFrame(() =>
-                flow.fitView({
-                    padding: 0.25,
-                    maxZoom: 1,
-                    duration: prefersReducedMotion() ? 0 : 200,
-                }),
-            );
+            window.requestAnimationFrame(() => showAll());
         },
         [
             nodes,
             edges,
             volumes,
-            flow,
+            showAll,
             savePositions,
             setFlowNodes,
             setVolumeNodes,
@@ -404,43 +393,6 @@ export function ServiceCanvas({
         // Only when the set of unplaced services changes.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [unplacedKey]);
-
-    // Keep the selected node visible beside the open panel.
-    useEffect(() => {
-        if (!activeServiceId) {
-            return;
-        }
-
-        const timer = window.setTimeout(() => {
-            const element = document.querySelector<HTMLElement>(
-                `.react-flow__node[data-id="${CSS.escape(activeServiceId)}"]`,
-            );
-            const pane =
-                document.querySelector<HTMLElement>('.launchroom-canvas');
-
-            if (!element || !pane || window.innerWidth < 768) {
-                return;
-            }
-
-            const rect = element.getBoundingClientRect();
-            const box = pane.getBoundingClientRect();
-            const visibleRight =
-                box.right - Math.min(PANEL_WIDTH, box.width * 0.62) - 12 - 32;
-
-            if (rect.right > visibleRight || rect.left < box.left) {
-                const viewport = flow.getViewport();
-                const dx =
-                    Math.max(box.left + 32, visibleRight - rect.width) -
-                    rect.left;
-                void flow.setViewport(
-                    { ...viewport, x: viewport.x + dx },
-                    { duration: prefersReducedMotion() ? 0 : 200 },
-                );
-            }
-        }, 60);
-
-        return () => window.clearTimeout(timer);
-    }, [activeServiceId, flow]);
 
     const onNodeDragStop: OnNodeDrag<CanvasNode> = useCallback(
         (_event, _node, dragged) => {
@@ -613,22 +565,7 @@ export function ServiceCanvas({
                 );
             }
 
-            const to = byId.get(target);
-
-            return (
-                source !== target &&
-                to !== undefined &&
-                !to.removed &&
-                (to.kind === 'database' ||
-                    to.kind === 'app' ||
-                    to.kind === 'image') &&
-                !edges.some(
-                    (edge) =>
-                        edge.type === 'connection' &&
-                        edge.source === source &&
-                        edge.target === target,
-                )
-            );
+            return canConnect(byId.get(source), byId.get(target), edges);
         },
         [byId, edges, volumesById, abilities.manage],
     );
@@ -1087,11 +1024,7 @@ export function ServiceCanvas({
                     autoPanOnNodeFocus
                     minZoom={0.25}
                     maxZoom={1.75}
-                    fitView={!initialFit.current}
-                    fitViewOptions={{ padding: 0.25, maxZoom: 1 }}
-                    onInit={() => {
-                        initialFit.current = true;
-                    }}
+                    onMoveStart={onMoveStart}
                     proOptions={{ hideAttribution: true }}
                     aria-label="Services in this environment"
                 >
@@ -1123,6 +1056,7 @@ export function ServiceCanvas({
                     <div className="pointer-events-none absolute inset-x-0 bottom-4 z-10 flex justify-center">
                         <CanvasToolbar
                             onAdd={onAdd ? () => onAdd() : undefined}
+                            onFit={() => showAll()}
                             map={{ shown: map.shown, onToggle: map.toggle }}
                             onTidy={
                                 abilities.manage && nodes.length > 1
@@ -1220,13 +1154,7 @@ export function ServiceCanvas({
                                       })
                                 : undefined
                         }
-                        onFit={() =>
-                            void flow.fitView({
-                                padding: 0.25,
-                                maxZoom: 1,
-                                duration: prefersReducedMotion() ? 0 : 180,
-                            })
-                        }
+                        onFit={() => showAll()}
                         onTidy={
                             abilities.manage && nodes.length > 1
                                 ? () => void tidyUp(true)

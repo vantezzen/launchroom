@@ -838,6 +838,12 @@ return [
     */
 
     'backups' => [
+        // S3 hosts that backups may use over plain http: the local
+        // development S3 server, which the fake servers list in their own
+        // LR_BACKUP_INSECURE_HOSTS. No environment variable on purpose: an
+        // installed launchroom (APP_ENV=production) can't turn it on, and
+        // its servers refuse plain http anyway (docs/14 §3).
+        'insecure_hosts' => env('APP_ENV') === 'local' ? ['versitygw'] : [],
         'restic_binary' => env('LAUNCHROOM_RESTIC_BINARY', '/usr/local/bin/restic'),
         'restic_cache_dir' => env('LAUNCHROOM_RESTIC_CACHE_DIR') ?: storage_path('app/restic-cache'),
         // The client major must match the server (Postgres 18, PGDG packages).
@@ -864,6 +870,10 @@ return [
         'point_in_time' => [
             // WAL that has not reached the destination for this long alerts.
             'lag_alert_minutes' => 15,
+            // A replay that ended early (network, full disk) starts over: up
+            // to this often, on a replacement server for this many hours.
+            'replay_attempts' => 5,
+            'replay_hours' => 24,
         ],
         // Automatic restore verification (docs/14 §10.4).
         'verification' => [
@@ -1060,7 +1070,10 @@ return [
         'enabled' => (bool) env('LAUNCHROOM_REMOTE_ACCESS', true),
         'idle_minutes' => min(60, max(5, (int) env('LAUNCHROOM_REMOTE_ACCESS_IDLE_MINUTES', 15))),
         'max_minutes' => min(240, max(30, (int) env('LAUNCHROOM_REMOTE_ACCESS_MAX_MINUTES', 120))),
+        // Opened in the dashboard and opened with a token (`launchroom run`)
+        // count separately, per person and per server.
         'max_open_per_user' => 2,
+        'max_open_per_user_with_token' => 5,
         'max_open_per_server' => 6,
         'pickup_seconds' => 120,
     ],
@@ -1190,6 +1203,20 @@ return [
         // Template URLs on a private network (and plain http) are refused
         // (docs/09 R5); local dev serves its test templates from a container.
         'private_network_urls' => (bool) env('LAUNCHROOM_TEMPLATE_PRIVATE_URLS', env('APP_ENV') === 'local'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | New project (docs/08 §13)
+    |--------------------------------------------------------------------------
+    |
+    | example_repository: the public repository behind "Example website". An
+    | empty value hides the card.
+    |
+    */
+
+    'new_project' => [
+        'example_repository' => env('LAUNCHROOM_EXAMPLE_REPOSITORY', 'https://github.com/vantezzen/launchroom-example'),
     ],
 
     /*

@@ -7,6 +7,7 @@ namespace App\Drivers\DatabaseEngines;
 use App\Data\Services\HealthcheckSettings;
 use App\Enums\ConnectionStyle;
 use App\Enums\DatabaseEngine;
+use App\Enums\Databases\PasswordChangeMode;
 use App\Enums\RemoteAccess\RemoteAccessProtocol;
 use App\Enums\VariableType;
 use App\Support\Images\ImageReference;
@@ -176,6 +177,11 @@ final readonly class ClickHouse implements DatabaseEngineDriver
     public function client(): ?string
     {
         return null;
+    }
+
+    public function passwordChange(): PasswordChange
+    {
+        return new PasswordChange('CLICKHOUSE_PASSWORD', PasswordChangeMode::AtStart);
     }
 
     public function phpExtension(): ?string

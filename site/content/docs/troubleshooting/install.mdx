@@ -19,9 +19,31 @@ Re-running is also how you upgrade, so repeated runs are supported:
 - The local launchroomd is only enrolled again if it isn't enrolled yet.
 - On an existing install, the installer backs up the managed files and the database first and goes back to them if the update fails, as an update from the dashboard does.
 - Once launchroom's own Caddy holds ports 80 and 443, the port check skips them.
-- Nothing is written outside the install folder (`./launchroom`, or the one you pass with `--dir`), apart from Docker objects labelled `launchroom.managed=true`. The two exceptions, Docker itself and `/etc/sysctl.d/60-launchroom-inotify.conf`, only happen after you answer yes or pass a flag (see [Install](/docs/getting-started/install#docker)).
+- Nothing is written outside the install folder (`./launchroom`, or the one you pass with `--dir`), apart from Docker objects labelled `launchroom.managed=true`. The exceptions, such as Docker itself, only happen after you answer yes or pass a flag. [Every change, listed](/docs/getting-started/install#what-the-installer-may-ask).
 
 If you installed into another folder, pass it again: `sh -s -- --dir /opt/launchroom`.
+
+## The start script didn't finish [#start-script]
+
+A server created with the [start script](/docs/getting-started/get-a-server#start-script) says at login how far the
+install is. It shows in terminals that log in, over SSH and in the provider's console.
+
+| What you see | What to do |
+|---|---|
+| "launchroom is being installed" | Wait. The message has a command to watch it. |
+| "The launchroom install stopped before it was done" | Run the first command it shows to see why, fix it as described on this page, then run the second one. |
+| No message | The script didn't start or couldn't download the installer. Look at the log below. |
+
+Everything the script prints is in one log, together with cloud-init's own output. The first command shows launchroom's
+lines, the second whether the script failed:
+
+```sh title="On the server"
+sudo grep launchroom /var/log/cloud-init-output.log
+sudo cloud-init status --long
+```
+
+Common causes: the first line of the script wasn't exactly `#cloud-config`, the image has no cloud-init, or the
+provider's firewall blocks outgoing HTTPS. You don't need a new server: [run the installer by hand](/docs/getting-started/install#run-the-installer).
 
 ## The installer needs root
 
@@ -81,7 +103,7 @@ Other ports the control plane binds: `127.0.0.1:8000` (dashboard), `127.0.0.1:50
 | Message | Fix |
 |---|---|
 | "Docker is not installed. Install Docker Engine >= 24 with the compose plugin" | You answered `n`, or ran with `--no-install-docker`. Install Docker Engine from docs.docker.com for your distribution, or run the installer again and answer `y`. |
-| "… To install it with Docker's official script (get.docker.com) instead, run this again with --install-docker." | The installer had no terminal to ask on (cloud-init, CI, `ssh host 'curl … \| sh'`). Install Docker first, or pass `--install-docker`. |
+| "… To install it with Docker's official script (get.docker.com) instead, run this again with --install-docker." | The installer had no terminal to ask on (cloud-init, CI, `ssh host 'curl … \| sh'`). Install Docker first, or pass `--install-docker` or `--recommended`. |
 | "Docker is not installed, and installing it needs root" | You re-ran an install you own as a user in the `docker` group, and `sudo` is missing. Run the installer as root, or install Docker first. |
 | "Docker's install script failed" | Docker's official script doesn't support this distribution or couldn't reach Docker's package repository. Its output above says which. Install Docker Engine by hand from docs.docker.com, then run the installer again. |
 | "Docker is installed. Your user can't use it yet" | Run the command it prints to add your user to the `docker` group, log out and back in, then run the installer again. |
@@ -105,7 +127,7 @@ The server install command stops with nothing changed when the machine already r
 | Message | What to do |
 |---|---|
 | "launchroomd already runs on this server (installed from …)" | A server runs one launchroomd. Use the existing one, or uninstall it first |
-| "this server is already connected to this launchroom … Adding it to another team comes in a later update." | The server is already yours. It shows on the Servers page of the team it joined. The join token was not used |
+| "this server is already connected to this launchroom … A server belongs to one team." | The server is already yours. It shows on the Servers page of the team it joined. The join token was not used. For another team, add a different server |
 | "this server is already connected to another launchroom at …" | Move its apps away and remove the server in that dashboard, uninstall launchroomd, then run the command again |
 
 The control-plane server runs launchroomd too, so it can't be added to a second launchroom either.

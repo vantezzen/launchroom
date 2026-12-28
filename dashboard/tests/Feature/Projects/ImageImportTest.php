@@ -5,11 +5,13 @@ declare(strict_types=1);
 use App\Enums\ServiceKind;
 use App\Enums\ServiceSourceType;
 use App\Enums\TeamRole;
+use App\Enums\VariableType;
 use App\Models\AuditEvent;
 use App\Models\Project;
 use App\Models\Service;
 use App\Models\ServiceInstance;
 use App\Models\Team;
+use App\Models\Variable;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -78,6 +80,20 @@ test('reading an image needs the right to create projects and a readable name', 
 
     $this->actingAs($this->viewer)->getJson(route('projects.import.image', ['image' => 'nginx:alpine']))->assertForbidden();
     $this->actingAs($this->developer)->getJson(route('projects.import.image', ['image' => 'Not An Image']))->assertUnprocessable();
+});
+
+test('the Add sheet asks for its project: the right to add services there, in any of the person\'s teams', function (): void {
+    fakeImage('library/nginx', ['80/tcp']);
+    $other = Team::factory()->create();
+    $project = Projects::create($other, 'Elsewhere');
+    $ask = fn (Project $project): string => route('projects.import.image', ['image' => 'nginx:alpine', 'project' => $project->public_id]);
+
+    $this->actingAs($this->developer)->getJson($ask($project))->assertNotFound();
+
+    $other->memberships()->create(['user_id' => $this->viewer->id, 'role' => TeamRole::Developer]);
+    $this->actingAs($this->viewer)->getJson($ask($project))->assertOk()->assertJsonPath('port', 80);
+    // The current team is another one, where this person only views.
+    $this->actingAs($this->viewer)->getJson($ask(Projects::create($this->team, 'Here')))->assertForbidden();
 });
 
 test('the port an image declares is detected, the usual web port first', function (): void {
@@ -176,4 +192,35 @@ test('an image without a port runs in the background, and a bad name is refused'
     $service = Service::query()->sole();
 
     expect(ServiceInstance::query()->where('service_id', $service->id)->sole()->deploy->port)->toBeNull();
+});
+
+test('an image service gets its variables, folders, databases and command', function (): void {
+    Queue::fake();
+    $payload = [
+        'name' => 'Blog', 'image' => 'ghost:5', 'serviceName' => 'ghost', 'port' => 2368, 'deploy' => false,
+        'startCommand' => ['node', 'current/index.js'],
+        'variables' => [['key' => 'MAIL_PASSWORD', 'value' => 'hunter22-mail', 'secret' => true], ['key' => 'url', 'value' => '', 'secret' => false]],
+        'databases' => [['engine' => 'mysql', 'name' => 'mysql']],
+        'folders' => ['/var/lib/ghost/content'],
+    ];
+
+    $this->actingAs($this->developer)->post(route('projects.import.image.store'), [...$payload, 'variables' => [['key' => 'not a name', 'value' => 'leak-me']]])
+        ->assertSessionHasErrors('variables.0.key');
+    expect(json_encode(session()->getOldInput()))->not->toContain('leak-me')
+        ->and(Project::query()->exists())->toBeFalse();
+
+    $this->actingAs($this->developer)->post(route('projects.import.image.store'), [...$payload, 'folders' => ['/proc']])->assertSessionHasErrors();
+    expect(Project::query()->exists())->toBeFalse();
+
+    $this->actingAs($this->developer)->post(route('projects.import.image.store'), $payload)->assertRedirect()->assertSessionHasNoErrors();
+
+    $ghost = Service::query()->where('name', 'ghost')->sole();
+    $instance = $ghost->instances()->sole();
+    $variable = Variable::query()->where('service_id', $ghost->id)->whereNull('connection_id')->sole();
+
+    expect($instance->deploy->startCommand)->toBe(['node', 'current/index.js'])
+        ->and($instance->volumes()->pluck('mount_path')->all())->toBe(['/var/lib/ghost/content'])
+        ->and($variable->key)->toBe('MAIL_PASSWORD')
+        ->and($variable->type)->toBe(VariableType::Secret)
+        ->and(Variable::query()->where('service_id', $ghost->id)->whereNotNull('connection_id')->exists())->toBeTrue();
 });

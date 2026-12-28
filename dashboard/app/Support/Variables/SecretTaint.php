@@ -9,6 +9,7 @@ use App\Data\Specs\ServiceSpec;
 use App\Data\Specs\VariableSpec;
 use App\Enums\VariableExposure;
 use App\Enums\VariableType;
+use Closure;
 
 /**
  * Which variables carry a secret (docs/06 §3.3, docs/09 R12/R15): a secret
@@ -38,10 +39,12 @@ final class SecretTaint
      * @param  array<string, EnvironmentSpec>  $baseSpecs  shared preview services (service public id => the base environment's applied spec):
      *                                                     references to them resolve to the base instance, so a key is tainted when it is
      *                                                     tainted in either environment
+     * @param  (Closure(VariableSpec): bool)|null  $isSecret  which variables count as a secret (default: the secret type)
      */
-    public static function fromSpec(EnvironmentSpec $spec, array $baseSpecs = []): self
+    public static function fromSpec(EnvironmentSpec $spec, array $baseSpecs = [], ?Closure $isSecret = null): self
     {
-        $meta = static fn (VariableSpec $variable): array => ['secret' => $variable->type === VariableType::Secret, 'references' => $variable->references];
+        $isSecret ??= static fn (VariableSpec $variable): bool => $variable->type === VariableType::Secret;
+        $meta = static fn (VariableSpec $variable): array => ['secret' => $isSecret($variable), 'references' => $variable->references];
 
         $shared = [];
 
@@ -59,7 +62,7 @@ final class SecretTaint
             foreach ($spec->variablesInPrecedence($service) as $variable) {
                 // Inherited app variables resolve in the app's scope (docs/06 §3.2).
                 $values[$variable->key] = $parent instanceof ServiceSpec && $spec->isInheritedVariable($service, $variable)
-                    ? ['secret' => $variable->type === VariableType::Secret, 'references' => [$parent->slug.'.'.$variable->key]]
+                    ? ['secret' => $isSecret($variable), 'references' => [$parent->slug.'.'.$variable->key]]
                     : $meta($variable);
             }
 
@@ -73,7 +76,7 @@ final class SecretTaint
                 continue;
             }
 
-            $base = self::fromSpec($baseSpec);
+            $base = self::fromSpec($baseSpec, [], $isSecret);
 
             foreach (array_keys($base->scopes[$service->slug] ?? []) as $key) {
                 $key = (string) $key;

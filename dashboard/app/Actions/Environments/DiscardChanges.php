@@ -33,6 +33,7 @@ use App\Models\VariableTarget;
 use App\Models\Volume;
 use App\Models\VolumeMount;
 use App\Queries\CurrentEnvironmentSpec;
+use App\Services\Databases\PasswordEnv;
 use App\Services\Variables\VariableStore;
 use App\Support\Changes\SpecDiff;
 use Illuminate\Contracts\Database\Query\Builder;
@@ -62,6 +63,7 @@ final class DiscardChanges
         private readonly CurrentEnvironmentSpec $currentSpec,
         private readonly VariableStore $variables,
         private readonly CancelServiceRemoval $cancelRemoval,
+        private readonly PasswordEnv $databasePasswords,
         private readonly RecordAuditEvent $audit,
     ) {}
 
@@ -205,6 +207,13 @@ final class DiscardChanges
     {
         $variable = Variable::query()->where('project_id', $environment->project_id)->where('public_id', $variableId)->first();
 
+        // Reverting keeps a database's changed password (D180): the recorded
+        // one no longer works in it. A row that was split for the change is
+        // an added one here, and the database's only one.
+        if ($variable !== null && $this->asNewVersions && $service instanceof Service && $this->isChangedPassword($environment, $service, $variable)) {
+            return;
+        }
+
         if ($kind === ChangeKind::Added) {
             $variable?->delete();
 
@@ -251,6 +260,13 @@ final class DiscardChanges
                 'all_previews' => $spec->layer === VariableLayer::Branch,
             ]);
         }
+    }
+
+    private function isChangedPassword(Environment $environment, Service $service, Variable $variable): bool
+    {
+        $instance = ServiceInstance::query()->where('environment_id', $environment->id)->where('service_id', $service->id)->first();
+
+        return $instance instanceof ServiceInstance && $this->databasePasswords->isChanged($instance, $variable->key);
     }
 
     private function discardUsage(Service $service, string $variableId, ChangeKind $kind): void

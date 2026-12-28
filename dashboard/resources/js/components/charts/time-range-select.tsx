@@ -68,7 +68,7 @@ export function TimeRangeSelect<T extends string>({
                         tabIndex={selected ? 0 : -1}
                         onClick={() => onChange(option.value)}
                         className={cn(
-                            'h-7 rounded-md px-3 type-label text-muted-foreground motion-safe:transition-colors motion-safe:duration-[120ms]',
+                            'h-7 rounded-md px-3 type-label whitespace-nowrap text-muted-foreground motion-safe:transition-colors motion-safe:duration-[120ms] max-sm:px-2',
                             'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--signal)',
                             selected
                                 ? 'bg-card text-foreground shadow-[0_1px_2px_rgb(0_0_0/0.08)] dark:bg-(--border-strong)'

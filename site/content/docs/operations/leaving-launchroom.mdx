@@ -1,0 +1,63 @@
+---
+title: Leaving launchroom
+description: Take your apps, variables, data and backups with you, then remove launchroom from your servers.
+---
+
+Your apps are standard containers and your data is in each database's own format, so both run elsewhere. launchroom has no export of a whole project as a Compose file. You take the parts below and set the services up at the new place.
+
+Exports need the **Owner** or **Admin** role. Run the commands with the [CLI](/docs/reference/cli) in a linked project folder.
+
+<Steps>
+<Step>
+### Save the settings
+
+```sh
+launchroom config pull
+launchroom env pull --service web .env.web
+```
+
+`config pull` writes the environment's build, start, health check and scaling settings to `launchroom.json`. Secret values are not in it. `env pull` writes one service's variables, secrets included, so repeat it for every service. The token needs `secrets:read`, and you need to be an owner or admin to read production's secrets.
+
+References are already filled in with names that only work inside launchroom, such as `postgres:5432`. Replace those hosts with the new ones.
+</Step>
+<Step>
+### Build the apps elsewhere
+
+An app with a `Dockerfile` builds the same way anywhere. launchroom builds the others with [Railpack](https://railpack.com), which is open source and runs without launchroom. Your `launchroom.json` has the build and start commands.
+</Step>
+<Step>
+### Export the data
+
+Stop the apps first, so nothing is written during the export.
+
+```sh
+launchroom db export postgres -o shop.dump
+launchroom volume export web /app/uploads -o uploads.tar.gz
+```
+
+The token needs `data:transfer`. In the dashboard, **Download now** under **Settings → Backups** does the same. [Restoring a download elsewhere](/docs/databases/import-and-export#download) has the command for each engine.
+</Step>
+<Step>
+### Keep your backups readable
+
+Older backups stay in your own storage. Note the repository password before you remove launchroom, see [Read backups without launchroom](/docs/databases/backups#read-backups-without-launchroom).
+</Step>
+<Step>
+### Switch DNS
+
+Test the app at its new place, then point your domains there. Keep launchroom running until no more requests arrive. The project's **Analytics** shows them.
+</Step>
+<Step>
+### Uninstall
+
+Uninstall other servers first, see [Uninstalling a server](/docs/how-it-works/launchroomd#uninstalling-a-server). Then, on the server with the dashboard, in the install folder:
+
+```sh
+sudo ./launchroom uninstall
+```
+
+Type `uninstall` to remove launchroom and your apps. The data volumes stay until you also type `delete`. [Uninstall](/docs/getting-started/install#uninstall) lists what remains on the server.
+
+Then delete the GitHub App, the DNS token and the storage key launchroom used.
+</Step>
+</Steps>

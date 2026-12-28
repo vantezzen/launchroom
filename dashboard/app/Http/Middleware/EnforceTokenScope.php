@@ -14,6 +14,7 @@ use App\Models\Domain;
 use App\Models\Environment;
 use App\Models\Previews\Preview;
 use App\Models\Project;
+use App\Models\RemoteAccess\RemoteAccess;
 use App\Models\Security\SecurityFinding;
 use App\Models\Service;
 use App\Models\ServiceInstance;
@@ -115,7 +116,8 @@ final class EnforceTokenScope
             $model instanceof SecurityFinding,
             $model instanceof DataTransfer,
             $model instanceof DataImportRun,
-            $model instanceof DataExportRun => $this->instance($model->service_instance_id),
+            $model instanceof DataExportRun,
+            $model instanceof RemoteAccess => $this->instance($model->service_instance_id),
             default => throw $this->refused(),
         };
     }

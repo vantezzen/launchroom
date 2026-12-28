@@ -3,6 +3,7 @@ package access
 import (
 	"context"
 	"log/slog"
+	"maps"
 	"net"
 	"net/netip"
 	"sync"
@@ -16,14 +17,11 @@ const (
 	// MaxPasswordFailures ends the access (reason "locked").
 	MaxPasswordFailures = 5
 	// MaxAuthTries per SSH connection.
-	MaxAuthTries = 6
-	// ConnectionsPerMinute per remote address.
-	ConnectionsPerMinute = 20
-	failureDelay         = time.Second
-	handshakeTimeout     = 20 * time.Second
+	MaxAuthTries     = 6
+	failureDelay     = time.Second
+	handshakeTimeout = 20 * time.Second
 	// exitCodeWait bounds waiting for a closed shell's exit code.
-	exitCodeWait   = 3 * time.Second
-	maxConnections = 32
+	exitCodeWait = 3 * time.Second
 )
 
 // endpoint is the shared state of one running access: allow-list,
@@ -32,11 +30,17 @@ type endpoint struct {
 	allow []netip.Prefix
 	now   func() time.Time
 	log   *slog.Logger
+	// perMinute new connections per remote address.
+	perMinute int
+	// counted: an app may connect for every request, so connections are
+	// reported as one event per address with the scheduled heartbeat.
+	counted bool
 
 	mu           sync.Mutex
 	events       []state.AccessEvent
 	dropped      int
 	failsByAddr  map[netip.Addr]int
+	connsByAddr  map[netip.Addr]int
 	recent       map[netip.Addr][]time.Time
 	active       int
 	connections  int
@@ -53,8 +57,8 @@ type endpoint struct {
 
 func newEndpoint(allow []netip.Prefix, now func() time.Time, log *slog.Logger) *endpoint {
 	return &endpoint{
-		allow: allow, now: now, log: log,
-		failsByAddr: map[netip.Addr]int{}, recent: map[netip.Addr][]time.Time{},
+		allow: allow, now: now, log: log, perMinute: state.AccessConnectionsPerMinute,
+		failsByAddr: map[netip.Addr]int{}, connsByAddr: map[netip.Addr]int{}, recent: map[netip.Addr][]time.Time{},
 		lastActivity: now(), locked: make(chan struct{}), changed: make(chan struct{}, 1),
 	}
 }
@@ -93,7 +97,7 @@ func (e *endpoint) admit(a netip.Addr) bool {
 			ts = append(ts, t)
 		}
 	}
-	if len(ts) >= ConnectionsPerMinute || e.active >= maxConnections {
+	if len(ts) >= e.perMinute || e.active >= state.MaxAccessConnections {
 		e.recent[a] = ts
 		return false
 	}
@@ -106,7 +110,9 @@ func (e *endpoint) release() {
 	e.mu.Lock()
 	e.active--
 	e.mu.Unlock()
-	e.notify()
+	if !e.counted {
+		e.notify()
+	}
 }
 
 func (e *endpoint) notify() {
@@ -130,6 +136,11 @@ func (e *endpoint) connected(a netip.Addr, m state.AccessMethod, ch state.Access
 	e.lastActivity = e.now()
 	if e.startedAt.IsZero() {
 		e.startedAt = e.now().UTC()
+	}
+	if e.counted {
+		e.connsByAddr[a]++
+		e.mu.Unlock()
+		return
 	}
 	e.event(state.AccessEvent{At: e.now().UTC(), Type: state.AccessEventConnected, Remote: state.IPAddr(a.String()), Method: m, Channel: ch})
 	e.mu.Unlock()
@@ -183,11 +194,18 @@ func (e *endpoint) drainEvents() ([]state.AccessEvent, int, func(bool)) {
 		}
 		evs = append(evs, state.AccessEvent{At: e.now().UTC(), Type: state.AccessEventAuthFailed, Remote: state.IPAddr(a.String()), Count: n})
 	}
+	for a, n := range e.connsByAddr {
+		if len(evs) >= state.MaxAccessEvents {
+			break
+		}
+		evs = append(evs, state.AccessEvent{At: e.now().UTC(), Type: state.AccessEventConnected, Remote: state.IPAddr(a.String()), Method: state.AccessMethodPassword, Channel: state.AccessChannelDatabase, Count: n})
+	}
 	dropped := e.dropped
 	fails := make(map[netip.Addr]int, len(e.failsByAddr))
 	for a, n := range e.failsByAddr {
 		fails[a] = n
 	}
+	conns := maps.Clone(e.connsByAddr)
 	nEvents := len(e.events)
 	return evs, dropped, func(delivered bool) {
 		if !delivered {
@@ -200,6 +218,11 @@ func (e *endpoint) drainEvents() ([]state.AccessEvent, int, func(bool)) {
 		for a, n := range fails {
 			if e.failsByAddr[a] -= n; e.failsByAddr[a] <= 0 {
 				delete(e.failsByAddr, a)
+			}
+		}
+		for a, n := range conns {
+			if e.connsByAddr[a] -= n; e.connsByAddr[a] <= 0 {
+				delete(e.connsByAddr, a)
 			}
 		}
 	}

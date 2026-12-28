@@ -86,7 +86,7 @@ Redis and Valkey take an RDB file or a connection URL, and every numbered databa
 
 The restore runs in a throwaway container made from the database's own image, so the client tools match the server. It sits on the database's environment network with the same firewall as your apps: it can reach the internet and its own environment, never your private network, the mesh or other environments. Credentials go to the tools through environment variables, never on a command line, and the container is removed afterwards.
 
-Redis and Valkey need no throwaway container: launchroom sends the keys into the database through the database's own client. A Redis URL is reached from the database's server with the same rules as for the other engines: public addresses, private ones only when you allow the range with `LR_FIREWALL_ALLOW_PRIVATE`.
+Redis and Valkey need no throwaway container: launchroom sends the keys into the database through the database's own client. A Redis URL is reached from the database's server with the same rules as for the other engines: public addresses, and private ones only when you [allow them on that server](/docs/teams-and-security/security-model#reach-a-device-on-your-network).
 
 A connection URL is sealed for the one server and the one import that uses it. launchroom doesn't store it in a readable form and keeps it out of logs and errors. The run shows only the host, port and database.
 
@@ -149,7 +149,7 @@ See the [CLI reference](/docs/reference/cli#import-and-export).
 ## Limits
 
 - The file is held on the server that runs your dashboard while it is imported, and read once more on the database's server, so both need room for it.
-- An import from a URL needs the source to be reachable from your server. Private and mesh addresses are blocked like for apps: use a dump file, or allow the range on that server with `LR_FIREWALL_ALLOW_PRIVATE`.
+- An import from a URL needs the source to be reachable from your server. Private addresses are blocked like for apps: use a dump file, or [allow the address on that server](/docs/teams-and-security/security-model#reach-a-device-on-your-network). Addresses of launchroom's private network stay blocked.
 - Other MariaDB-only features (system-versioned tables, sequences) fail in MySQL with MySQL's own error. Import MariaDB data into a MariaDB database.
 - Point-in-time downloads and imports into ClickHouse aren't supported.
 - Redis and Valkey: a Redis server is imported whole, not one numbered database of it. Keys larger than 512 MB, data of Redis modules, Lua function libraries and streams written by Redis 8.2 or later aren't imported. From a Redis cluster, only the node the URL reaches is copied.

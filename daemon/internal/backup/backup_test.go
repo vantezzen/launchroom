@@ -327,7 +327,7 @@ func TestInsecureEndpoints(t *testing.T) {
 	h := newHarness(t, map[string]fakeStep{"backup": {Stdout: summaryLine}})
 	spec := backupSpec()
 	spec.Destination.Endpoint = "http://s3.example.com"
-	if _, err := h.e.Backup(context.Background(), spec, creds, nil); err == nil || !strings.Contains(err.Error(), "LR_BACKUP_INSECURE_HOSTS") {
+	if _, err := h.e.Backup(context.Background(), spec, creds, nil); err == nil || !strings.Contains(err.Error(), "use an https endpoint") {
 		t.Fatalf("err = %v", err)
 	}
 	spec.Destination.Endpoint = "http://minio:9000"

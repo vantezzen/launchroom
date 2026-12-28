@@ -12,6 +12,7 @@ use App\Models\Environment;
 use App\Models\Project;
 use App\Models\Service;
 use App\Models\User;
+use App\Queries\RedeployPreview;
 use App\Queries\ServiceDeployments;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
@@ -32,6 +33,15 @@ final class ServiceDeploymentsController extends Controller
         Gate::authorize('view', $instance);
 
         return response()->json($deployments->for($instance));
+    }
+
+    /** How a redeploy's settings differ from the live version's, for its dialog (D176). */
+    public function redeployPreview(Project $project, Environment $environment, Service $service, RedeployPreview $preview): JsonResponse
+    {
+        $instance = RouteScope::instance($project, $environment, $service);
+        Gate::authorize('deploy', $environment);
+
+        return response()->json(['items' => $preview->for($instance)]);
     }
 
     public function redeploy(Request $request, Project $project, Environment $environment, Service $service, RedeployInput $input, #[CurrentUser] User $user, RedeployService $redeploy): RedirectResponse

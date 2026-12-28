@@ -151,7 +151,7 @@ test('replace-server restores the backed-up volumes and starts turned-off ones e
     $plan = collect(resolve(ServerReplacementPlan::class)->for($this->server))->firstWhere('instance.id', $this->svc->id);
 
     expect($plan['restore'])->not->toBeNull()
-        ->and($plan['restore']['volumes'])->toBe([$this->volume->id => str_repeat('a', 64)]);
+        ->and($plan['restore']->volumes)->toBe([$this->volume->id => str_repeat('a', 64)]);
 
     resolve(SetVolumeBackup::class)->handle($this->svc, $this->volume, false, $this->owner, AuditActor::system());
     $plan = collect(resolve(ServerReplacementPlan::class)->for($this->server))->firstWhere('instance.id', $this->svc->id);

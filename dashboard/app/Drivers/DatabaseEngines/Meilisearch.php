@@ -199,6 +199,11 @@ final readonly class Meilisearch implements DatabaseEngineDriver
         return null;
     }
 
+    public function passwordChange(): ?PasswordChange
+    {
+        return null;
+    }
+
     public function phpExtension(): ?string
     {
         return null;

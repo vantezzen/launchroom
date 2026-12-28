@@ -11,7 +11,11 @@ import { Switch } from '@/components/ui/switch';
 import { formatArgv, parseArgv } from '@/lib/argv';
 import services from '@/routes/projects/services';
 import { autoHealthTimeout } from './health-timeout';
-import { OverrideRow } from './override-row';
+import {
+    AppPortField,
+    StartCommandField,
+    commandProblem,
+} from './command-fields';
 import { DeployHooksCard } from '@/features/deploy-hooks/deploy-hooks-card';
 import { IconTile, SaveRow, SettingsPage } from './section';
 import type { FieldLabels } from './section';
@@ -290,10 +294,11 @@ export function DeploySection({ context }: { context: SettingsContext }) {
         const start = data.start === null ? null : parseArgv(data.start);
         const release = parseArgv(data.release);
 
-        if ((data.start !== null && start === null) || release === null) {
-            setCommandError(
-                'A quote is not closed. Commands run without a shell, so quotes only group words.',
-            );
+        const problem =
+            commandProblem(data.start) ?? commandProblem(data.release);
+
+        if (problem !== null || release === null) {
+            setCommandError(problem);
 
             return;
         }
@@ -371,9 +376,8 @@ export function DeploySection({ context }: { context: SettingsContext }) {
         >
             <form onSubmit={submit} className="flex flex-col gap-8">
                 <SettingsCard title="Start">
-                    <OverrideRow
-                        setting="start-command"
-                        label={built ? 'Start command' : 'Command'}
+                    <StartCommandField
+                        kind={built ? 'app' : 'image'}
                         detected={
                             built ? (detected?.startCommand ?? null) : null
                         }
@@ -388,20 +392,15 @@ export function DeploySection({ context }: { context: SettingsContext }) {
                         error={
                             error('startCommand') ?? commandError ?? undefined
                         }
-                        helper="Runs without a shell: write sh -c '…' if you need one."
                     />
                     {web &&
                         (node.kind === 'app' ? (
-                            <OverrideRow
-                                setting="port"
-                                label="Port"
-                                type="number"
+                            <AppPortField
                                 detected={
                                     detected?.port
                                         ? String(detected.port)
                                         : null
                                 }
-                                detectedFallback="Read from the PORT your app listens on"
                                 value={data.port}
                                 disabled={!canUpdate}
                                 onChange={(port) => form.setData('port', port)}

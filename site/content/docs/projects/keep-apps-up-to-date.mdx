@@ -54,6 +54,13 @@ If the new version keeps crashing or stops answering its health check, launchroo
 
 An update starts only when nothing else is staged in the environment, so it goes live alone. Deploy or discard your other changes first.
 
+### WordPress updates itself
+
+The WordPress image copies WordPress to the volume only on the first start. A newer image brings new PHP and Apache
+versions, and the WordPress version stays the same. Update WordPress, its plugins and themes in its admin area under
+**Dashboard → Updates**. launchroom doesn't back up before those updates and can't roll them back, so make a
+backup of the database and the volume in **Settings → Backups** first.
+
 ## Automatic updates
 
 In Settings → Source → Updates, **Update automatically** installs updates by itself:

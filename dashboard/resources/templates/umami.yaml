@@ -13,6 +13,10 @@ signIn:
     password: umami
 repositories:
     - https://github.com/umami-software/umami
+firstStep:
+    title: Change the default password
+    text: Sign in as admin with the password umami, then change it from the profile menu.
+    open: /
 inputs:
     - id: domain
       label: Domain

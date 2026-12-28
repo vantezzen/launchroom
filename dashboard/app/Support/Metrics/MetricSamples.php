@@ -82,7 +82,7 @@ final class MetricSamples
     }
 
     /**
-     * @return list<array{workload_id: string, at: CarbonImmutable, cpu_cores: float|null, mem_mb: int|null}>
+     * @return list<array{workload_id: string, at: CarbonImmutable, cpu_cores: float|null, mem_mb: int|null, connections: int|null, max_connections: int|null}>
      */
     public static function workloads(mixed $metrics, CarbonImmutable $now): array
     {
@@ -99,11 +99,19 @@ final class MetricSamples
             $cpu = self::float($item['cpuCores'] ?? null, 4096);
             $mem = self::int($item['memMb'] ?? null);
 
-            if ($cpu === null && $mem === null) {
+            $connections = self::int($item['connections'] ?? null);
+            $limit = self::int($item['maxConnections'] ?? null);
+
+            // One without the other says nothing (D180).
+            if ($connections === null || $limit === null || $limit < 1) {
+                $connections = $limit = null;
+            }
+
+            if ($cpu === null && $mem === null && $connections === null) {
                 continue;
             }
 
-            $rows[$workload.'@'.$at->getTimestamp()] = ['workload_id' => $workload, 'at' => $at, 'cpu_cores' => $cpu, 'mem_mb' => $mem];
+            $rows[$workload.'@'.$at->getTimestamp()] = ['workload_id' => $workload, 'at' => $at, 'cpu_cores' => $cpu, 'mem_mb' => $mem, 'connections' => $connections, 'max_connections' => $limit];
         }
 
         return array_values($rows);

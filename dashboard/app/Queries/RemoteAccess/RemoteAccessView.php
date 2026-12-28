@@ -4,11 +4,15 @@ declare(strict_types=1);
 
 namespace App\Queries\RemoteAccess;
 
+use App\Data\Api\DatabaseAccessResource;
+use App\Data\Protocol\V1\Tasks\AccessSpec;
 use App\Data\RemoteAccess\RemoteAccessData;
 use App\Drivers\DatabaseEngines\DatabaseEngines;
+use App\Enums\DatabaseEngine;
 use App\Models\RemoteAccess\RemoteAccess;
 use App\Models\User;
 use App\Support\Network\ServerAddress;
+use App\Support\Protocol\Limits;
 use App\Support\RemoteAccess\SshPublicKey;
 use Illuminate\Support\Facades\Gate;
 
@@ -84,6 +88,34 @@ final class RemoteAccessView
             protocol: $engine?->remoteAccess(),
             client: $engine?->client(),
             ending: $live && $access->ended_by_id !== null,
+        );
+    }
+
+    /**
+     * The API's answer to the token that opened a database (D182): the
+     * caller has authorized `connect` or `useWithToken`.
+     */
+    public static function resource(RemoteAccess $access): DatabaseAccessResource
+    {
+        $live = $access->status->isLive();
+        $spec = $access->daemonTask?->taskSpec();
+
+        return new DatabaseAccessResource(
+            id: $access->public_id,
+            status: $access->status,
+            engine: $access->engine,
+            addresses: array_values(array_unique([...$access->hosts, ...$access->private_addresses])),
+            port: $live ? $access->port : null,
+            database: $access->database_name,
+            username: $access->username,
+            password: $live ? $access->password : null,
+            certificatePem: $live ? $access->certificate?->pem : null,
+            allowWrites: $access->allow_writes,
+            allowFrom: $access->allow_from,
+            connectionsPerMinute: $spec instanceof AccessSpec ? $spec->connectionsPerMinute ?? Limits::ACCESS_CONNECTIONS_PER_MINUTE : Limits::ACCESS_CONNECTIONS_PER_MINUTE,
+            connectionLimit: $access->connection_limit ?? ($access->engine === DatabaseEngine::Postgres ? Limits::ACCESS_ROLE_CONNECTIONS : Limits::ACCESS_CONNECTIONS),
+            expiresAt: $access->expires_at->toIso8601String(),
+            endReason: $access->end_reason?->sentence(),
         );
     }
 

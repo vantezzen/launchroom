@@ -138,7 +138,7 @@ func (a *App) loginCmd() *cobra.Command {
 	cmd.Flags().StringVar(&rawURL, "url", "", "dashboard URL, e.g. https://launchroom.example.com")
 	cmd.Flags().BoolVar(&noBrowser, "no-browser", false, "don't open a browser; print the link only")
 	cmd.Flags().StringSliceVar(&abilities, "abilities", nil, "preselect these permissions on the approval page, e.g. read,deploy,fix,env:read,env:write,run")
-	cmd.Flags().BoolVar(&fullAccess, "full-access", false, "preselect Full access on the approval page: every permission your role allows, including ones added later")
+	cmd.Flags().BoolVar(&fullAccess, "full-access", false, "ask for Full access on the approval page: every permission your role allows, including ones added later, except \"Connect to databases\"")
 	cmd.MarkFlagsMutuallyExclusive("abilities", "full-access")
 	return cmd
 }

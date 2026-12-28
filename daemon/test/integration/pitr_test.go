@@ -4,6 +4,7 @@ package integration
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -161,6 +162,123 @@ func (p *pitrEnv) remove(ctx context.Context, t *testing.T, id string) {
 
 func pgResources() state.Resources { return state.Resources{CPUs: 1, MemoryMB: 512, Pids: 512} }
 
+// shipAll ships until something was stored and the archive directory is empty.
+func (p *pitrEnv) shipAll(ctx context.Context, t *testing.T, archiver *backup.WalArchiver, wl state.WorkloadID, spec *state.WalArchiveSpec) state.WalSegment {
+	t.Helper()
+	var shipped int
+	var newest state.WalSegment
+	deadline := time.Now().Add(2 * time.Minute)
+	for {
+		res, err := archiver.Ship(ctx, wl, spec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		shipped += res.Shipped
+		if res.Shipped > 0 {
+			newest = max(newest, res.LastSegment)
+			t.Logf("shipped %d WAL file(s), %d bytes, newest %s", res.Shipped, res.Bytes, res.LastSegment)
+		}
+		if shipped > 0 && res.Pending == 0 && res.Shipped == 0 {
+			return newest
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("WAL not shipped (shipped %d, pending %d)", shipped, res.Pending)
+		}
+		time.Sleep(3 * time.Second)
+	}
+}
+
+// TestPointInTimeRecoveryOnReplacement: "Replace server" starts the database
+// empty on the new server, where it archives under the same tags and with
+// the same segment names before its data is restored. The replay to the
+// newest point still brings back every row of the old database (D176).
+func TestPointInTimeRecoveryOnReplacement(t *testing.T) {
+	p := setupPITR(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+	defer cancel()
+
+	const password = "pw-one-123456"
+	_, oldName := p.serviceVolume(ctx, t)
+	oldWl := state.WorkloadID(randomID("wl"))
+	oldID := p.runPostgres(ctx, t, oldWl, oldName, password)
+	p.sql(ctx, t, oldID, password, "CREATE TABLE notes (id int primary key, body text); INSERT INTO notes VALUES (1, 'before the base backup');")
+
+	svc := state.BackupTag("service:" + strings.ToLower(string(oldWl)))
+	walTags := []state.BackupTag{"kind:wal", svc}
+	archiver := backup.NewWalArchiver(backup.WalArchiverOptions{
+		Engine: p.eng, Docker: p.engine,
+		Credentials: func(state.WorkloadID, *state.WalArchiveSpec) (backup.Credentials, error) { return p.creds, nil },
+	})
+	walSpec := &state.WalArchiveSpec{Directory: pgArchive, Destination: p.dest, Tags: walTags, Interval: "10s"}
+	base, err := p.eng.Backup(ctx, &state.BackupSpec{Kind: state.BackupBaseBackup, Target: state.BackupTarget{Engine: state.EnginePostgres, Workload: oldWl},
+		Destination: p.dest, Tags: []state.BackupTag{"kind:base_backup", svc}}, p.creds, p.logf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.sql(ctx, t, oldID, password, "INSERT INTO notes VALUES (2, 'after the base backup')")
+	p.sql(ctx, t, oldID, password, "SELECT pg_switch_wal()")
+	last := p.shipAll(ctx, t, archiver, oldWl, walSpec)
+	p.remove(ctx, t, oldID)
+
+	// The new server: empty, archiving past the old database's last segment.
+	newVol, newName := p.serviceVolume(ctx, t)
+	newWl := state.WorkloadID(randomID("wl"))
+	newID := p.runPostgres(ctx, t, newWl, newName, password)
+	p.sql(ctx, t, newID, password, "CREATE TABLE strays (id int)")
+	for i := range 12 {
+		p.sql(ctx, t, newID, password, fmt.Sprintf("INSERT INTO strays VALUES (%d)", i))
+		p.sql(ctx, t, newID, password, "SELECT pg_switch_wal()")
+	}
+	if stray := p.shipAll(ctx, t, archiver, newWl, walSpec); stray <= last {
+		t.Fatalf("the empty database archived up to %s, want past %s", stray, last)
+	}
+	p.remove(ctx, t, newID)
+
+	target := backup.PostgresTarget{User: "app", Password: password, Database: "app"}
+	spec := &state.RestoreSpec{
+		Kind: state.BackupBaseBackup, Snapshot: base.SnapshotID, Target: state.BackupTarget{Engine: state.EnginePostgres, Volume: newVol},
+		Destination: p.dest, Mode: state.RestoreInPlace, WalTags: walTags,
+		Runtime: &state.RestoreRuntime{Image: postgresImage, MountPath: pgMount, DataDirectory: pgData, ArchiveDirectory: pgArchive, Resources: pgResources()},
+	}
+	unusable := func(err error) bool {
+		var f interface{ Failure() *state.TaskFailure }
+		return errors.As(err, &f) && f.Failure().Class == state.FailureArchive
+	}
+
+	// A base backup that isn't there says so; nothing is emptied for it.
+	missing := *spec
+	missing.Snapshot = state.SnapshotID(strings.Repeat("0", 64))
+	if _, err := p.eng.RestorePointInTime(ctx, &missing, p.creds, target, p.logf); !unusable(err) {
+		t.Fatalf("a missing base backup: %v, want an unusable archive", err)
+	}
+
+	// launchroomd stops in the middle of the replay: that is no verdict on
+	// the archive, and the next attempt starts over and gets everything.
+	cut, stop := context.WithCancel(ctx)
+	_, err = p.eng.RestorePointInTime(cut, spec, p.creds, target, func(format string, args ...any) {
+		p.logf(format, args...)
+		if strings.HasPrefix(format, "Replaying WAL") {
+			stop()
+		}
+	})
+	stop()
+	if err == nil || unusable(err) {
+		t.Fatalf("an interrupted replay: %v, want an error that may be tried again", err)
+	}
+
+	res, err := p.eng.RestorePointInTime(ctx, spec, p.creds, target, p.logf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.RestoredTo == nil {
+		t.Fatal("no restored-to time")
+	}
+	newID = p.runPostgres(ctx, t, newWl, newName, password)
+	if got := p.sql(ctx, t, newID, password, "SELECT string_agg(id::text, ',' ORDER BY id) FROM notes"); got != "1,2" {
+		t.Fatalf("the replacement has rows %q, want 1,2", got)
+	}
+}
+
 // TestPointInTimeRecoveryRoundTrip: basic_archive archives WAL into the
 // volume, the shipper stores it in restic (versitygw), a base backup is
 // taken, and restores replay it — to the newest transaction into a new
@@ -206,25 +324,7 @@ func TestPointInTimeRecoveryRoundTrip(t *testing.T) {
 	p.sql(ctx, t, pgID, "pw-one-123456", "SELECT pg_switch_wal()")
 
 	// Ship until the segment with row 3 is stored and the directory is empty.
-	var shipped int
-	deadline := time.Now().Add(2 * time.Minute)
-	for {
-		res, err := archiver.Ship(ctx, wl, walSpec)
-		if err != nil {
-			t.Fatal(err)
-		}
-		shipped += res.Shipped
-		if res.Shipped > 0 {
-			t.Logf("shipped %d WAL file(s), %d bytes, newest %s", res.Shipped, res.Bytes, res.LastSegment)
-		}
-		if shipped > 0 && res.Pending == 0 && res.Shipped == 0 {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("WAL not shipped (shipped %d, pending %d)", shipped, res.Pending)
-		}
-		time.Sleep(3 * time.Second)
-	}
+	p.shipAll(ctx, t, archiver, wl, walSpec)
 	if out, _ := p.exec(ctx, t, pgID, []string{"ls", "-1", pgArchive}); strings.TrimSpace(out) != "" {
 		t.Fatalf("shipped files are still in the archive directory: %q", out)
 	}

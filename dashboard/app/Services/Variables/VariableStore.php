@@ -37,7 +37,8 @@ use SensitiveParameter;
  * New content is written inside {@see write()}, which runs the save-time
  * checks (SecretExposureGuard: no browser-inlined variable embeds a secret,
  * production secrets differ from preview) for the keys it touched before the
- * transaction can commit, so every writer gets them. Rows that reproduce an
+ * transaction can commit, so every writer gets them, and remembers which
+ * secrets production uses (ProductionSecretMarks). Rows that reproduce an
  * existing row ({@see copy()}, {@see restore()}) may be written outside it:
  * the state they recreate existed already and stays blocked at deploy time.
  */
@@ -52,6 +53,7 @@ final class VariableStore
     public function __construct(
         private readonly ProjectKeyring $keyring,
         private readonly SecretExposureGuard $exposure,
+        private readonly ProductionSecretMarks $marks,
     ) {}
 
     /**
@@ -79,8 +81,11 @@ final class VariableStore
 
         try {
             return DB::transaction(function () use ($project, $writes, $field): mixed {
+                // Before a row can lose its production target.
+                $this->marks->markExisting($project);
                 $result = $writes();
                 $this->exposure->assertNoPublicSecrets($project, array_keys($this->touched), $field);
+                $this->marks->recordWritten($project, array_map(strval(...), array_keys($this->touched)));
 
                 return $result;
             });
@@ -185,6 +190,12 @@ final class VariableStore
         ])->save();
 
         $this->writeTargets($variable, $targets);
+
+        // A copy outside write() has a value that was recorded already, except
+        // a key signed again just now.
+        if (! $this->writing instanceof Project && GeneratedValues::signingKey($generator) !== null) {
+            $this->marks->recordWritten($project, [$key]);
+        }
 
         return $variable;
     }

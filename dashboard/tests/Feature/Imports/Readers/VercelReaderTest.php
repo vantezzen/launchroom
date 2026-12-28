@@ -175,7 +175,7 @@ it('reads the Next.js project with its values, store, crons, domains and staging
         'Its Vercel Blob files stay on Vercel. The app keeps using them with BLOB_READ_WRITE_TOKEN, which is copied.',
         'Values for single preview branches (FEATURE_CHECKOUT_V2) aren’t imported: previews here share one set of preview values.',
         'Development values (LOCAL_MAIL_CATCHER) stay on Vercel: launchroom has no development environment. Pull them with vercel env pull when you need them locally.',
-        'These redirect and rewrite rules aren’t imported: /old-shop/:path* → /shop/:path* (308). launchroom has no rules per path; handle them in the app.',
+        'These redirect and rewrite rules aren’t imported: /old-shop/:path* → /shop/:path* (308). launchroom has no redirects or rewrites for single paths; handle them in the app.',
         'Headers for /assets/(.*) aren’t imported: launchroom sets response headers for the whole domain.',
         'These headers can’t be set on a launchroom domain: Set-Cookie.',
     )->and(array_filter($notes, fn (array $note): bool => $note[0]->blocksImport()))->toBe([]);

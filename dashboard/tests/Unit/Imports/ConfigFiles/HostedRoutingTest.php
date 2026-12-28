@@ -32,7 +32,7 @@ it('lists path rules and proxies to other addresses as notes', function (): void
 
     expect(array_map(fn (SourceUnsupported $note): array => [$note->kind, $note->detail], $routes->unsupported))->toBe([
         [UnsupportedFeature::PathRouting, 'Netlify passes these paths on to other addresses: /docs/* → https://docs.example.org/:splat (200). launchroom routes paths only to services of the same project; move them into the app, or add a path rule after the import if the target runs on launchroom too.'],
-        [UnsupportedFeature::PathRouting, 'These redirect and rewrite rules aren’t imported: /blog/* → /news/:splat (301), https://old.example.com/* → https://example.com/ (301). launchroom has no rules per path; handle them in the app.'],
+        [UnsupportedFeature::PathRouting, 'These redirect and rewrite rules aren’t imported: /blog/* → /news/:splat (301), https://old.example.com/* → https://example.com/ (301). launchroom has no redirects or rewrites for single paths; handle them in the app.'],
     ])->and($routes->redirects)->toBe([]);
 });
 

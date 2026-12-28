@@ -12,6 +12,7 @@ use App\Enums\MetricRange;
 use App\Models\Environment;
 use App\Models\Project;
 use App\Models\ServiceInstance;
+use App\Queries\Metrics\ConnectionMetrics;
 use App\Queries\Metrics\LatestSample;
 use App\Queries\Metrics\MetricInstances;
 use App\Support\Metrics\Cast;
@@ -47,6 +48,7 @@ final readonly class ProjectMetrics
         $series = $this->series($instanceIds, $window, 'service_instance_id');
         $replicas = $only instanceof ServiceInstance ? $this->series($instanceIds, $window, 'replica') : [];
         $current = $this->current($instanceIds, $window->now);
+        $connections = ConnectionMetrics::forInstances($instanceIds, $window);
         $filter = ['instances' => $instanceIds];
         $requestBuckets = $this->requests->buckets($filter, $window, true);
         $requestTotals = $this->requests->totals($filter, $window, true);
@@ -83,6 +85,7 @@ final readonly class ProjectMetrics
             $current[$si['id']]['mem'] ?? null,
             $replicaRows,
             RequestMetrics::data($requestBuckets[$si['id']] ?? [], $requestTotals[$si['id']] ?? null, $requestPrevious[$si['id']] ?? null, $window, $count),
+            ConnectionMetrics::data($connections[$si['id']] ?? null, $count),
         ), MetricInstances::named($instanceIds));
 
         return new ProjectMetricsData(

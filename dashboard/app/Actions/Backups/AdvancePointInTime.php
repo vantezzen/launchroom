@@ -8,21 +8,17 @@ use App\Data\Backups\RetentionData;
 use App\Enums\Backups\BackupReason;
 use App\Enums\Backups\BackupRunStatus;
 use App\Enums\Backups\BackupSubject;
-use App\Enums\Backups\RestoreMode;
-use App\Enums\Backups\RestoreRunStatus;
 use App\Enums\Backups\WalArchiveState;
 use App\Enums\ServerStatus;
 use App\Exceptions\DomainRuleViolation;
 use App\Models\Backups\BackupRun;
-use App\Models\Backups\RestoreRun;
 use App\Models\Backups\WalArchive;
-use App\Models\Databases\DatabaseUpgradeRun;
 use App\Models\Server;
 use App\Services\Backups\BackupTasks;
 use App\Services\Backups\DatabaseWorkloads;
+use App\Services\Backups\DataToRestore;
 use App\Services\Backups\PointInTimeRecovery;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\DB;
 use Throwable;
 
 /**
@@ -58,6 +54,13 @@ final readonly class AdvancePointInTime
             $instance = $archive->serviceInstance;
 
             if ($instance->removed_at !== null || ! $this->pointInTime->supports($instance)) {
+                continue;
+            }
+
+            // Its data is about to be replaced: on a replacement server the
+            // database is still empty, and an empty base backup would become
+            // the newest one. What is archived may still be needed, too.
+            if (DataToRestore::isUnderWay($instance) || DataToRestore::isMissing($instance)) {
                 continue;
             }
 
@@ -101,29 +104,10 @@ final readonly class AdvancePointInTime
             return false;
         }
 
-        $since = $archive->enabled_at;
-        $restored = RestoreRun::query()
-            ->where('target_service_instance_id', $archive->service_instance_id)
-            ->where('mode', RestoreMode::InPlace->value)
-            ->where('status', RestoreRunStatus::Succeeded->value)
-            ->max('finished_at');
-
-        if (is_string($restored) || $restored instanceof \DateTimeInterface) {
-            $restoredAt = CarbonImmutable::parse($restored);
-            $since = $since === null || $restoredAt->gt($since) ? $restoredAt : $since;
-        }
-
-        // A major upgrade or its roll back starts a new chain too (D148).
-        $upgraded = DatabaseUpgradeRun::query()->where('service_instance_id', $archive->service_instance_id)->whereNotNull('switched_at')->max(DB::raw('GREATEST(switched_at, COALESCE(rolled_back_at, switched_at))'));
-
-        if (is_string($upgraded) || $upgraded instanceof \DateTimeInterface) {
-            $upgradedAt = CarbonImmutable::parse($upgraded);
-            $since = $since === null || $upgradedAt->gt($since) ? $upgradedAt : $since;
-        }
-
+        $since = $this->pointInTime->chainStart($archive);
         $runs = BackupRun::query()->where('service_instance_id', $archive->service_instance_id)->where('subject', BackupSubject::BaseBackup->value);
 
-        if ($since !== null) {
+        if ($since instanceof CarbonImmutable) {
             $runs->where('created_at', '>=', $since);
         }
 

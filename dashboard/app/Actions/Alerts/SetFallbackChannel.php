@@ -22,7 +22,7 @@ use Illuminate\Support\Facades\DB;
  * (the control-plane server and one peer, FallbackWatchdog). Instance owners
  * only (the caller authorizes). At most one per instance: marking a channel
  * unmarks the others. It must be a channel of the control-plane server's
- * team, an email channel only while the dashboard sends mail through SMTP.
+ * team, an email channel only while the mail settings come with an SMTP login.
  * `allowPrivateHosts` lets its URL point at a private address (refused by
  * default).
  */
@@ -42,8 +42,8 @@ final readonly class SetFallbackChannel
                 throw DomainRuleViolation::on('fallback', 'Only a channel of the team that owns the dashboard’s server can be used when launchroom is down.');
             }
 
-            if ($channel->kind === AlertChannelKind::Email && ! FallbackWatchdog::smtpAvailable()) {
-                throw DomainRuleViolation::on('fallback', 'Email works for this only when the dashboard sends mail through an SMTP server with a password.');
+            if ($channel->kind === AlertChannelKind::Email && ! $this->watchdog->smtpAvailable()) {
+                throw DomainRuleViolation::on('fallback', 'Email works for this only when Settings → Email has a provider or an SMTP server with a password.');
             }
         }
 

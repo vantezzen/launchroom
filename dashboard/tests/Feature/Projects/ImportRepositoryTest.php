@@ -2,9 +2,11 @@
 
 declare(strict_types=1);
 
+use App\Data\Services\GitSource;
 use App\Enums\ConnectionStyle;
 use App\Enums\DaemonTaskStatus;
 use App\Enums\DatabaseEngine;
+use App\Enums\Previews\ForkPolicy;
 use App\Enums\ServiceKind;
 use App\Enums\TeamRole;
 use App\Enums\VariableType;
@@ -12,11 +14,15 @@ use App\Models\AuditEvent;
 use App\Models\Connection;
 use App\Models\DaemonTask;
 use App\Models\Deployment;
+use App\Models\Previews\PreviewSettings;
 use App\Models\Project;
 use App\Models\Service;
 use App\Models\Team;
 use App\Models\Variable;
+use App\Queries\CurrentEnvironmentSpec;
+use App\Services\Variables\SpecVariableResolver;
 use App\Services\Variables\VariableStore;
+use App\Support\Git\DeployBranch;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\GitHubFake;
@@ -220,30 +226,6 @@ test('a database connects to an app in the repository root (sent as an empty fol
     expect(Connection::query()->where('project_id', $project->id)->where('from_service_id', $app->id)->count())->toBe(1);
 });
 
-test('secrets the plan asked for are saved as secret variables of the app, never flashed', function (): void {
-    Queue::fake();
-    $payload = [
-        'name' => 'Shop', 'repository' => $this->repository->public_id, 'branch' => 'main', 'deploy' => false,
-        'apps' => [['name' => 'web', 'port' => 3000, 'framework' => 'Rails', 'secrets' => ['RAILS_MASTER_KEY' => 'c0ffee'.str_repeat('0', 26), 'EMPTY_ONE' => '']]],
-    ];
-
-    $this->actingAs($this->developer)->post(route('projects.import.store'), [...$payload, 'apps' => [[...$payload['apps'][0], 'secrets' => ['not a name' => 'x']]]])
-        ->assertSessionHasErrors('apps.0.secrets');
-    expect(session()->getOldInput('apps.0.secrets'))->toBeNull()
-        ->and(Project::query()->count())->toBe(0);
-
-    $this->actingAs($this->developer)->post(route('projects.import.store'), $payload)->assertRedirect()->assertSessionHasNoErrors();
-
-    $web = Service::query()->where('name', 'web')->sole();
-    $variable = Variable::query()->where('service_id', $web->id)->sole();
-    $production = Project::query()->sole()->production()->sole();
-
-    expect($variable->key)->toBe('RAILS_MASTER_KEY')
-        ->and($variable->type)->toBe(VariableType::Secret)
-        ->and($variable->targets->pluck('environment_id')->all())->toBe([$production->id])
-        ->and(resolve(VariableStore::class)->plaintext($variable->project, $variable))->toBe('c0ffee'.str_repeat('0', 26));
-});
-
 test('.env.example values filled in on import become variables of the app, secret by choice, never flashed', function (): void {
     Queue::fake();
     $payload = [
@@ -317,7 +299,7 @@ test('an app with nothing to add imports with the empty lists the import page se
 
     $this->actingAs($this->developer)->post(route('projects.import.store'), [
         'name' => 'Plain', 'repository' => $this->repository->public_id, 'branch' => 'main', 'deploy' => false,
-        'apps' => [['name' => 'web', 'rootDirectory' => null, 'port' => 3000, 'framework' => null, 'externals' => [], 'variables' => [], 'secrets' => [], 'processes' => []]],
+        'apps' => [['name' => 'web', 'rootDirectory' => null, 'port' => 3000, 'framework' => null, 'externals' => [], 'variables' => [], 'processes' => []]],
         'databases' => [],
     ])->assertRedirect()->assertSessionHasNoErrors();
 
@@ -335,4 +317,94 @@ test('an import error names the field and the position of its app', function ():
     ])->assertSessionHasErrors(['apps.1.externals']);
 
     expect(Project::query()->exists())->toBeFalse();
+});
+
+test('commands, a cron job and its schedule are created with the app', function (): void {
+    Queue::fake();
+    $app = ['name' => 'web', 'port' => 3000, 'installCommand' => 'npm ci', 'buildCommand' => 'npm run build:web', 'startCommand' => ['node', 'server.js']];
+    $schedule = ['cron' => '0 3 * * *', 'timeZone' => 'Europe/Berlin'];
+    $payload = fn (array $process): array => [
+        'name' => 'Shop', 'repository' => $this->repository->public_id, 'branch' => 'main', 'deploy' => false,
+        'apps' => [[...$app, 'processes' => [$process]]],
+    ];
+
+    $this->actingAs($this->developer)->post(route('projects.import.store'), $payload(['name' => 'queue', 'command' => ['node', 'queue.js'], 'schedule' => $schedule]))
+        ->assertSessionHasErrors('apps.0.processes.0.schedule');
+    expect(Project::query()->exists())->toBeFalse();
+
+    $this->actingAs($this->developer)->post(route('projects.import.store'), $payload(['name' => 'nightly', 'command' => ['node', 'nightly.js'], 'kind' => 'cron', 'schedule' => $schedule]))
+        ->assertRedirect()->assertSessionHasNoErrors();
+
+    $web = Service::query()->where('name', 'web')->sole()->instances()->sole();
+    $nightly = Service::query()->where('name', 'nightly')->sole();
+
+    expect($web->build->installCommand)->toBe('npm ci')
+        ->and($web->build->buildCommand)->toBe('npm run build:web')
+        ->and($web->deploy->startCommand)->toBe(['node', 'server.js'])
+        ->and($web->deploy->port)->toBe(3000)
+        ->and($nightly->kind)->toBe(ServiceKind::Cron)
+        ->and($nightly->instances()->sole()->deploy->schedule?->cron)->toBe('0 3 * * *')
+        ->and($nightly->instances()->sole()->deploy->schedule?->timeZone)->toBe('Europe/Berlin');
+});
+
+test('without deploys on push no push matches, and a manual deploy still builds the picked branch', function (): void {
+    Queue::fake();
+
+    $this->actingAs($this->developer)->post(route('projects.import.store'), [
+        'name' => 'Shop', 'repository' => $this->repository->public_id, 'branch' => 'develop', 'deploy' => false, 'deployOnPush' => false,
+        'apps' => [['name' => 'web', 'port' => 3000, 'processes' => [['name' => 'queue', 'command' => ['node', 'queue.js']]]]],
+    ])->assertRedirect()->assertSessionHasNoErrors();
+
+    expect(Project::query()->sole()->production()->sole()->triggers->branch)->toBeNull();
+
+    foreach (['web', 'queue'] as $name) {
+        $instance = Service::query()->where('name', $name)->sole()->instances()->sole();
+        $source = $instance->service->source;
+
+        expect(DeployBranch::pushPattern($instance))->toBeNull()
+            ->and($source)->toBeInstanceOf(GitSource::class)
+            ->and(DeployBranch::for($instance, $source))->toBe('develop');
+    }
+});
+
+test('previews are off unless asked for, and start with the default settings', function (): void {
+    Queue::fake();
+    $payload = ['repository' => $this->repository->public_id, 'branch' => 'main', 'deploy' => false, 'apps' => [['name' => 'web', 'port' => 3000]]];
+
+    $this->actingAs($this->developer)->post(route('projects.import.store'), ['name' => 'Off', ...$payload])->assertSessionHasNoErrors();
+    expect(PreviewSettings::forProject(Project::query()->where('name', 'Off')->sole())->refresh()->enabled)->toBeFalse();
+
+    $this->actingAs($this->developer)->post(route('projects.import.store'), ['name' => 'On', ...$payload, 'previews' => true])->assertSessionHasNoErrors();
+    $settings = PreviewSettings::forProject(Project::query()->where('name', 'On')->sole());
+
+    expect($settings->enabled)->toBeTrue()
+        ->and($settings->max_concurrent)->toBe(3)
+        ->and($settings->protection)->toBeTrue()
+        ->and($settings->allow_production_clone)->toBeFalse()
+        ->and($settings->fork_policy)->toBe(ForkPolicy::Off);
+});
+
+test('a pasted key that a database connection also sets wins, and values can reference the new database', function (): void {
+    Queue::fake();
+
+    $this->actingAs($this->developer)->post(route('projects.import.store'), [
+        'name' => 'Shop', 'repository' => $this->repository->public_id, 'branch' => 'main', 'deploy' => false,
+        'apps' => [['name' => 'web', 'port' => 3000, 'variables' => [
+            ['key' => 'DATABASE_URL', 'value' => 'postgres://shop:hunter22@db.example.com/shop', 'secret' => true],
+            ['key' => 'REPORTS_URL', 'value' => '${{postgres.DATABASE_URL}}', 'secret' => false],
+        ]]],
+        'databases' => [['engine' => 'postgres', 'name' => 'postgres', 'connectTo' => [null]]],
+    ])->assertRedirect()->assertSessionHasNoErrors();
+
+    $web = Service::query()->where('name', 'web')->sole();
+    $rows = Variable::query()->where('service_id', $web->id)->where('key', 'DATABASE_URL')->get();
+
+    // Both rows exist; docs/06 §3.1 resolves the app's own one.
+    expect($rows)->toHaveCount(2)
+        ->and($rows->whereNull('connection_id'))->toHaveCount(1);
+
+    $project = $web->project;
+    $spec = resolve(CurrentEnvironmentSpec::class)->get($project->production()->sole());
+    $resolved = resolve(SpecVariableResolver::class)->resolve($project, $spec, $spec->services[$web->public_id])->all();
+    expect($resolved['DATABASE_URL'])->toBe('postgres://shop:hunter22@db.example.com/shop');
 });

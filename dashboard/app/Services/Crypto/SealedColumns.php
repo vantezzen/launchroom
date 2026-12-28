@@ -18,6 +18,7 @@ use App\Models\Git\GitHubApp;
 use App\Models\Imports\ImportRun;
 use App\Models\Imports\ImportSource;
 use App\Models\IngressCredential;
+use App\Models\Mail\MailSettings;
 use App\Models\Mesh\MeshCredential;
 use App\Models\ProjectKey;
 use App\Models\Registry\RegistryCredential;
@@ -61,6 +62,7 @@ final readonly class SealedColumns
         BucketBacking::class,
         DnsConnection::class,
         BotCheckKey::class,
+        MailSettings::class,
     ];
 
     public function __construct(

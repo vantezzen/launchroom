@@ -14,6 +14,7 @@ use App\Enums\AuditAction;
 use App\Events\CanvasChanged;
 use App\Exceptions\DomainRuleViolation;
 use App\Models\Service;
+use App\Support\Audit\AuditNames;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -59,7 +60,7 @@ final readonly class ChangeServiceBuckets
                 teamId: $service->team_id,
                 subjectType: 'service',
                 subjectId: $service->public_id,
-                meta: ['from' => $describe($source), 'to' => $describe($next)],
+                meta: [...AuditNames::service($service), 'from' => $describe($source), 'to' => $describe($next)],
             ));
             CanvasChanged::forService($service);
 

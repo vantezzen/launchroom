@@ -7,6 +7,7 @@ namespace App\Queries;
 use App\Data\Activity\ActivityEntryData;
 use App\Data\Activity\ActivityFiltersData;
 use App\Data\Activity\ActivityOpenAlertsData;
+use App\Data\Activity\ActivityPersonData;
 use App\Data\Systems\RecoveryStoryData;
 use App\Enums\ActorType;
 use App\Enums\Alerts\AlertRule;
@@ -26,15 +27,16 @@ use App\Models\Deployment;
 use App\Models\Environment;
 use App\Models\EnvironmentPromotion;
 use App\Models\Hibernation\HibernationEvent;
+use App\Models\Membership;
 use App\Models\Project;
 use App\Models\Recoveries\Recovery;
-use App\Models\Server;
 use App\Models\Service;
 use App\Models\ServiceInstance;
 use App\Models\Transfers\DataCopyRun;
 use App\Models\User;
 use App\Support\Hibernation\FreedMemory;
 use App\Support\Links;
+use App\Support\NameList;
 use App\Support\Recoveries\RecoveryWords;
 use Carbon\CarbonInterval;
 use Illuminate\Support\Collection;
@@ -43,8 +45,8 @@ use Illuminate\Support\Collection;
  * The activity feed (team page in the sidebar, project filter; direction.md
  * §5.4, docs/08): deployments grouped by commit or revision ("mara deployed
  * api and web to production"), rollbacks, promotions, environments created
- * from others, plus a few audit events (project and service created, server
- * approved, member joined). Team-scoped by construction: every source is
+ * from others, plus what the audit log knows about projects, services,
+ * variables, domains, servers and members (ActivityChanges, D177). Team-scoped by construction: every source is
  * filtered by the team's projects or `team_id`. Newest first; the page
  * groups by day. Built from domain tables; the audit log keeps the full
  * trail.
@@ -60,7 +62,10 @@ final readonly class TeamActivity
     /** Deployments of one group start within this many seconds of each other. */
     private const int GROUP_WINDOW = 600;
 
-    public function __construct(private RecoveryStories $recoveries = new RecoveryStories) {}
+    public function __construct(
+        private RecoveryStories $recoveries = new RecoveryStories,
+        private ActivityChanges $changes = new ActivityChanges,
+    ) {}
 
     /**
      * The feed, newest first: at most `$filters->limit + 1` entries, so the
@@ -71,6 +76,16 @@ final readonly class TeamActivity
     public function get(int $teamId, ActivityFiltersData $filters): array
     {
         $limit = $filters->limit + 1;
+        $person = null;
+
+        if ($filters->person !== null) {
+            $person = Membership::query()->where('team_id', $teamId)->where('public_id', $filters->person)->with('user:id,name')->first()?->user;
+
+            if (! $person instanceof User) {
+                return [];
+            }
+        }
+
         $projects = Project::query()
             ->where('team_id', $teamId)
             ->when($filters->project !== null, static fn ($q) => $q->where('public_id', $filters->project))
@@ -78,17 +93,15 @@ final readonly class TeamActivity
             ->keyBy('id');
 
         $kinds = $filters->kind === null ? null : ActivityFiltersData::GROUPS[$filters->kind];
-        $wants = static fn (string $kind): bool => $kinds === null || in_array($kind, $kinds, true);
+        // Alerts and recoveries aren't anyone's doing.
+        $wants = static fn (string $kind): bool => ($kinds === null || in_array($kind, $kinds, true))
+            && (! $person instanceof User || ! in_array($kind, ['alert', 'recovery'], true));
         // Alerts (docs/15 §3.6) include servers, so they don't need a project.
         $alerts = $wants('alert') ? $this->alerts($teamId, $projects, $filters->project !== null, $filters->state === 'open', $limit) : [];
 
         // launchroom's own watchdog (D90) restarts aren't about a project.
         if ($wants('recovery') && $filters->project === null) {
             array_push($alerts, ...$this->watchdog($teamId));
-        }
-
-        if ($projects->isEmpty()) {
-            return array_slice($alerts, 0, $limit);
         }
 
         $environments = Environment::query()
@@ -99,36 +112,50 @@ final readonly class TeamActivity
         $entries = $alerts;
 
         if ($wants('deploy') || $wants('rollback') || $wants('redeploy')) {
-            array_push($entries, ...$this->deployments($environments, $projects, $wants, $limit));
+            array_push($entries, ...$this->deployments($environments, $projects, $person, $wants, $limit));
         }
 
         if ($wants('update')) {
-            array_push($entries, ...$this->updates($environments, $projects, $limit));
+            array_push($entries, ...$this->updates($environments, $projects, $person, $limit));
         }
 
         if ($wants('copy')) {
-            array_push($entries, ...$this->copies($environments, $projects, $limit));
+            array_push($entries, ...$this->copies($environments, $projects, $person, $limit));
         }
 
         if ($wants('promotion') || $wants('created')) {
-            array_push($entries, ...$this->promotions($environments, $projects, $wants, $limit));
+            array_push($entries, ...$this->promotions($environments, $projects, $person, $wants, $limit));
         }
 
-        if ($wants('service') || $wants('project') || $wants('server') || $wants('member')) {
-            array_push($entries, ...$this->audit($teamId, $projects, $filters->project !== null, $wants, $limit));
-        }
+        array_push($entries, ...$this->changes->get($teamId, $projects, $filters->project !== null, $person?->id, $wants, $limit));
 
         if ($wants('service')) {
-            array_push($entries, ...$this->hibernation($teamId, $environments, $projects, $limit));
+            array_push($entries, ...$this->hibernation($teamId, $environments, $projects, $person, $limit));
         }
 
         if ($wants('recovery')) {
             array_push($entries, ...$this->restarts($teamId, $environments, $projects, $limit));
         }
 
-        usort($entries, static fn (ActivityEntryData $a, ActivityEntryData $b): int => [$b->at, $b->id] <=> [$a->at, $a->id]);
+        usort($entries, static fn (ActivityEntryData $a, ActivityEntryData $b): int => ($b->at <=> $a->at) ?: strnatcmp($b->id, $a->id));
 
-        return array_slice($this->mergeServices($entries), 0, $limit);
+        return array_slice($entries, 0, $limit);
+    }
+
+    /**
+     * The team's members, for the person filter.
+     *
+     * @return list<ActivityPersonData>
+     */
+    public static function people(int $teamId): array
+    {
+        return array_values(Membership::query()
+            ->where('team_id', $teamId)
+            ->with('user:id,name')
+            ->get()
+            ->map(static fn (Membership $membership): ActivityPersonData => new ActivityPersonData($membership->public_id, $membership->user->name))
+            ->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)
+            ->all());
     }
 
     /**
@@ -171,12 +198,16 @@ final readonly class TeamActivity
      * @param  callable(string): bool  $wants
      * @return list<ActivityEntryData>
      */
-    private function deployments(Collection $environments, Collection $projects, callable $wants, int $limit): array
+    private function deployments(Collection $environments, Collection $projects, ?User $person, callable $wants, int $limit): array
     {
         $deployments = Deployment::query()
             ->whereIn('environment_id', $environments->keys()->all())
             ->with(['serviceInstance.service:id,name', 'actor:id,name', 'revision:id,number,message'])
             ->latest('id')
+            // A push has no actor, only the commit's author, who is shown as the person.
+            ->when($person instanceof User, static fn ($q) => $q->where(static fn ($q) => $q
+                ->where('actor_id', $person?->id)
+                ->orWhere(static fn ($q) => $q->whereNull('actor_id')->where('commit_author', $person?->name))))
             // An app update's deployment shows as its update (D106).
             ->where('trigger', '!=', DeploymentTrigger::Update->value)
             ->limit($limit * 3)
@@ -226,7 +257,7 @@ final readonly class TeamActivity
             }
 
             $names = array_values(array_unique(array_map(static fn (Deployment $d): string => $d->serviceInstance->service->name, array_reverse($group))));
-            $services = $this->list($names);
+            $services = NameList::of($names);
             $statuses = array_map(static fn (Deployment $d): DeploymentStatus => $d->status, $group);
             $status = match (true) {
                 in_array(DeploymentStatus::Failed, $statuses, true) => 'failed',
@@ -271,10 +302,11 @@ final readonly class TeamActivity
      * @param  Collection<int, Project>  $projects
      * @return list<ActivityEntryData>
      */
-    private function updates(Collection $environments, Collection $projects, int $limit): array
+    private function updates(Collection $environments, Collection $projects, ?User $person, int $limit): array
     {
         $updates = AppUpdate::query()
             ->whereIn('environment_id', $environments->keys()->all())
+            ->when($person instanceof User, static fn ($q) => $q->where('actor_id', $person?->id))
             ->with(['serviceInstance.service:id,name', 'actor:id,name', 'deployment'])
             ->latest('id')
             ->limit($limit)
@@ -329,10 +361,11 @@ final readonly class TeamActivity
      * @param  Collection<int, Project>  $projects
      * @return list<ActivityEntryData>
      */
-    private function copies(Collection $environments, Collection $projects, int $limit): array
+    private function copies(Collection $environments, Collection $projects, ?User $person, int $limit): array
     {
         $copies = DataCopyRun::query()
             ->whereIn('target_service_instance_id', ServiceInstance::query()->select('id')->whereIn('environment_id', $environments->keys()->all()))
+            ->when($person instanceof User, static fn ($q) => $q->where('actor_id', $person?->id))
             ->with(['target.service', 'target.environment.project', 'source', 'actor:id,name', 'targetVolume'])
             ->latest('id')
             ->limit($limit)
@@ -386,11 +419,12 @@ final readonly class TeamActivity
      * @param  callable(string): bool  $wants
      * @return list<ActivityEntryData>
      */
-    private function promotions(Collection $environments, Collection $projects, callable $wants, int $limit): array
+    private function promotions(Collection $environments, Collection $projects, ?User $person, callable $wants, int $limit): array
     {
         $entries = [];
         $promotions = EnvironmentPromotion::query()
             ->whereIn('project_id', $projects->keys()->all())
+            ->when($person instanceof User, static fn ($q) => $q->where('actor_id', $person?->id))
             ->with('actor:id,name')
             ->latest('id')
             ->limit($limit)
@@ -430,83 +464,6 @@ final readonly class TeamActivity
     }
 
     /**
-     * @param  Collection<int, Project>  $projects
-     * @param  callable(string): bool  $wants
-     * @return list<ActivityEntryData>
-     */
-    private function audit(int $teamId, Collection $projects, bool $projectOnly, callable $wants, int $limit): array
-    {
-        $actions = array_values(array_filter([
-            $wants('project') ? AuditAction::ProjectCreated : null,
-            $wants('service') ? AuditAction::ServiceCreated : null,
-            ! $projectOnly && $wants('server') ? AuditAction::ServerApproved : null,
-            ! $projectOnly && $wants('member') ? AuditAction::InvitationAccepted : null,
-        ]));
-
-        if ($actions === []) {
-            return [];
-        }
-
-        $events = AuditEvent::query()
-            ->where('team_id', $teamId)
-            ->whereIn('action', array_map(static fn (AuditAction $action): string => $action->value, $actions))
-            ->latest('id')
-            ->limit($limit)
-            ->get(['id', 'actor_type', 'actor_id', 'action', 'subject_type', 'subject_id', 'meta', 'created_at']);
-
-        $users = User::query()
-            ->whereIn('id', $events->where('actor_type', ActorType::User)->pluck('actor_id')->filter()->unique()->all())
-            ->pluck('name', 'id');
-        $byPublicId = $projects->keyBy('public_id');
-        $servers = Server::query()
-            ->where('team_id', $teamId)
-            ->whereIn('public_id', $events->where('action', AuditAction::ServerApproved)->pluck('subject_id')->filter()->all())
-            ->pluck('name', 'public_id');
-        $services = Service::query()
-            ->whereIn('project_id', $projects->keys()->all())
-            ->whereIn('public_id', $events->where('action', AuditAction::ServiceCreated)->pluck('subject_id')->filter()->all())
-            ->pluck('name', 'public_id');
-        $entries = [];
-
-        foreach ($events as $event) {
-            $actor = $event->actor_type === ActorType::User && $event->actor_id !== null ? $users->get($event->actor_id) : null;
-            $projectKey = match ($event->action) {
-                AuditAction::ProjectCreated => $event->subject_id,
-                AuditAction::ServiceCreated => is_string($event->meta['project'] ?? null) ? $event->meta['project'] : null,
-                default => null,
-            };
-            $project = $projectKey === null ? null : $byPublicId->get($projectKey);
-
-            if (in_array($event->action, [AuditAction::ProjectCreated, AuditAction::ServiceCreated], true) && ! $project instanceof Project) {
-                continue; // another project (filtered) or deleted since
-            }
-
-            [$kind, $title, $href] = match ($event->action) {
-                AuditAction::ProjectCreated => ['project', 'created the project '.$project->name, Links::project($project)],
-                AuditAction::ServiceCreated => ['service', 'added '.$this->name($services->get((string) $event->subject_id), 'a service').' to '.$project->name, Links::project($project)],
-                AuditAction::ServerApproved => ['server', 'connected the server '.$this->name($servers->get((string) $event->subject_id), 'a server'), $event->subject_id !== null ? Links::serverAt($event->subject_id) : null],
-                default => ['member', 'joined the team', null],
-            };
-
-            $entries[] = new ActivityEntryData(
-                id: 'evt_'.$event->id,
-                kind: $kind,
-                at: $event->created_at->toIso8601String(),
-                actor: is_string($actor) ? $actor : null,
-                title: $title,
-                detail: null,
-                environmentId: null,
-                environmentName: null,
-                href: $href,
-                projectId: $project?->public_id,
-                projectName: $project?->name,
-            );
-        }
-
-        return $entries;
-    }
-
-    /**
      * Hibernation (docs/24 §12): setting changes, Wake now and Hibernate now
      * (audited), and wakes refused for memory. Not every wake: the service
      * panel has those.
@@ -515,13 +472,14 @@ final readonly class TeamActivity
      * @param  Collection<int, Project>  $projects
      * @return list<ActivityEntryData>
      */
-    private function hibernation(int $teamId, Collection $environments, Collection $projects, int $limit): array
+    private function hibernation(int $teamId, Collection $environments, Collection $projects, ?User $person, int $limit): array
     {
         $byPublicId = $environments->keyBy('public_id');
         $entries = [];
         $events = AuditEvent::query()
             ->where('team_id', $teamId)
             ->whereIn('action', [AuditAction::ServiceHibernationChanged->value, AuditAction::ServiceWoken->value, AuditAction::ServiceHibernated->value])
+            ->when($person instanceof User, static fn ($q) => $q->where('actor_type', ActorType::User)->where('actor_id', $person?->id))
             ->latest('id')
             ->limit($limit)
             ->get(['id', 'actor_type', 'actor_id', 'action', 'subject_type', 'subject_id', 'meta', 'created_at']);
@@ -571,7 +529,8 @@ final readonly class TeamActivity
             );
         }
 
-        $refused = HibernationEvent::query()
+        // A refused wake is nobody's doing.
+        $refused = $person instanceof User ? [] : HibernationEvent::query()
             ->where('team_id', $teamId)
             ->whereIn('environment_id', $environments->keys()->all())
             ->where('kind', HibernationEventKind::WakeRefused->value)
@@ -780,7 +739,7 @@ final readonly class TeamActivity
             AlertRule::ServiceUnhealthy, AlertRule::ServiceCrashed => 'health',
             AlertRule::ErrorRateHigh => 'traffic',
             AlertRule::ServerOffline, AlertRule::IngressDown => 'server',
-            AlertRule::CpuHigh, AlertRule::MemoryHigh => 'resources',
+            AlertRule::CpuHigh, AlertRule::MemoryHigh, AlertRule::ConnectionsHigh => 'resources',
             AlertRule::DiskFull, AlertRule::DiskFilling, AlertRule::StorageMissing, AlertRule::StorageConflict, AlertRule::StorageMoveWaiting => 'disk',
             AlertRule::CertificateExpiring, AlertRule::CertificateFailed => 'certificate',
             AlertRule::BackupFailed => 'backup',
@@ -908,63 +867,8 @@ final readonly class TeamActivity
         );
     }
 
-    /**
-     * Services added together (an import, a template) read as one item:
-     * "added web, api and postgres to shop".
-     *
-     * @param  list<ActivityEntryData>  $entries
-     * @return list<ActivityEntryData>
-     */
-    private function mergeServices(array $entries): array
-    {
-        $out = [];
-        /** @var array<int, list<string>> $names */
-        $names = [];
-
-        foreach ($entries as $entry) {
-            $last = $out === [] ? null : $out[array_key_last($out)];
-            $name = $entry->kind === 'service' && preg_match('/^added (.+) to /', $entry->title, $m) === 1 ? $m[1] : null;
-
-            // Only into another "added …" row: other service rows (hibernation) stay.
-            if ($name !== null && $last instanceof ActivityEntryData && $last->kind === 'service' && str_starts_with($last->title, 'added ')
-                && $last->projectId === $entry->projectId && $last->actor === $entry->actor
-                && abs(strtotime($last->at) - strtotime($entry->at)) <= self::GROUP_WINDOW) {
-                $key = array_key_last($out);
-                $names[$key][] = $name;
-                $merged = clone $last;
-                $merged->title = 'added '.$this->list(array_reverse($names[$key])).' to '.$last->projectName;
-                $out[$key] = $merged;
-
-                continue;
-            }
-
-            $out[] = $entry;
-
-            if ($name !== null) {
-                $names[array_key_last($out)] = [$name];
-            }
-        }
-
-        return $out;
-    }
-
     private function name(mixed $name, string $fallback): string
     {
         return is_string($name) ? $name : $fallback;
-    }
-
-    /**
-     * "web", "web and api", "web, api and worker", "web, api and 3 more".
-     *
-     * @param  list<string>  $names
-     */
-    private function list(array $names): string
-    {
-        return match (true) {
-            count($names) <= 1 => $names[0] ?? 'a service',
-            count($names) === 2 => "{$names[0]} and {$names[1]}",
-            count($names) === 3 => "{$names[0]}, {$names[1]} and {$names[2]}",
-            default => "{$names[0]}, {$names[1]} and ".(count($names) - 2).' more',
-        };
     }
 }

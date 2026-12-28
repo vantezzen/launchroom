@@ -9,6 +9,7 @@ use App\Enums\EnvironmentKind;
 use App\Enums\ProjectIconMode;
 use App\Models\Concerns\BelongsToTeam;
 use App\Models\Concerns\HasPublicId;
+use App\Support\Slug;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -51,6 +52,15 @@ final class Project extends Model
     public static function publicIdPrefix(): string
     {
         return 'prj';
+    }
+
+    /** The slug a new project of a team gets: from its name, numbered when it is taken. */
+    public static function freeSlug(int $teamId, string $name): string
+    {
+        /** @var list<string> $taken */
+        $taken = self::query()->where('team_id', $teamId)->pluck('slug')->all();
+
+        return Slug::unique(Slug::from($name, 'project'), $taken);
     }
 
     /**

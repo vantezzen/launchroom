@@ -5,11 +5,9 @@ import {
     DatabaseBackup,
     GitBranch,
     Globe,
-    X,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { CopyButton } from '@/components/copy-button';
 import { LiveCheck } from '@/components/live-check';
 import { SitePreview, sitePreviewState } from '@/components/site-preview';
 import { Button } from '@/components/ui/button';
@@ -18,10 +16,11 @@ import { useLiveProps } from '@/hooks/use-live-props';
 import { formatDuration, listNames } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { index as backupSettings } from '@/routes/backups';
-import { show as deploymentShow } from '@/routes/deployments';
 import { edit as gitSettings } from '@/routes/git';
 import liveMomentRoutes from '@/routes/projects/live-moment';
 import services from '@/routes/projects/services';
+import { MomentAddress, MomentCard, MomentHeader } from './moment-card';
+import type { MomentPlacement } from './moment-card';
 
 type Moment = App.Data.LiveMoment.LiveMomentData;
 type Preview = App.Data.SitePreviews.SitePreviewData;
@@ -32,13 +31,15 @@ const PICTURE_POLL_MS = 5_000;
 
 /**
  * The preview to draw: the stored one, else "being taken" while site
- * previews are on (the capture starts a minute after going live), else
- * the address frame without a picture.
+ * previews are on (the capture starts a minute after going live), else,
+ * and once the wait is over, the address frame without a picture.
  */
 export function momentPreview(moment: Moment): Preview {
     return (
         moment.preview ?? {
-            pending: moment.previewsOn,
+            pending:
+                moment.previewsOn &&
+                Date.now() - Date.parse(moment.wentLiveAt) < PICTURE_WAIT_MS,
             source: null,
             host: moment.host,
             imageUrl: null,
@@ -65,11 +66,12 @@ export function momentLine(moment: Moment): string {
  * "Site is live" on the canvas (D166, docs/08 §3.1, design-system §8): the
  * first site of a project, a template's or an import's, once. Leads with
  * the picture of the page so you can see it is the right one, then the
- * address with Visit, how long it took and the next steps that still
- * apply. Never blocks: it floats over the canvas's top right (on phones it
- * scrolls with the list), takes no focus, closes with ✕ or Esc, and
- * every later deploy gets the "is live" toast instead. Mounted on every
- * canvas, so the toast stays quiet for the moments it shows.
+ * address with Visit, how long it took, the template's first step and the
+ * next steps that still apply. Follows the first deployment's card
+ * (first-deployment.tsx, D185). Never blocks: it floats over the canvas's
+ * top right (on phones it scrolls with the list), takes no focus, closes
+ * with ✕ or Esc, and every later deploy gets the "is live" toast instead.
+ * Mounted on every canvas, so the toast stays quiet for the moments it shows.
  */
 export function LiveMomentSlot({
     moment,
@@ -81,7 +83,7 @@ export function LiveMomentSlot({
     environment: string;
     /** A service panel is open: it covers the moment's corner. */
     hidden?: boolean;
-    placement?: 'canvas' | 'inline';
+    placement?: MomentPlacement;
 }) {
     const [closed, setClosed] = useState<string | null>(null);
 
@@ -90,9 +92,7 @@ export function LiveMomentSlot({
     const waiting =
         !!moment &&
         closed !== moment.deploymentId &&
-        sitePreviewState(momentPreview(moment)) === 'waiting' &&
-        moment.previewsOn &&
-        Date.now() - Date.parse(moment.wentLiveAt) < PICTURE_WAIT_MS;
+        sitePreviewState(momentPreview(moment)) === 'waiting';
 
     // No broadcast for pictures yet (PV): ask until it arrives.
     useLiveProps(['liveMoment'], { while: waiting, everyMs: PICTURE_POLL_MS });
@@ -127,9 +127,11 @@ type NextStep = {
 function nextSteps(moment: Moment): NextStep[] {
     const steps: NextStep[] = [];
 
-    if (!moment.hasCustomDomain) {
+    if (!moment.hasCustomDomain || !moment.reachable) {
         steps.push({
-            label: 'Use your own domain',
+            label: moment.reachable
+                ? 'Use your own domain'
+                : `Add the DNS record of ${moment.host}`,
             icon: Globe,
             href: services.section({
                 project: moment.projectId,
@@ -159,6 +161,73 @@ function nextSteps(moment: Moment): NextStep[] {
     return steps;
 }
 
+/**
+ * The template's first step (D185), such as "Create your admin account":
+ * a path on the app, the service's logs, or an instruction on its own.
+ */
+function FirstStep({
+    step,
+    moment,
+}: {
+    step: App.Data.Templates.TemplateFirstStepData;
+    moment: Moment;
+}) {
+    const inLogs = step.open === 'logs';
+
+    return (
+        <section className="flex flex-col gap-2 rounded-[10px] border p-3">
+            <div className="flex flex-col gap-0.5">
+                <h3 className="type-label">{step.title}</h3>
+                {step.text && (
+                    <p className="type-small text-muted-foreground">
+                        {step.text}
+                    </p>
+                )}
+            </div>
+            {inLogs ? (
+                <Button
+                    size="sm"
+                    variant="outline"
+                    className="self-start"
+                    asChild
+                >
+                    <Link
+                        href={
+                            services.show({
+                                project: moment.projectId,
+                                environment: moment.environmentId,
+                                service: moment.serviceId,
+                                tab: 'logs',
+                            }).url
+                        }
+                    >
+                        Open logs
+                    </Link>
+                </Button>
+            ) : (
+                step.open !== null &&
+                moment.reachable && (
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        className="self-start"
+                        asChild
+                    >
+                        <a
+                            href={`https://${moment.host}${step.open}`}
+                            target="_blank"
+                            rel="noreferrer"
+                        >
+                            Open {step.open}
+                            <ArrowUpRight aria-hidden="true" />
+                        </a>
+                    </Button>
+                )
+            )}
+        </section>
+    );
+}
+
 /** The view itself: also drawn by the design gallery. */
 export function YoureLive({
     moment,
@@ -168,138 +237,85 @@ export function YoureLive({
 }: {
     moment: Moment;
     onDismiss: () => void;
-    placement?: 'canvas' | 'inline';
+    placement?: MomentPlacement;
     className?: string;
 }) {
     const url = `https://${moment.host}`;
     const preview = momentPreview(moment);
     const state = sitePreviewState(preview);
     const steps = nextSteps(moment);
-
-    // Esc closes it, unless something on top (a dialog, a menu) takes Esc.
-    useEffect(() => {
-        if (placement !== 'canvas') {
-            return;
-        }
-
-        const onKey = (event: KeyboardEvent) => {
-            if (
-                event.key !== 'Escape' ||
-                event.defaultPrevented ||
-                document.querySelector(
-                    '[role="dialog"], [role="menu"], [role="listbox"]',
-                )
-            ) {
-                return;
-            }
-
-            onDismiss();
-        };
-
-        window.addEventListener('keydown', onKey);
-
-        return () => window.removeEventListener('keydown', onKey);
-    }, [placement, onDismiss]);
+    const picture = (
+        /* The picture replaces the waiting frame with a cross-fade. */
+        <div
+            key={state}
+            className="motion-safe:animate-in motion-safe:duration-base motion-safe:fade-in-0"
+        >
+            <SitePreview
+                preview={preview}
+                host={moment.host}
+                variant="page"
+                className={cn(
+                    'transition-colors duration-fast group-hover/preview:border-(--border-strong)',
+                    // Without a picture the frame needs less room.
+                    state === 'nothing' && 'aspect-[16/5]',
+                    state === 'icon' && 'aspect-[16/8]',
+                )}
+            />
+        </div>
+    );
 
     return (
-        <aside
-            aria-labelledby="live-moment-title"
-            className={cn(
-                // shrink-0: the phone list is a scrolling flex column,
-                // which would squeeze the card and clip its footer.
-                'flex shrink-0 flex-col overflow-hidden rounded-2xl border bg-card',
-                placement === 'canvas'
-                    ? 'pointer-events-auto absolute top-4 right-4 z-20 w-[380px] max-w-[calc(100%-2rem)] shadow-float'
-                    : 'shadow-card',
-                'motion-safe:animate-in motion-safe:duration-slow motion-safe:ease-enter motion-safe:fade-in-0 motion-safe:slide-in-from-top-2',
-                className,
-            )}
+        <MomentCard
+            labelledBy="live-moment-title"
+            onClose={onDismiss}
+            placement={placement}
+            className={className}
         >
-            <a
-                href={url}
-                target="_blank"
-                rel="noreferrer"
-                tabIndex={-1}
-                aria-hidden="true"
-                className="group/preview block p-2 pb-0"
-            >
-                {/* The picture replaces the waiting frame with a cross-fade. */}
-                <div
-                    key={state}
-                    className="motion-safe:animate-in motion-safe:duration-base motion-safe:fade-in-0"
+            {moment.reachable && (
+                <a
+                    href={url}
+                    target="_blank"
+                    rel="noreferrer"
+                    tabIndex={-1}
+                    aria-hidden="true"
+                    className="group/preview block shrink-0 p-2 pb-0"
                 >
-                    <SitePreview
-                        preview={preview}
-                        host={moment.host}
-                        variant="page"
-                        className={cn(
-                            'transition-colors duration-fast group-hover/preview:border-(--border-strong)',
-                            // Without a picture the frame needs less room.
-                            state === 'nothing' && 'aspect-[16/5]',
-                            state === 'icon' && 'aspect-[16/8]',
-                        )}
-                    />
-                </div>
-            </a>
+                    {picture}
+                </a>
+            )}
 
             <div className="flex flex-col gap-4 p-4 pt-3.5">
-                <header className="flex items-start gap-3">
-                    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                        <h2
-                            id="live-moment-title"
-                            className="flex items-center gap-2 type-heading"
-                        >
-                            <LiveCheck className="size-[18px]" />
-                            Site is live
-                        </h2>
-                        <p
-                            className="truncate type-small text-muted-foreground tabular-nums"
-                            role="status"
-                        >
-                            {momentLine(moment)}
-                        </p>
-                    </div>
-                    <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label="Close"
-                        title="Close (Esc)"
-                        onClick={onDismiss}
-                        className="-mt-1 -mr-2 shrink-0 text-muted-foreground"
-                    >
-                        <X aria-hidden="true" />
-                    </Button>
-                </header>
+                <MomentHeader
+                    id="live-moment-title"
+                    icon={<LiveCheck className="size-[18px]" />}
+                    title="Site is live"
+                    description={
+                        <span role="status">{momentLine(moment)}</span>
+                    }
+                    onClose={onDismiss}
+                />
 
                 <div className="flex min-w-0 items-center gap-2">
-                    <div className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-[10px] border bg-(--recessed) pr-1 pl-3">
-                        <a
-                            href={url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="min-w-0 flex-1 truncate rounded-sm type-mono-small text-foreground underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                            title={url}
-                        >
-                            {moment.host}
-                        </a>
-                        <CopyButton value={url} label="address" size="xs" />
-                    </div>
-                    <Button asChild className="shrink-0">
-                        <a href={url} target="_blank" rel="noreferrer">
-                            Visit
-                            <ArrowUpRight aria-hidden="true" />
-                        </a>
-                    </Button>
+                    <MomentAddress
+                        host={moment.host}
+                        linked={moment.reachable}
+                    />
+                    {moment.reachable && (
+                        <Button asChild className="shrink-0">
+                            <a href={url} target="_blank" rel="noreferrer">
+                                Visit
+                                <ArrowUpRight aria-hidden="true" />
+                            </a>
+                        </Button>
+                    )}
                 </div>
 
+                {moment.firstStep && (
+                    <FirstStep step={moment.firstStep} moment={moment} />
+                )}
+
                 {steps.length > 0 && (
-                    <nav
-                        aria-label="Next steps"
-                        className="flex flex-col gap-1.5"
-                    >
-                        <h3 className="type-small text-muted-foreground">
-                            Next steps
-                        </h3>
+                    <nav aria-label="Next steps">
                         <ul className="-mx-2 flex flex-col">
                             {steps.map((step) => (
                                 <li key={step.label}>
@@ -325,22 +341,6 @@ export function YoureLive({
                     </nav>
                 )}
             </div>
-
-            <div className="flex items-center border-t bg-(--recessed) px-4 py-2.5">
-                <Link
-                    href={
-                        deploymentShow({
-                            project: moment.projectId,
-                            environment: moment.environmentId,
-                            deployment: moment.deploymentId,
-                        }).url
-                    }
-                    className="inline-flex items-center gap-0.5 rounded-sm type-small text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                >
-                    Deployment details
-                    <ChevronRight aria-hidden="true" className="size-3.5" />
-                </Link>
-            </div>
-        </aside>
+        </MomentCard>
     );
 }

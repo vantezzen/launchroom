@@ -709,6 +709,7 @@ func (b *Builder) resolve(dir, work string, job *Job, envNames []string, sink Lo
 		r.secPlan = b.patchDependencies(rp, job, planDir, sink)
 		s.SecurityPatches = orderPatchResults(job.Inputs.SecurityPatches, runtimes, r.secPlan.Decided())
 	}
+	runScriptsInBash(rp)
 	dropConfigSecrets(rp.result.Plan, envNames)
 	raw, err := json.Marshal(rp.result.Plan)
 	if err != nil {

@@ -75,11 +75,12 @@ final readonly class ExternalPresetVariables
      * Validates the fields; errors name the field's key.
      *
      * @param  array<string, string>  $values  field key => value
+     * @param  list<string>  $secret  fields and rows that hold a secret, whatever the preset says
      * @return array<string, array{string, VariableType}> key => value and type
      *
      * @throws DomainRuleViolation
      */
-    public function rows(ExternalSource $source, #[SensitiveParameter] array $values): array
+    public function rows(ExternalSource $source, #[SensitiveParameter] array $values, array $secret = []): array
     {
         $fields = self::fields($source);
         $clean = [];
@@ -115,18 +116,49 @@ final readonly class ExternalPresetVariables
 
         $preset = $source->definition();
 
-        if ($preset->sendsEmail()) {
-            return $this->email($preset, $clean);
-        }
+        $rows = match (true) {
+            $preset->sendsEmail() => $this->email($preset, $clean),
+            $preset->engine() instanceof DatabaseEngine => $this->database($preset, $clean[$preset->urlKey()]),
+            default => array_combine(array_keys($clean), array_map(
+                static fn (ExternalFieldData $field): array => [$clean[$field->key], $field->secret ? VariableType::Secret : VariableType::Config],
+                $fields,
+            )),
+        };
 
-        if ($preset->engine() instanceof DatabaseEngine) {
-            return $this->database($preset, $clean[$preset->urlKey()]);
-        }
+        return $this->keepSecret($rows, array_intersect_key($clean, array_flip($secret)), $secret);
+    }
 
-        $rows = [];
+    /**
+     * Whether the SMTP host is one the preset names itself, so a login only
+     * ever reaches the provider.
+     */
+    public static function isOwnHost(ExternalSource $source, string $host): bool
+    {
+        $preset = $source->definition();
+        $template = $preset->smtp->host ?? '';
+        $variable = ExternalSmtpTemplate::variableOf($template);
 
-        foreach ($fields as $field) {
-            $rows[$field->key] = [$clean[$field->key], $field->secret ? VariableType::Secret : VariableType::Config];
+        return $variable === null
+            ? $preset->smtp?->isSes() === true || $host === $template
+            : in_array($host, array_map(strval(...), array_keys($preset->variable($variable)->choices ?? [])), true);
+    }
+
+    /**
+     * A row of these names, or with one of these values in it, is a secret.
+     *
+     * @param  array<string, array{string, VariableType}>  $rows
+     * @param  array<string, string>  $values
+     * @param  list<string>  $keys
+     * @return array<string, array{string, VariableType}>
+     */
+    private function keepSecret(array $rows, #[SensitiveParameter] array $values, array $keys): array
+    {
+        $values = array_filter($values, static fn (string $value): bool => $value !== '');
+
+        foreach ($rows as $key => [$value]) {
+            if (in_array($key, $keys, true) || array_any($values, static fn (string $secret): bool => stripos($value, $secret) !== false || stripos($value, rawurlencode($secret)) !== false)) {
+                $rows[$key][1] = VariableType::Secret;
+            }
         }
 
         return $rows;

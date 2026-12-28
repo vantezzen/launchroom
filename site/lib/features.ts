@@ -4,7 +4,7 @@ export const featurePages = [
         href: '/features/deployments',
         title: 'Deployments and previews',
         short: 'Deployments',
-        summary: 'Push to deploy. Every pull request gets its own preview.',
+        summary: 'Push to deploy, with previews for pull requests.',
         icon: 'rocket',
     },
     {

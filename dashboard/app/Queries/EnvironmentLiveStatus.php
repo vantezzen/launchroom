@@ -5,8 +5,12 @@ declare(strict_types=1);
 namespace App\Queries;
 
 use App\Data\Canvas\EnvironmentLiveStatusData;
+use App\Data\Canvas\NodeStatusData;
 use App\Data\Canvas\ServiceLiveStatusData;
+use App\Enums\NodeStatusReason;
+use App\Models\Deployment;
 use App\Models\Environment;
+use App\Models\ServiceInstance;
 use App\Support\Canvas\ServiceProblems;
 
 /**
@@ -15,7 +19,7 @@ use App\Support\Canvas\ServiceProblems;
  */
 final readonly class EnvironmentLiveStatus
 {
-    public function __construct(private ServiceStatusIndex $statuses) {}
+    public function __construct(private ServiceStatusIndex $statuses, private SettingsUndo $undo) {}
 
     public function for(Environment $environment): EnvironmentLiveStatusData
     {
@@ -33,9 +37,21 @@ final readonly class EnvironmentLiveStatus
                 logo: $entry['logo'],
                 status: $entry['status'],
                 problem: ServiceProblems::for($environment->project->public_id, $environment->public_id, $service->public_id, $entry['name'], $entry['status']),
+                canUndo: $this->canUndo($entry['instance'], $entry['status']),
             );
         }
 
         return new EnvironmentLiveStatusData($environment->public_id, $version, EnvironmentStatuses::healthOf($entries), $services);
+    }
+
+    private function canUndo(ServiceInstance $instance, NodeStatusData $status): bool
+    {
+        if ($status->reason !== NodeStatusReason::LastDeployFailed || $status->deploymentId === null) {
+            return false;
+        }
+
+        $failed = Deployment::query()->where('service_instance_id', $instance->id)->where('public_id', $status->deploymentId)->first();
+
+        return $failed instanceof Deployment && $this->undo->mayOffer($failed);
     }
 }

@@ -135,11 +135,12 @@ export function PageHeader({
         <header
             data-slot="page-header"
             className={cn(
-                'flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between sm:gap-6',
+                'flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between sm:gap-x-6',
                 className,
             )}
         >
-            <div className="flex min-w-0 items-center gap-4">
+            {/* Too little room for a readable title: the actions wrap below it. */}
+            <div className="flex min-w-0 items-center gap-4 sm:min-w-[min(22rem,100%)] sm:flex-1">
                 {media && <div className="shrink-0">{media}</div>}
                 <div className="flex min-w-0 flex-col gap-1">
                     <h1
@@ -161,7 +162,7 @@ export function PageHeader({
                 </div>
             </div>
             {actions && (
-                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">
                     {actions}
                 </div>
             )}

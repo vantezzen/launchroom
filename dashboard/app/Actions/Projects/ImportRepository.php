@@ -6,30 +6,33 @@ namespace App\Actions\Projects;
 
 use App\Actions\Audit\RecordAuditEvent;
 use App\Actions\Canvas\AddService;
-use App\Actions\Connections\CreateConnection;
+use App\Actions\Previews\UpdatePreviewSettings;
+use App\Actions\Services\UpdateServiceSettings;
 use App\Actions\Variables\CreateVariable;
 use App\Contracts\Git\SourceRepository;
 use App\Data\Audit\AuditActor;
 use App\Data\Audit\AuditEntryData;
 use App\Data\Canvas\AddServiceData;
 use App\Data\Environments\EnvironmentTriggers;
+use App\Data\Previews\PreviewSettingsInput;
 use App\Data\Projects\CreateProjectData;
 use App\Data\Projects\ImportAppData;
 use App\Data\Projects\ImportDatabaseData;
 use App\Data\Projects\ImportRepositoryData;
+use App\Data\Projects\ImportVariableData;
+use App\Data\Services\UpdateServiceSettingsData;
 use App\Data\Variables\VariableInput;
 use App\Data\Variables\VariableTargetData;
-use App\Drivers\DatabaseEngines\DatabaseEngines;
 use App\Enums\AuditAction;
-use App\Enums\ConnectionMode;
-use App\Enums\ConnectionStyle;
+use App\Enums\Git\GitProviderKind;
 use App\Enums\ServiceKind;
-use App\Enums\VariableExposure;
 use App\Enums\VariableType;
 use App\Exceptions\DomainRuleViolation;
 use App\Models\Environment;
+use App\Models\Previews\PreviewSettings;
 use App\Models\Project;
 use App\Models\Service;
+use App\Models\ServiceInstance;
 use App\Models\Team;
 use App\Models\User;
 use App\Services\Git\GitProviders;
@@ -38,28 +41,31 @@ use App\Support\External\ExternalMatch;
 use App\Support\External\ExternalMatcher;
 use App\Support\External\ExternalPresetDefinition;
 use App\Support\Git\GitRef;
-use App\Support\Variables\VariableKey;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * "Import a repository" (flows.md §3) in one transaction: the project (named
  * by the user, production tracking the picked branch), one service per
  * picked app (monorepo apps with their root directory), the picked databases
  * and a connection from every app that uses one (framework-aware variable
- * names), plus the secrets the plan asked for and the `.env.example`
- * values filled in on the page. Deploying is the caller's next step: a brand-new project deploys
- * directly, without a staged review (maintainer decision 2026-10-19).
+ * names), plus the variables filled in or pasted on the page, commands that
+ * replace the detected ones, and previews when they were switched on.
+ * Deploying is the caller's next step: a brand-new project deploys directly,
+ * without a staged review (maintainer decision 2026-10-19).
  */
 final readonly class ImportRepository
 {
     public function __construct(
         private CreateProject $createProject,
         private AddService $addService,
-        private CreateConnection $createConnection,
-        private DatabaseEngines $engines,
+        private CreateImportedDatabase $createDatabase,
+        private CreateImportedVariables $createVariables,
+        private CreateVariable $createVariable,
+        private UpdateServiceSettings $updateSettings,
+        private UpdatePreviewSettings $updatePreviews,
         private RecordAuditEvent $audit,
         private GitProviders $providers,
-        private CreateVariable $createVariable,
     ) {}
 
     /**
@@ -83,12 +89,16 @@ final readonly class ImportRepository
             throw DomainRuleViolation::on('apps', 'Each app needs its own folder.');
         }
 
+        if ($data->previews && $repository->repositoryRef()->provider === GitProviderKind::Git) {
+            throw DomainRuleViolation::on('previews', 'Previews need a connection to the repository’s git host.');
+        }
+
         $externals = $this->externals($data);
 
         return DB::transaction(function () use ($team, $data, $user, $actor, $repository, $roots, $externals): Project {
             $project = $this->createProject->handle($team, new CreateProjectData($data->name), $actor);
             $production = $project->production()->sole();
-            $production->forceFill(['triggers' => new EnvironmentTriggers(branch: $data->branch)])->save();
+            $production->forceFill(['triggers' => new EnvironmentTriggers(branch: $data->deployOnPush ? $data->branch : null)])->save();
 
             /** @var array<string, array{service: Service, framework: string|null}> $apps root directory => service */
             $apps = [];
@@ -98,90 +108,53 @@ final readonly class ImportRepository
                     'name' => $app->name,
                     'kind' => ServiceKind::App,
                     'repository' => $repository->repositoryPublicId(),
-                    'branch' => $data->branch,
+                    // Without deploys on push the source names the branch: a branch of its own would deploy on push again (DeployBranch).
+                    'branch' => $data->deployOnPush ? $data->branch : null,
                     'rootDirectory' => $roots[$index] === '' ? null : $roots[$index],
                     'port' => $app->port,
+                    'startCommand' => $app->startCommand,
                 ], 'apps.'.$index);
+
+                if (! $data->deployOnPush) {
+                    $service->forceFill(['source' => $repository->gitSource($roots[$index], $data->branch)])->save();
+                }
+
+                $this->buildCommands($service, $production, $app);
                 $apps[$roots[$index]] = [
                     'service' => $service,
                     'framework' => $app->framework === null ? null : strtolower($app->framework),
                 ];
 
-                // Secrets the plan said launchroom can't generate (RAILS_MASTER_KEY), pasted here.
-                foreach ($app->secrets as $key => $value) {
-                    if ($value === null || $value === '') {
-                        continue;
-                    }
-
-                    if (! VariableKey::isValid((string) $key)) {
-                        throw DomainRuleViolation::on('apps.'.$index.'.secrets', 'Secret names are letters, digits and underscores.');
-                    }
-
-                    $this->createVariable->handle($project, $service, new VariableInput(
-                        key: (string) $key,
-                        value: $value,
-                        type: VariableType::Secret,
-                        targets: [VariableTargetData::environment($production->public_id)],
-                    ), $user, $actor);
-                }
-
-                // `.env.example` keys filled in on the page (U09a), unless a
-                // required secret above already set the same key.
-                foreach ($app->variables as $variable) {
-                    // Values an outside service node holds instead (D162): referenced below.
-                    if (array_any($externals, static fn (array $external): bool => isset($external['refs'][$index][$variable->key]))) {
-                        continue;
-                    }
-
-                    if ($variable->value === null || $variable->value === '' || (isset($app->secrets[$variable->key]) && $app->secrets[$variable->key] !== '')) {
-                        continue;
-                    }
-
-                    // Browser-inlined keys (NEXT_PUBLIC_*) are never secret (docs/06 §3.3).
-                    $type = $variable->secret && ! VariableExposure::isBrowserInlined($variable->key) ? VariableType::Secret : VariableType::Config;
-
-                    try {
-                        $this->createVariable->handle($project, $service, new VariableInput(
-                            key: $variable->key,
-                            value: $variable->value,
-                            type: $type,
-                            targets: [VariableTargetData::environment($production->public_id)],
-                        ), $user, $actor);
-                    } catch (DomainRuleViolation $e) {
-                        throw DomainRuleViolation::on('apps.'.$index.'.variables', "{$variable->key}: {$e->getMessage()}");
-                    }
-                }
-
-                // Suggested processes the user kept: workers from the app's image.
                 foreach ($app->processes as $p => $process) {
                     $this->add($project, $production, $user, $actor, [
                         'name' => $process->name,
-                        'kind' => ServiceKind::Worker,
+                        'kind' => $process->kind,
                         'parentServiceId' => $service->public_id,
                         'startCommand' => $process->command,
+                        'schedule' => $process->schedule,
                     ], 'apps.'.$index.'.processes.'.$p);
                 }
             }
 
             foreach ($data->databases as $index => $database) {
-                $driver = $this->engines->for($database->engine);
-                $service = $this->add($project, $production, $user, $actor, [
-                    'name' => $database->name,
-                    'kind' => ServiceKind::Database,
-                    'engine' => $database->engine,
-                    'version' => $driver->defaultVersion(),
-                ], 'databases.'.$index);
+                $uses = array_unique(array_map(static fn (?string $root): string => trim($root ?? '', '/'), $database->connectTo));
+                $this->createDatabase->handle($project, $production, $database, array_values(array_intersect_key($apps, array_flip($uses))), 'databases.'.$index, $user, $actor);
+            }
 
-                foreach (array_unique($database->connectTo) as $root) {
-                    $app = $apps[trim($root ?? '', '/')] ?? null;
+            // After the databases, so a value can reference them.
+            foreach ($data->apps as $index => $app) {
+                $service = $apps[trim((string) $app->rootDirectory, '/')]['service'];
 
-                    if ($app === null) {
-                        continue;
-                    }
+                // Not the values an outside service node holds instead (D162, referenced below).
+                $variables = array_values(array_filter($app->variables, static fn (ImportVariableData $variable): bool => ! array_any(
+                    $externals,
+                    static fn (array $external): bool => isset($external['refs'][$index][$variable->key]),
+                )));
+                $this->createVariables->handle($project, $production, $service, $variables, 'apps.'.$index.'.variables', $user, $actor);
+            }
 
-                    $style = $app['framework'] === 'laravel' ? ConnectionStyle::Laravel : ConnectionStyle::Url;
-                    $this->createConnection->handle($app['service'], $service, ConnectionMode::Private, $style, $user, $actor);
-                }
+            if ($data->previews) {
+                $this->enablePreviews($project, $user, $actor);
             }
 
             // Outside services the `.env.example` names (D162): one node per
@@ -228,6 +201,43 @@ final readonly class ImportRepository
 
             return $project;
         });
+    }
+
+    /** Its own install and build command; the other build settings keep their defaults. */
+    private function buildCommands(Service $service, Environment $production, ImportAppData $app): void
+    {
+        $install = trim((string) $app->installCommand);
+        $build = trim((string) $app->buildCommand);
+
+        if ($install === '' && $build === '') {
+            return;
+        }
+
+        $instance = ServiceInstance::query()->where('service_id', $service->id)->where('environment_id', $production->id)->sole();
+        $settings = clone $instance->build;
+        $settings->installCommand = $install === '' ? null : $install;
+        $settings->buildCommand = $build === '' ? null : $build;
+
+        $this->updateSettings->handle($instance, new UpdateServiceSettingsData(build: $settings));
+    }
+
+    /** The default preview settings with previews on, for people who may change the project's settings. */
+    private function enablePreviews(Project $project, User $user, AuditActor $actor): void
+    {
+        Gate::forUser($user)->authorize('update', $project);
+        $defaults = PreviewSettings::forProject($project)->refresh();
+
+        $this->updatePreviews->handle($project, new PreviewSettingsInput(
+            enabled: true,
+            baseEnvironmentId: null,
+            targetBranches: $defaults->target_branches,
+            requiredLabel: $defaults->required_label,
+            maxConcurrent: $defaults->max_concurrent,
+            expiryDays: $defaults->expiry_days,
+            forkPolicy: $defaults->fork_policy,
+            protection: $defaults->protection,
+            allowProductionClone: $defaults->allow_production_clone,
+        ), $user, $actor);
     }
 
     /**
@@ -283,7 +293,7 @@ final readonly class ImportRepository
             return $this->addService->handle($project, $environment, AddServiceData::from([
                 'repository' => null, 'branch' => null, 'rootDirectory' => null, 'image' => null, 'port' => null,
                 'engine' => null, 'version' => null, 'parentServiceId' => null, 'startCommand' => null, 'position' => null,
-                'connectTo' => null, 'preset' => null, 'values' => null,
+                'connectTo' => null, 'preset' => null, 'values' => null, 'schedule' => null,
                 ...$input,
             ]), $user, $actor);
         } catch (DomainRuleViolation $e) {

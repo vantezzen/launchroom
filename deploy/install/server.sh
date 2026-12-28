@@ -59,6 +59,10 @@
 #                          turns on one (--harden=updates), 0 never offers it
 #                          (--no-harden). Without a terminal and without it
 #                          nothing changes and the script says how to add it.
+#   LR_RECOMMENDED         1 = the recommended choice for all of the above without
+#                          asking, each only where this server needs it, listed
+#                          before the first change; also --recommended.
+#                          LR_NO_INSTALL_DOCKER and LR_HARDEN win
 #   LR_JOIN_TOKEN          single-use join token from "Add server" (required;
 #                          from the environment or typed at the prompt, never
 #                          as an argument, so it does not show up in `ps`)
@@ -137,6 +141,8 @@ NO_INSTALL_DOCKER="${LR_NO_INSTALL_DOCKER:-0}"
 RAISE_INOTIFY="${LR_RAISE_INOTIFY:-0}"
 ALLOW_BUILDKIT_USERNS="${LR_BUILDKIT_APPARMOR:-0}"
 CREATE_SWAP="${LR_CREATE_SWAP:-0}"
+# The recommended answer to every question about this server (D179).
+RECOMMENDED="${LR_RECOMMENDED:-0}"
 # Basic hardening (D164): "" = ask on a new server, none = never, or the
 # measures to turn on without asking; --harden or LR_HARDEN.
 HARDEN=""
@@ -1249,9 +1255,29 @@ $PORT_FIXES
 	return "$busy"
 }
 # <<< lib/ports.sh
+# >>> lib/apt.sh
+# apt on a fresh server (docs/11 §2.1g): its own daily jobs often run right
+# after the first boot and hold apt's locks, and apt-get then fails at once.
+APT_LOCK_SECONDS=600
+
+# apt_wait: waits (up to 10 minutes) while the system's own apt jobs run.
+apt_wait() {
+	command -v systemctl >/dev/null 2>&1 || return 0
+	_aw_n=0
+	while [ "$_aw_n" -lt $((APT_LOCK_SECONDS / 5)) ]; do
+		case "$(systemctl is-active apt-daily.service apt-daily-upgrade.service 2>/dev/null || :)" in
+		*activating*) ;;
+		*) return 0 ;;
+		esac
+		[ "$_aw_n" != 0 ] || say "waiting for this server's own package updates to finish"
+		_aw_n=$((_aw_n + 1))
+		sleep 5
+	done
+}
+# <<< lib/apt.sh
 # >>> lib/docker.sh
 # Docker when it is missing (docs/11 §1). Expects INSTALL_DOCKER and
-# NO_INSTALL_DOCKER from the including script.
+# NO_INSTALL_DOCKER from the including script, and lib/apt.sh.
 
 # install_docker: Docker Engine with the compose plugin through Docker's
 # official convenience script (https://get.docker.com), when Docker is
@@ -1274,10 +1300,15 @@ install_docker() {
 	say "installing Docker Engine with Docker's official script (https://get.docker.com)"
 	script="$(mktemp)"
 	download https://get.docker.com "$script" || { rm -f "$script"; die "could not download https://get.docker.com"; }
+	apt_wait
+	# Other programs may still take apt's lock in between: apt-get waits for it.
+	apt_conf="$(mktemp)"
+	printf 'DPkg::Lock::Timeout "%s";\n' "$APT_LOCK_SECONDS" >"$apt_conf"
+	chmod 644 "$apt_conf"
 	# The usual umask: the installer runs with 077, and apt's sandbox user must
 	# read the keyring and sources file the script writes.
-	(umask 022 && run sh "$script") || { rm -f "$script"; die "Docker's install script failed (see its output above)."; }
-	rm -f "$script"
+	(umask 022 && run env APT_CONFIG="$apt_conf" sh "$script") || { rm -f "$script" "$apt_conf"; die "Docker's install script failed (see its output above)."; }
+	rm -f "$script" "$apt_conf"
 	if command -v systemctl >/dev/null 2>&1; then
 		if [ "$(id -u)" = 0 ]; then systemctl enable --now docker >/dev/null 2>&1 || true; else sudo systemctl enable --now docker >/dev/null 2>&1 || true; fi
 	fi
@@ -1302,20 +1333,23 @@ INOTIFY_MIN_INSTANCES=256
 INOTIFY_WATCHES=524288
 INOTIFY_INSTANCES=512
 
+# inotify_low: true when a limit is below the minimum (sets watches and instances).
+inotify_low() {
+	proc="$HOST_ROOT/proc/sys/fs/inotify"
+	watches="$(cat "$proc/max_user_watches" 2>/dev/null || true)"
+	instances="$(cat "$proc/max_user_instances" 2>/dev/null || true)"
+	case "$watches" in "" | *[!0-9]*) return 1 ;; esac
+	case "$instances" in "" | *[!0-9]*) return 1 ;; esac
+	[ "$watches" -lt "$INOTIFY_MIN_WATCHES" ] || [ "$instances" -lt "$INOTIFY_MIN_INSTANCES" ]
+}
+
 # check_inotify: when the limits are low, raises them after asking (or with
 # --raise-inotify), else prints the commands. Writes INOTIFY_FILE outside
 # the install folder. Never during an update (LR_BUNDLE_VERIFIED=1: the
 # installer runs in a helper container then, and the host was checked at install).
 check_inotify() {
 	[ "${LR_BUNDLE_VERIFIED:-}" != 1 ] || return 0
-	proc="$HOST_ROOT/proc/sys/fs/inotify"
-	watches="$(cat "$proc/max_user_watches" 2>/dev/null || true)"
-	instances="$(cat "$proc/max_user_instances" 2>/dev/null || true)"
-	case "$watches" in "" | *[!0-9]*) return 0 ;; esac
-	case "$instances" in "" | *[!0-9]*) return 0 ;; esac
-	if [ "$watches" -ge "$INOTIFY_MIN_WATCHES" ] && [ "$instances" -ge "$INOTIFY_MIN_INSTANCES" ]; then
-		return 0
-	fi
+	inotify_low || return 0
 
 	# Only the keys below the raised value; a higher value stays as it is.
 	conf="" assign="" want="" undo=""
@@ -1392,15 +1426,25 @@ profile launchroom-buildkit flags=(unconfined) {
   userns,
 }'
 
+# apparmor_restricts / apparmor_missing: AppArmor restricts user namespaces
+# here / and launchroom's profile isn't there yet.
+apparmor_restricts() {
+	[ "$(cat "$HOST_ROOT/proc/sys/kernel/apparmor_restrict_unprivileged_userns" 2>/dev/null || true)" = 1 ] &&
+		[ "$(cat "$HOST_ROOT/sys/module/apparmor/parameters/enabled" 2>/dev/null || true)" = Y ]
+}
+apparmor_missing() {
+	apparmor_restricts || return 1
+	[ ! -f "$HOST_ROOT$APPARMOR_PROFILE" ] || [ "$(grep -v '^#' "$HOST_ROOT$APPARMOR_PROFILE")" != "$APPARMOR_RULES" ]
+}
+
 # check_buildkit_apparmor: when AppArmor restricts user namespaces, writes
 # and loads the profile after asking (or with --allow-buildkit-userns),
 # else prints the commands. Never during an update (LR_BUNDLE_VERIFIED=1).
 check_buildkit_apparmor() {
 	[ "${LR_BUNDLE_VERIFIED:-}" != 1 ] || return 0
-	[ "$(cat "$HOST_ROOT/proc/sys/kernel/apparmor_restrict_unprivileged_userns" 2>/dev/null || true)" = 1 ] || return 0
-	[ "$(cat "$HOST_ROOT/sys/module/apparmor/parameters/enabled" 2>/dev/null || true)" = Y ] || return 0
+	apparmor_restricts || return 0
 	file="$HOST_ROOT$APPARMOR_PROFILE"
-	if [ -f "$file" ] && [ "$(grep -v '^#' "$file")" = "$APPARMOR_RULES" ]; then
+	if ! apparmor_missing; then
 		# Already allowed: make sure it is loaded (a no-op when it is).
 		[ "$(id -u)" != 0 ] || apparmor_parser -r -W "$file" >/dev/null 2>&1 ||
 			warn "could not load $APPARMOR_PROFILE; run: apparmor_parser -r -W $APPARMOR_PROFILE"
@@ -1458,20 +1502,23 @@ SWAP_SYSCTL=/etc/sysctl.d/60-launchroom-swap.conf
 SWAP_MB=2048
 SWAP_MAX_MEM_KB=4194304
 
+# swap_missing: true with less than 4 GB of memory and no swap (sets mem_kb).
+swap_missing() {
+	meminfo="$HOST_ROOT/proc/meminfo"
+	mem_kb="$(awk '/^MemTotal:/ { print $2 }' "$meminfo" 2>/dev/null || true)"
+	swap_kb="$(awk '/^SwapTotal:/ { print $2 }' "$meminfo" 2>/dev/null || true)"
+	case "$mem_kb" in "" | *[!0-9]*) return 1 ;; esac
+	case "$swap_kb" in "" | *[!0-9]*) return 1 ;; esac
+	[ "$mem_kb" -lt "$SWAP_MAX_MEM_KB" ] && [ "$swap_kb" = 0 ] || return 1
+	[ ! -r "$HOST_ROOT/proc/swaps" ] || [ "$(sed 1d "$HOST_ROOT/proc/swaps" | grep -c .)" = 0 ]
+}
+
 # check_swap: on small hosts without swap, creates the swap file after
 # asking (or with --create-swap), else prints the commands. Never during an
 # update (LR_BUNDLE_VERIFIED=1).
 check_swap() {
 	[ "${LR_BUNDLE_VERIFIED:-}" != 1 ] || return 0
-	meminfo="$HOST_ROOT/proc/meminfo"
-	mem_kb="$(awk '/^MemTotal:/ { print $2 }' "$meminfo" 2>/dev/null || true)"
-	swap_kb="$(awk '/^SwapTotal:/ { print $2 }' "$meminfo" 2>/dev/null || true)"
-	case "$mem_kb" in "" | *[!0-9]*) return 0 ;; esac
-	case "$swap_kb" in "" | *[!0-9]*) return 0 ;; esac
-	[ "$mem_kb" -lt "$SWAP_MAX_MEM_KB" ] && [ "$swap_kb" = 0 ] || return 0
-	if [ -r "$HOST_ROOT/proc/swaps" ] && [ "$(sed 1d "$HOST_ROOT/proc/swaps" | grep -c .)" != 0 ]; then
-		return 0
-	fi
+	swap_missing || return 0
 	gb="$(awk -v k="$mem_kb" 'BEGIN { printf "%.1f", k / 1048576 }')"
 	why="This server has $gb GB of memory and no swap, so builds can run out of memory"
 	if [ "$(id -u)" != 0 ]; then
@@ -1617,6 +1664,19 @@ harden_fail2ban_on() {
 	fail2ban-client status sshd >/dev/null 2>&1
 }
 
+# harden_supported: Debian or Ubuntu with systemd and apt.
+harden_supported() {
+	case "$(harden_os_field ID)" in debian | ubuntu) ;; *) return 1 ;; esac
+	[ -d "$HOST_ROOT/run/systemd/system" ] && command -v apt-get >/dev/null 2>&1
+}
+
+# harden_missing: prints the measures that are off, on a system that has them.
+harden_missing() {
+	harden_supported || return 0
+	harden_updates_on || printf 'updates '
+	harden_fail2ban_on || printf 'fail2ban '
+}
+
 # hardening_check FRESH: FRESH=1 on a new install (the only run that asks).
 hardening_check() {
 	HARDEN_TODO="" HARDEN_ASK=0
@@ -1632,7 +1692,7 @@ hardening_check() {
 		return 0
 		;;
 	esac
-	if [ ! -d "$HOST_ROOT/run/systemd/system" ] || ! command -v apt-get >/dev/null 2>&1; then
+	if ! harden_supported; then
 		say "skipped basic hardening: it needs systemd and apt, which this server doesn't run."
 		return 0
 	fi
@@ -1640,10 +1700,8 @@ hardening_check() {
 		say "skipped basic hardening: it needs root. To add it later, see $HARDEN_DOCS"
 		return 0
 	fi
-	_hc_missing=""
-	harden_updates_on || _hc_missing="updates"
-	harden_fail2ban_on || _hc_missing="$_hc_missing fail2ban"
-	_hc_missing="${_hc_missing# }"
+	_hc_missing="$(harden_missing)"
+	_hc_missing="${_hc_missing% }"
 	if [ -z "$_hc_missing" ]; then
 		say "basic hardening is already on: automatic security updates and fail2ban."
 		return 0
@@ -1718,16 +1776,18 @@ harden_step() {
 	fi
 }
 
+# Expects lib/apt.sh.
 # harden_apt PACKAGE…: installs packages without questions (apt-get update
 # once per run first: a fresh server's package lists may be old or empty).
 harden_apt() {
 	if [ "$HARDEN_APT_UPDATED" = 0 ]; then
+		apt_wait
 		detail "apt-get update"
 		run env DEBIAN_FRONTEND=noninteractive apt-get update || return 1
 		HARDEN_APT_UPDATED=1
 	fi
 	detail "apt-get install $*"
-	run env DEBIAN_FRONTEND=noninteractive apt-get install -y "$@"
+	run env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout="$APT_LOCK_SECONDS" install -y "$@"
 }
 
 # harden_updates: unattended-upgrades with launchroom's settings file, which
@@ -1809,6 +1869,49 @@ hardening_undo_lines() {
 	[ ! -f "$HOST_ROOT$HARDEN_JAIL_FILE" ] || printf 'fail2ban: %srm %s && %ssystemctl restart fail2ban\n' "$SUDO" "$HARDEN_JAIL_FILE" "$SUDO"
 }
 # <<< lib/hardening.sh
+# >>> lib/recommended.sh
+# --recommended (LR_RECOMMENDED=1; docs/11 §2.1g, D179): the recommended
+# answer to every question about a change outside the install folder, given
+# at once. Each step still decides whether this server needs its change, and
+# --no-install-docker and --no-harden (or --harden=…) win.
+
+# recommended_apply: sets what the single options set (after the arguments
+# and LR_HARDEN are read).
+recommended_apply() {
+	[ "$RECOMMENDED" = 1 ] || return 0
+	INSTALL_DOCKER=1 RAISE_INOTIFY=1 ALLOW_BUILDKIT_USERNS=1 CREATE_SWAP=1
+	[ -n "$HARDEN" ] || harden_option all
+}
+
+# recommended_list: what this run is going to change outside the install
+# folder, before the first of these changes.
+recommended_list() {
+	[ "$RECOMMENDED" = 1 ] && [ "${LR_BUNDLE_VERIFIED:-}" != 1 ] && [ "${LR_INSTALL_SUPERVISED:-}" != 1 ] || return 0
+	_rl_list=""
+	if ! command -v docker >/dev/null 2>&1 && [ "$NO_INSTALL_DOCKER" != 1 ]; then
+		recommended_add "install Docker with Docker's official script (get.docker.com)"
+	fi
+	if [ "$(id -u)" = 0 ]; then
+		! inotify_low || recommended_add "raise the inotify limits ($INOTIFY_FILE)"
+		! apparmor_missing || recommended_add "allow user namespaces for launchroom's build container ($APPARMOR_PROFILE)"
+		! swap_missing || recommended_add "create a 2 GB swap file ($SWAP_FILE)"
+		for _rl_m in $(harden_missing); do
+			case " $HARDEN " in *" $_rl_m "*) recommended_add "turn on $(harden_name "$_rl_m")" ;; esac
+		done
+	fi
+	if [ -z "$_rl_list" ]; then
+		say "--recommended: this server needs no changes outside the install folder."
+		return 0
+	fi
+	say "--recommended makes these changes outside the install folder without asking:"
+	printf '%s\n' "$_rl_list" | while IFS= read -r _rl_line; do say "- $_rl_line"; done
+}
+
+recommended_add() {
+	_rl_list="${_rl_list:+$_rl_list
+}$1"
+}
+# <<< lib/recommended.sh
 # >>> lib/health.sh
 # check_host_health DIR: warns (never stops) when the disk that will hold
 # DIR is nearly full, or when the clock isn't synchronised: launchroom's
@@ -1852,6 +1955,7 @@ parse_args() {
 		--harden) harden_option all ;;
 		--harden=*) harden_option "${1#--harden=}" ;;
 		--no-harden) harden_option none ;;
+		--recommended) RECOMMENDED=1 ;;
 		--verbose) VERBOSE=1 ;;
 		-h | --help) sed -n '2,/^set -eu$/p' "$0" 2>/dev/null | sed -e '$d' -e '/^# GENERATED/,/^#$/d' -e 's/^# \{0,1\}//'; exit 0 ;;
 		*) die "unknown option $1 (see --help)" ;;
@@ -1860,6 +1964,7 @@ parse_args() {
 	done
 	# A flag wins over LR_HARDEN.
 	[ -n "$HARDEN" ] || [ -z "${LR_HARDEN:-}" ] || harden_option "$LR_HARDEN"
+	recommended_apply
 }
 
 # check_root: on Linux the installer runs as root (D116), except for
@@ -1893,6 +1998,7 @@ check_root() {
 check_prerequisites() {
 	case "$OS" in
 	Linux)
+		recommended_list
 		# Rootless Docker is set up per user: never install the system daemon for it.
 		if ! command -v docker >/dev/null 2>&1; then
 			[ "$ROOTLESS" = 0 ] || die "Docker is not installed. Set up rootless Docker first (https://docs.docker.com/engine/security/rootless/)."
@@ -2129,7 +2235,7 @@ check_existing() {
 			die "launchroomd already runs on this server (installed from ${wd:-another folder}). A server runs one launchroomd; nothing was changed."
 		fi
 		if [ "$pinned" = "$LR_CP_KEY" ]; then
-			die "this server is already connected to this launchroom${url:+ ($url)}, from ${wd:-another folder}. Adding it to another team comes in a later update. Nothing was changed."
+			die "this server is already connected to this launchroom${url:+ ($url)}, from ${wd:-another folder}. A server belongs to one team. Nothing was changed."
 		fi
 		die "this server is already connected to another launchroom${url:+ at $url}. To connect it here, move its apps away and remove the server in that dashboard, uninstall launchroomd (${wd:-its folder}), then run this command again. Nothing was changed."
 	done <<LAUNCHROOM_EXISTING_EOF
@@ -2347,7 +2453,7 @@ connect() {
 # already: the new compose file and settings, and a restart.
 update_enrolled() {
 	if [ -n "${LR_JOIN_TOKEN:-}" ] && [ "${LR_BUNDLE_VERIFIED:-}" != 1 ]; then
-		say "this server is already connected to this launchroom, so the join token was not used. Adding it to another team comes in a later update."
+		say "this server is already connected to this launchroom, so the join token was not used. A server belongs to one team."
 	fi
 	say "this server is already enrolled; updating and restarting launchroomd only."
 	run dc up -d --remove-orphans || die "could not restart launchroomd (see above)."

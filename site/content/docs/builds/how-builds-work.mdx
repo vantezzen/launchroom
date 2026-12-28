@@ -197,9 +197,18 @@ When no replica of a service passes its check, the edge still sends traffic to t
 
 A service with several replicas updates one replica at a time: start a new replica, wait until it is healthy, add it to the routes, drain an old one, and repeat. Old replicas keep answering for the drain time (10 seconds by default, Settings → Deploy → Rollout) before they stop. A single replica starts its new version next to the old one and switches when healthy.
 
-A service that keeps data in a volume, and every database, stops the old version before the new one starts, because two copies can't safely share one data directory. Deploys of these services have a short downtime. For an app that handles two copies on its data, switch on **Two copies during a deploy** under Settings → Deploy → Rollout. See [scaling](/docs/projects/scaling).
+So a deploy doesn't interrupt an app without a volume. A service that keeps data in a volume, and every database, stops the old version before the new one starts, because two copies can't safely share one data directory. It is offline until the new version is ready, usually for a few seconds. For an app that handles two copies on its data, switch on **Two copies during a deploy** under Settings → Deploy → Rollout. See [scaling](/docs/projects/scaling).
 
 A stopping replica gets `SIGTERM` and time to finish its work before it is killed: 10 seconds for web services, 30 seconds for Next.js apps, workers and cron jobs, or what the framework needs (60 seconds for Laravel queue workers, Horizon and Celery, 30 seconds for Sidekiq, GoodJob and Solid Queue). Change it under Settings → Deploy → Rollout → **Stop timeout**, up to 5 minutes.
+
+Your app decides what happens in that time: when it receives `SIGTERM`, it should stop accepting work, finish what it has started and exit. Many frameworks and servers do this already. A plain Node.js server needs a handler that calls `server.close()`.
+
+The signal reaches apps started with `npm start`, `pnpm start`, `bun run start` or a command such as `node server.js`. In these cases something else receives it, and your app is stopped at once:
+
+- Yarn 1: use `node server.js` instead of `yarn start` as the start command.
+- `pnpm exec` with pnpm 10 or older: run the program directly, for example `./node_modules/.bin/next start`.
+- Your own shell script: start the app in its last line with `exec`, for example `exec node server.js`.
+- Your own Dockerfile: write `CMD ["node", "server.js"]` instead of `CMD ["npm", "start"]`.
 
 ## Rollback
 

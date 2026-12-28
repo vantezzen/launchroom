@@ -21,6 +21,7 @@ use App\Enums\DomainKind;
 use App\Exceptions\DomainRuleViolation;
 use App\Models\Domain;
 use App\Models\ServiceInstance;
+use App\Support\Audit\AuditNames;
 use App\Support\Ingress\DomainPorts;
 use App\Support\Ingress\PathTargets;
 use App\Support\Ingress\RedirectTarget;
@@ -84,6 +85,7 @@ final readonly class UpdateDomainRouting
                 subjectId: $domain->public_id,
                 // Names and counts only: header values may carry tokens (CSP nonces, keys).
                 meta: [
+                    ...AuditNames::domain($domain),
                     'hostname' => $domain->hostname,
                     'redirect' => $values['redirect']?->url,
                     'targetPort' => $values['target_port'],

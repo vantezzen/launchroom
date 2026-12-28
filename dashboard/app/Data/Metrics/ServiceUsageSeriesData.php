@@ -36,5 +36,7 @@ final class ServiceUsageSeriesData extends Data
         public array $replicas = [],
         /** Public traffic through the edges (docs/15 §2.1); null without requests in the range. */
         public ?RequestSeriesData $requests = null,
+        /** Connections of a Postgres, MySQL or MariaDB database (D180); null for everything else. */
+        public ?ConnectionUsageData $connections = null,
     ) {}
 }

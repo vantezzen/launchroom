@@ -12,11 +12,13 @@ use App\Data\RemoteAccess\OpenRemoteAccessData;
 use App\Data\Services\DatabaseSource;
 use App\Data\Tasks\AccessPasswordSeal;
 use App\Data\Tasks\TaskSeal;
+use App\Enums\DaemonFeature;
 use App\Enums\DaemonTaskPurpose;
 use App\Enums\RemoteAccess\RemoteAccessKind;
 use App\Enums\ServiceKind;
 use App\Enums\TaskBackedAccessStatus;
 use App\Exceptions\DomainRuleViolation;
+use App\Models\ApiToken;
 use App\Models\Placement;
 use App\Models\RemoteAccess\RemoteAccess;
 use App\Models\ServiceInstance;
@@ -26,6 +28,7 @@ use App\Queries\RemoteAccess\RemoteAccessView;
 use App\Services\RemoteAccess\RemoteAccessTargets;
 use App\Services\Sessions\SessionTargets;
 use App\Services\Tasks\DaemonTasks;
+use App\Support\Protocol\Limits;
 use App\Support\PublicId;
 use App\Support\RemoteAccess\AccessSecrets;
 use App\Support\RemoteAccess\SshPublicKey;
@@ -35,7 +38,8 @@ use Illuminate\Support\Facades\DB;
  * Starts a temporary access (D61, D67, docs/03 §12.1): the row with
  * generated credentials, the `access` task pinned to the replica's server
  * (the password is sealed to that server when it leases the task) and the
- * "started" audit entry. The caller has authorized the user.
+ * "started" audit entry. The caller has authorized the user, and the token
+ * for a database opened through the API.
  */
 final readonly class OpenRemoteAccess
 {
@@ -46,7 +50,7 @@ final readonly class OpenRemoteAccess
         private DaemonTasks $tasks,
     ) {}
 
-    public function handle(User $user, ServiceInstance $instance, RemoteAccessKind $kind, OpenRemoteAccessData $data, AuditActor $actor): RemoteAccess
+    public function handle(User $user, ServiceInstance $instance, RemoteAccessKind $kind, OpenRemoteAccessData $data, AuditActor $actor, ?ApiToken $token = null): RemoteAccess
     {
         if (config('launchroom.remote_access.enabled') !== true) {
             throw DomainRuleViolation::conflict('Temporary access is turned off on this launchroom.');
@@ -87,16 +91,27 @@ final readonly class OpenRemoteAccess
         $password = $keys === [] ? AccessSecrets::password() : null;
         $hosts = RemoteAccessView::certificateHosts($placement->server->public_ipv4, $placement->server->public_ipv6);
 
-        return DB::transaction(function () use ($user, $instance, $kind, $placement, $source, $volume, $allow, $keys, $maxMinutes, $idle, $username, $password, $hosts, $writes, $actor): RemoteAccess {
+        return DB::transaction(function () use ($user, $instance, $kind, $placement, $source, $volume, $allow, $keys, $maxMinutes, $idle, $username, $password, $hosts, $writes, $actor, $token): RemoteAccess {
             // Serialize this user's opens (FOR UPDATE can't be combined with COUNT).
-            User::query()->whereKey($user->id)->lockForUpdate()->value('id');
-            $live = [TaskBackedAccessStatus::Pending->value, TaskBackedAccessStatus::Open->value];
+            // NO KEY: a heartbeat of the user's other access writes rows that
+            // reference the user while it holds the audit lock.
+            User::query()->whereKey($user->id)->lock('for no key update')->value('id');
+            $live = RemoteAccess::query()->whereIn('status', [TaskBackedAccessStatus::Pending->value, TaskBackedAccessStatus::Open->value]);
+            // Neither way in uses up the other's accesses (docs/09 R39).
+            $sameWay = $token instanceof ApiToken
+                ? $live->clone()->whereNotNull('api_token_id')
+                : $live->clone()->whereNull('api_token_id');
 
-            if (RemoteAccess::query()->where('user_id', $user->id)->whereIn('status', $live)->count() >= config()->integer('launchroom.remote_access.max_open_per_user')) {
-                throw DomainRuleViolation::conflict('You have two temporary accesses open already. End one to start another.');
+            if ($sameWay->clone()->where('user_id', $user->id)->count() >= config()->integer($token instanceof ApiToken ? 'launchroom.remote_access.max_open_per_user_with_token' : 'launchroom.remote_access.max_open_per_user')) {
+                throw DomainRuleViolation::conflict($token instanceof ApiToken
+                    ? 'You have five databases open with launchroom run already. End one of those commands to open another.'
+                    : 'You have two temporary accesses open already. End one to start another.');
             }
 
-            if (RemoteAccess::query()->where('server_id', $placement->server_id)->whereIn('status', $live)->count() >= config()->integer('launchroom.remote_access.max_open_per_server')) {
+            $ownRate = $placement->server->supportsDaemonFeature(DaemonFeature::AccessRate);
+
+            // An older launchroomd runs 8 at a time, too few for both.
+            if (($ownRate ? $sameWay : $live)->clone()->where('server_id', $placement->server_id)->count() >= config()->integer('launchroom.remote_access.max_open_per_server')) {
                 throw DomainRuleViolation::conflict("{$placement->server->name} has the most temporary accesses it allows open. Try again when one ends.");
             }
 
@@ -118,6 +133,8 @@ final readonly class OpenRemoteAccess
                     allowWrites: $writes ? true : null,
                     volume: $volume?->public_id,
                     image: $volume instanceof Volume ? config()->string('launchroom.daemon.system_images.files') : null,
+                    viaToken: $token instanceof ApiToken && $ownRate ? true : null,
+                    connectionsPerMinute: $token instanceof ApiToken && $ownRate ? Limits::ACCESS_TOKEN_CONNECTIONS_PER_MINUTE : null,
                 ),
                 $maxMinutes * 60,
                 pin: $placement->server,
@@ -133,6 +150,7 @@ final readonly class OpenRemoteAccess
                 'volume_id' => $volume?->id,
                 'server_id' => $placement->server_id,
                 'user_id' => $user->id,
+                'api_token_id' => $token?->id,
                 'kind' => $kind,
                 'workload_id' => $placement->workload_id,
                 'slot' => $placement->slot,
@@ -169,6 +187,7 @@ final readonly class OpenRemoteAccess
                     'method' => $keys === [] ? 'password' : 'key',
                     'keys' => $keys === [] ? null : array_map(static fn (SshPublicKey $key): string => $key->fingerprint(), $keys),
                     'allowFrom' => $allow,
+                    'token' => $token?->public_id,
                     'writes' => $kind === RemoteAccessKind::Ssh ? null : $writes,
                     'minutes' => $maxMinutes,
                 ], static fn (mixed $value): bool => $value !== null),

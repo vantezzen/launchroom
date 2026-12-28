@@ -3,7 +3,11 @@ import { STEP_STATUS_LABEL } from '@/components/steps/step-icon';
 import { cn } from '@/lib/utils';
 import { firstDeployProgress } from './node-facts';
 
-const TONE: Record<App.Data.Instance.FirstAppStepData['status'], string> = {
+/** A step's segment, here and on the first deployment's card. */
+export const STEP_TONE: Record<
+    App.Data.Instance.FirstAppStepData['status'],
+    string
+> = {
     succeeded: 'bg-foreground/35',
     skipped: 'bg-foreground/15',
     running: 'bg-status-progress',
@@ -58,7 +62,7 @@ export function FirstDeployStrip({
                         key={step.label}
                         className={cn(
                             'flex-1 rounded-full transition-colors duration-base',
-                            TONE[step.status],
+                            STEP_TONE[step.status],
                         )}
                     />
                 ))}

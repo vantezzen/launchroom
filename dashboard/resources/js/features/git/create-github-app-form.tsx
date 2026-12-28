@@ -1,5 +1,6 @@
 import { Form } from '@inertiajs/react';
-import { ChevronRight } from 'lucide-react';
+import { ArrowUpRight, ChevronRight } from 'lucide-react';
+import type { ReactNode } from 'react';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import {
@@ -7,6 +8,7 @@ import {
     CollapsibleContent,
     CollapsibleTrigger,
 } from '@/components/ui/collapsible';
+import { DialogFooter } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
@@ -41,23 +43,7 @@ export function CreateGitHubAppForm({ primary }: { primary: boolean }) {
                             For an organization or GitHub Enterprise Server
                         </CollapsibleTrigger>
                         <CollapsibleContent className="grid gap-4 pt-4 sm:grid-cols-2">
-                            <div className="grid content-start gap-2">
-                                <Label htmlFor="github-organization">
-                                    Organization
-                                </Label>
-                                <Input
-                                    id="github-organization"
-                                    name="organization"
-                                    autoComplete="off"
-                                    spellCheck={false}
-                                    placeholder="acme"
-                                    className="type-mono"
-                                />
-                                <p className="type-small text-muted-foreground">
-                                    Leave empty for your personal account.
-                                </p>
-                                <InputError message={errors.organization} />
-                            </div>
+                            <OrganizationField error={errors.organization} />
                             <div className="grid content-start gap-2">
                                 <Label htmlFor="github-url">Server URL</Label>
                                 <Input
@@ -93,5 +79,73 @@ export function CreateGitHubAppForm({ primary }: { primary: boolean }) {
                 </>
             )}
         </Form>
+    );
+}
+
+/**
+ * The same first step in a dialog of another page (New project): the
+ * organization, and back to that page afterwards.
+ */
+export function ConnectGitHubForm({
+    returnTo,
+    onStart,
+    cancel,
+}: {
+    /** Key of `GitHubReturnTo`. */
+    returnTo: string;
+    onStart?: () => void;
+    /** Closes the dialog. */
+    cancel: ReactNode;
+}) {
+    return (
+        <Form
+            {...store.form()}
+            transform={(data) => ({ ...data, returnTo })}
+            onBefore={onStart}
+            className="flex flex-col gap-5"
+        >
+            {({ processing, errors }) => (
+                <>
+                    <OrganizationField
+                        label="GitHub organization"
+                        error={errors.organization ?? errors.github}
+                    />
+                    <DialogFooter className="gap-2">
+                        {cancel}
+                        <Button type="submit" disabled={processing}>
+                            {processing && <Spinner />}
+                            Continue on GitHub
+                            <ArrowUpRight aria-hidden="true" />
+                        </Button>
+                    </DialogFooter>
+                </>
+            )}
+        </Form>
+    );
+}
+
+function OrganizationField({
+    label = 'Organization',
+    error,
+}: {
+    label?: string;
+    error?: string;
+}) {
+    return (
+        <div className="grid content-start gap-2">
+            <Label htmlFor="github-organization">{label}</Label>
+            <Input
+                id="github-organization"
+                name="organization"
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="acme"
+                className="type-mono"
+            />
+            <p className="type-small text-muted-foreground">
+                Leave empty for your own account.
+            </p>
+            <InputError message={error} />
+        </div>
     );
 }

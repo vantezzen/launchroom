@@ -47,7 +47,7 @@ final readonly class StorageSteps
      */
     public function replace(Server $old, Server $new, array $choices, ?array $restore, User $user): StorageStepData
     {
-        $plan = $this->replacements->for($old);
+        $plan = $this->replacements->for($old, $new);
         $restore ??= ServerReplacementPlan::restorable($plan);
         $instances = array_values(array_map(static fn (array $entry): ServiceInstance => $entry['instance'], array_filter($plan, static fn (array $entry): bool => $entry['stateful'])));
 

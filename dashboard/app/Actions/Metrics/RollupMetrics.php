@@ -92,12 +92,13 @@ final readonly class RollupMetrics
         $bucket = $this->bucket($to);
 
         return DB::affectingStatement(<<<SQL
-            INSERT INTO workload_metric_samples (workload_id, resolution, at, server_id, service_instance_id, project_id, replica, cpu_cores, mem_mb)
-            SELECT workload_id, ?, {$bucket}, max(server_id), max(service_instance_id), max(project_id), max(replica), avg(cpu_cores), round(avg(mem_mb))
+            INSERT INTO workload_metric_samples (workload_id, resolution, at, server_id, service_instance_id, project_id, replica, cpu_cores, mem_mb, connections, max_connections)
+            SELECT workload_id, ?, {$bucket}, max(server_id), max(service_instance_id), max(project_id), max(replica), avg(cpu_cores), round(avg(mem_mb)), max(connections), max(max_connections)
             FROM workload_metric_samples
             WHERE resolution = ? AND at >= {$this->floor($to)}
             GROUP BY workload_id, {$bucket}
-            ON CONFLICT (workload_id, resolution, at) DO UPDATE SET cpu_cores = excluded.cpu_cores, mem_mb = excluded.mem_mb
+            ON CONFLICT (workload_id, resolution, at) DO UPDATE SET cpu_cores = excluded.cpu_cores, mem_mb = excluded.mem_mb,
+                connections = excluded.connections, max_connections = excluded.max_connections
             SQL, [$to, $from, $since->toIso8601String()]);
     }
 

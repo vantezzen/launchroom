@@ -29,5 +29,7 @@ final class PaletteData extends Data
         public bool $canWriteVariables,
         /** Open a database's Data tab (docs/08 §15). */
         public bool $canData = false,
+        /** Add services on a canvas. */
+        public bool $canManageProjects = false,
     ) {}
 }

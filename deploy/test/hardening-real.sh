@@ -37,6 +37,8 @@ printf '\n' >"$TTY"
 . "$LIB/style.sh"
 # shellcheck source=deploy/install/lib/ui.sh
 . "$LIB/ui.sh"
+# shellcheck source=deploy/install/lib/apt.sh
+. "$LIB/apt.sh"
 # shellcheck source=deploy/install/lib/hardening.sh
 . "$LIB/hardening.sh"
 step() { printf 'step: %s\n' "$*"; }

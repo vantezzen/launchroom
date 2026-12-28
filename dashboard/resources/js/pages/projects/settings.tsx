@@ -94,7 +94,14 @@ function projectGroups(
                     summary: lasting
                         .map((environment) => environment.name)
                         .join(', '),
-                    keywords: ['staging', 'production', 'branch', 'triggers'],
+                    keywords: [
+                        'staging',
+                        'production',
+                        'branch',
+                        'triggers',
+                        'password protection',
+                        'login',
+                    ],
                 },
                 {
                     id: 'previews',
@@ -183,6 +190,19 @@ const drafts: SettingDraft<Section>[] = [
         label: 'New environment',
         hint: 'A full copy with its own variables and data',
         keywords: ['add environment', 'create', 'staging'],
+    },
+    {
+        target: 'environments',
+        label: 'Protection',
+        hint: 'Only your team can open an environment',
+        keywords: [
+            'password',
+            'login',
+            'sign in',
+            'protect',
+            'private',
+            'access',
+        ],
     },
     {
         target: 'previews',

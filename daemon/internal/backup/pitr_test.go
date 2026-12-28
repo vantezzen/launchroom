@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -133,6 +134,35 @@ func TestBaseLayoutRefusesUnsafeEntries(t *testing.T) {
 		l := &baseLayout{tw: tar.NewWriter(io.Discard), files: map[string]bool{}, dirs: map[string]bool{}}
 		if err := l.base(tarStream(t, entry{name: "PG_VERSION", body: "18"}, e)); !errors.Is(err, errUnsafeArchive) {
 			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// Only what the archive itself lacks or breaks ends a replay for good
+// (docs/14 §9.14): a stream that ends early is a network or storage problem.
+func TestArchiveErrorsAreClassified(t *testing.T) {
+	read := func(src io.Reader) error {
+		l := &baseLayout{tw: tar.NewWriter(io.Discard), files: map[string]bool{}, dirs: map[string]bool{}}
+		return fmt.Errorf("%w (the volume is incomplete; restore again)", l.base(src))
+	}
+	cutOff, w := io.Pipe()
+	go func() {
+		_, _ = w.Write(tarStream(t, entry{name: "PG_VERSION", body: "18"}).Bytes()[:512])
+		_ = w.CloseWithError(errDumpFailed)
+	}()
+	for name, c := range map[string]struct {
+		err      error
+		unusable bool
+	}{
+		"empty":   {read(tarStream(t)), true},
+		"unsafe":  {read(tarStream(t, entry{name: "../x", body: "x"})), true},
+		"cut off": {read(cutOff), false},
+	} {
+		var a *archiveError
+		if got := errors.As(c.err, &a); got != c.unusable {
+			t.Errorf("%s: unusable = %v (%v), want %v", name, got, c.err, c.unusable)
+		} else if got && a.Failure().Class != state.FailureArchive {
+			t.Errorf("%s: class %s", name, a.Failure().Class)
 		}
 	}
 }

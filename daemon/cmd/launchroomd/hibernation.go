@@ -100,7 +100,7 @@ func (rt *daemonRuntime) addHibernationHandlers(h map[state.TaskType]tasks.Handl
 		return state.TaskResults{}, err
 	}
 	for _, typ := range []state.TaskType{
-		state.TaskRunOnce, state.TaskBackup, state.TaskDbImport, state.TaskDbExport, state.TaskInspectContainer, state.TaskObjectCopy, state.TaskDbMaintenance,
+		state.TaskRunOnce, state.TaskBackup, state.TaskDbImport, state.TaskDbExport, state.TaskInspectContainer, state.TaskObjectCopy, state.TaskDbMaintenance, state.TaskDbPassword,
 	} {
 		if inner, ok := h[typ]; ok {
 			h[typ] = rt.wakingTask(inner)
@@ -131,6 +131,8 @@ func (rt *daemonRuntime) wakeForTask(ctx context.Context, t state.Task) (func(),
 	case *state.InspectContainerSpec:
 		return rt.hib.EnsureAwake(ctx, s.Workload, state.TriggerTask, false)
 	case *state.DbMaintenanceSpec:
+		return rt.hib.EnsureAwake(ctx, s.Workload, state.TriggerTask, false)
+	case *state.DbPasswordSpec:
 		return rt.hib.EnsureAwake(ctx, s.Workload, state.TriggerTask, false)
 	case *state.DbImportSpec:
 		return rt.hib.EnsureAwake(ctx, s.Workload, state.TriggerTask, false)

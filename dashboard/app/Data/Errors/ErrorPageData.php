@@ -29,5 +29,7 @@ final class ErrorPageData extends Data
         public ?int $retryAfter = null,
         /** 419: the same-origin page to reload. */
         public ?string $reloadTo = null,
+        /** 403: the page belongs to the instance, so no team role opens it. */
+        public bool $instanceOwnerOnly = false,
     ) {}
 }

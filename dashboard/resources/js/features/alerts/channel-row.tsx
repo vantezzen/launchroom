@@ -21,6 +21,7 @@ import {
 } from '@/components/ui/popover';
 import { vocabulary } from '@/lib/vocabulary';
 import { destroy, test, update } from '@/routes/notifications/channels';
+import { SetUpEmail } from '@/features/email-settings/set-up-email';
 import { SettingsRow } from '@/components/settings/settings-card';
 
 type Channel = App.Data.Alerts.AlertChannelData;
@@ -63,9 +64,26 @@ export function newsLine(events: NewsEvent[]): string | null {
     return `Also notifies about ${list}`;
 }
 
-function Delivery({ channel }: { channel: Channel }) {
+function Delivery({
+    channel,
+    noEmail,
+}: {
+    channel: Channel;
+    noEmail: { canSetUp: boolean } | null;
+}) {
     if (!channel.enabled) {
         return <Status state="idle" label="Paused" />;
+    }
+
+    if (noEmail) {
+        return (
+            <span className="flex flex-col gap-0.5">
+                <Status state="warning" label="Email isn’t set up" />
+                <span className="pl-5">
+                    <SetUpEmail canSetUp={noEmail.canSetUp} />
+                </span>
+            </span>
+        );
     }
 
     if (channel.lastDeliveryOk === false) {
@@ -110,12 +128,15 @@ export function ChannelRow({
     highlight = false,
     fallback,
     testResult = null,
+    noEmail = null,
 }: {
     channel: Channel;
     /** Just added: the test button is the next step. */
     highlight?: boolean;
     /** The last "Send a test" answer for this channel, shown under it. */
     testResult?: TestResult | null;
+    /** An email channel while this launchroom can't send email. */
+    noEmail?: { canSetUp: boolean } | null;
     /** Instance owners: "Also use it when launchroom itself is down" (fallback channel). */
     fallback?: { canSet: boolean; emailAvailable: boolean };
 }) {
@@ -160,7 +181,7 @@ export function ChannelRow({
                             </span>
                         </span>
                     ) : (
-                        <Delivery channel={channel} />
+                        <Delivery channel={channel} noEmail={noEmail} />
                     )}
                     {news !== null && (
                         <span className="type-small text-muted-foreground">

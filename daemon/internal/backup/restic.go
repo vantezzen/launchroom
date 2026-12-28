@@ -133,7 +133,7 @@ func (e *Engine) openRepo(d state.BackupDestination, c Credentials) (*repo, erro
 		}
 		insecure := slices.Contains(e.o.InsecureHosts, strings.ToLower(u.Hostname()))
 		if u.Scheme == "http" && !insecure {
-			return nil, fmt.Errorf("backup: plain http endpoint %s is not allowed on this server (add the host to LR_BACKUP_INSECURE_HOSTS)", u.Host)
+			return nil, fmt.Errorf("backup: plain http endpoint %s is not allowed, use an https endpoint", u.Host)
 		}
 		if !insecure {
 			check = &endpointCheck{host: u.Hostname(), private: d.PrivateNetwork, remote: e.o.Remote}

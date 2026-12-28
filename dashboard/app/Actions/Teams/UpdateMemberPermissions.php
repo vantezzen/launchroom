@@ -16,7 +16,7 @@ use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Grants or revokes a developer's Console and Data access (docs/09 R33).
+ * Grants or revokes a developer's Console, Data and secrets access (docs/09 R9, R33).
  * Only grantable permissions, only to roles that accept them, and only ones
  * the actor holds. Revoking ends the member's open sessions right away.
  */

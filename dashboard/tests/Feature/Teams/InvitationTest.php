@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\Notification;
 
 beforeEach(function (): void {
     Notification::fake();
+    config(['mail.default' => 'smtp']);
     $this->team = Team::factory()->create();
     $this->admin = memberOf($this->team, TeamRole::Admin);
 });
@@ -221,6 +222,44 @@ test('several people can be invited at once, members are skipped and named', fun
     expect(TeamInvitation::query()->pluck('email')->sort()->values()->all())->toBe(['a@example.com', 'b@example.com'])
         ->and(TeamInvitation::query()->where('role', TeamRole::Developer->value)->count())->toBe(2);
     Notification::assertSentOnDemandTimes(TeamInvitationNotification::class, 2);
+});
+
+test('the inviter sees a link once that works but isn’t the mailed one (D175)', function (): void {
+    $mailed = inviteAndCaptureToken($this, $this->admin, 'new@example.com', TeamRole::Developer);
+    $flash = session('inertia.flash_data.invitationLinks');
+    $token = basename((string) $flash['links'][0]['url']);
+
+    expect($flash['emailed'])->toBeTrue()
+        ->and($token)->toStartWith('lr_inv_')->not->toBe($mailed)
+        ->and(json_encode(session()->all()))->not->toContain($mailed)
+        ->and(TeamInvitation::query()->sole()->toArray())->not->toHaveKeys(['token_hash', 'link_token_hash'])
+        ->and(session('inertia.flash_data.toast.message'))->toBe('Invitation sent to new@example.com.');
+
+    $this->get(route('team.edit'))->assertOk();
+    expect($this->get(route('team.edit'))->getContent())->not->toContain($token);
+    auth()->logout();
+    $this->get(route('invitations.show', $token))->assertOk();
+});
+
+test('without email nothing claims to be sent and the link is the way in (D175)', function (): void {
+    config(['mail.default' => 'array']);
+
+    $this->actingAs($this->admin)
+        ->post(route('team.invitations.store'), ['emails' => 'a@example.com, b@example.com', 'role' => 'viewer'])
+        ->assertSessionHasNoErrors();
+
+    $flash = session('inertia.flash_data.invitationLinks');
+    expect($flash['emailed'])->toBeFalse()
+        ->and(array_column($flash['links'], 'email'))->toBe(['a@example.com', 'b@example.com'])
+        ->and(session('inertia.flash_data.toast.message'))->toBe('Invited 2 people. Copy the links and send them yourself.');
+    Notification::assertNothingSent();
+
+    // "Send again" is the same request: a new link, the old one stops working.
+    $this->post(route('team.invitations.store'), ['email' => 'a@example.com', 'role' => 'viewer']);
+    $again = session('inertia.flash_data.invitationLinks.links.0.url');
+    auth()->logout();
+    $this->get($flash['links'][0]['url'])->assertStatus(410);
+    $this->get($again)->assertOk();
 });
 
 test('a malformed address in the list invites nobody', function (): void {

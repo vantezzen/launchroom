@@ -171,6 +171,10 @@ export function BuiltInDisk({
                                     </Fact>
                                 )}
                             </dl>
+                            <p className="px-5 pb-5 type-small text-muted-foreground">
+                                A cleanup keeps recent build cache, up to 10 GB,
+                                so the next builds stay fast.
+                            </p>
                             <DiskCleanup
                                 serverId={host.id}
                                 disk={disk}

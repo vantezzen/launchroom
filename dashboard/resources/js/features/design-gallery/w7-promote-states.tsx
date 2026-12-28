@@ -63,11 +63,13 @@ function comparison(overrides: Partial<ComparisonData>): ComparisonData {
         secretsMustDiffer: false,
         canPromote: true,
         targetHasStagedChanges: false,
+        rolledBack: [],
         ...overrides,
     } as ComparisonData;
 }
 
 const fieldDiff = comparison({
+    rolledBack: ['web in production'],
     items: [
         item({
             path: 'services.web.healthcheck',

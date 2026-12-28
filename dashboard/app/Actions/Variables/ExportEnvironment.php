@@ -10,6 +10,9 @@ use App\Data\Audit\AuditActor;
 use App\Data\Audit\AuditEntryData;
 use App\Data\Specs\ServiceSpec;
 use App\Enums\AuditAction;
+use App\Enums\EnvironmentKind;
+use App\Enums\Permission;
+use App\Enums\WithheldReason;
 use App\Models\AuditEvent;
 use App\Models\Environment;
 use App\Models\EnvironmentRevision;
@@ -17,6 +20,7 @@ use App\Models\Service;
 use App\Models\User;
 use App\Models\Variable;
 use App\Queries\CurrentEnvironmentSpec;
+use App\Services\Variables\ProductionSecretMarks;
 use App\Services\Variables\SpecVariableResolver;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
@@ -27,8 +31,9 @@ use Illuminate\Support\Facades\Gate;
  * the same resolver as deploys, over the last deployed revision (the
  * current intent before the first deploy). Secrets and config values that
  * embed one (secret taint, docs/09 R16a) are included only when asked for
- * and the user may reveal secrets (∩ the token's abilities); otherwise
- * their keys are listed as withheld. Every export is audited, never with
+ * and the user may reveal secrets (∩ the token's abilities; outside
+ * production only, D182: not the ones production uses or used); otherwise
+ * their keys are listed as withheld with the reason. Every export is audited, never with
  * values.
  */
 final readonly class ExportEnvironment
@@ -36,6 +41,7 @@ final readonly class ExportEnvironment
     public function __construct(
         private CurrentEnvironmentSpec $currentSpec,
         private SpecVariableResolver $resolver,
+        private ProductionSecretMarks $production,
         private RecordAuditEvent $audit,
     ) {}
 
@@ -52,15 +58,20 @@ final readonly class ExportEnvironment
 
         $values = $this->resolver->resolve($environment->project, $spec, $serviceSpec)->all();
         $tainted = $this->resolver->taint($environment->project, $spec)->taintedKeys($serviceSpec->slug);
-        $includeSecrets = $withSecrets && Gate::forUser($user)->allows('revealSecrets', [Variable::class, $environment->project]);
+        $gate = Gate::forUser($user);
+        $all = $withSecrets && $gate->allows('revealSecrets', [Variable::class, $environment->project]);
+        $outsideProduction = $withSecrets && ! $all && $gate->allows('revealOutsideProduction', [Variable::class, $environment]);
+        $refused = match (true) {
+            $all => [],
+            $outsideProduction => $this->resolver->taint($environment->project, $spec, $this->production)->taintedKeys($serviceSpec->slug),
+            default => $tainted,
+        };
         $withheld = [];
 
-        if (! $includeSecrets) {
-            foreach ($tainted as $key) {
-                if (array_key_exists($key, $values)) {
-                    unset($values[$key]);
-                    $withheld[] = $key;
-                }
+        foreach ($refused as $key) {
+            if (array_key_exists($key, $values)) {
+                unset($values[$key]);
+                $withheld[] = $key;
             }
         }
 
@@ -75,11 +86,41 @@ final readonly class ExportEnvironment
             meta: [
                 'environment' => $environment->public_id,
                 'keys' => count($values),
-                'with_secrets' => $includeSecrets && $tainted !== [],
+                'with_secrets' => array_intersect($tainted, array_keys($values)) !== [],
                 'revision' => $revision?->number,
             ],
         )));
 
-        return new ResolvedEnvData($values, $withheld, $revision?->number);
+        return new ResolvedEnvData(
+            $values,
+            $withheld,
+            $revision?->number,
+            $withheld === [] ? null : $this->reason($user, $environment, $withSecrets, $outsideProduction),
+        );
+    }
+
+    /**
+     * Why secrets were left out. The role comes before the token: a new
+     * token wouldn't help someone whose role can't read them.
+     */
+    private function reason(User $user, Environment $environment, bool $withSecrets, bool $outsideProduction): WithheldReason
+    {
+        if (! $withSecrets) {
+            return WithheldReason::NotRequested;
+        }
+
+        if ($outsideProduction) {
+            return WithheldReason::UsedInProduction;
+        }
+
+        if ($user->roleAllows($environment->team_id, Permission::RevealSecrets)) {
+            return WithheldReason::Token;
+        }
+
+        if (! $user->roleAllows($environment->team_id, Permission::RevealNonProductionSecrets)) {
+            return WithheldReason::Role;
+        }
+
+        return $environment->kind === EnvironmentKind::Production ? WithheldReason::Production : WithheldReason::Token;
     }
 }

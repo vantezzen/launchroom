@@ -14,10 +14,11 @@ import {
 import { shortSha } from '@/lib/format';
 import { CopyButton } from '@/components/copy-button';
 import { cn } from '@/lib/utils';
+import type { QuotedLine } from './failure-excerpt';
+import { ChangedSettings, UndoChangeButton } from './undo-change';
 
 type Detail = App.Data.Deployments.DeploymentDetailData;
 
-export type QuotedLine = { number: number; text: string };
 type Explanation = App.Data.Deployments.FailureExplanationData;
 
 /** A command in the fix text ("Run pnpm install locally…"), for "Copy command". */
@@ -255,6 +256,7 @@ export function FailureCard({
     detail,
     errorLine,
     excerpt = [],
+    fromApp = false,
     onJump,
     canFix,
 }: {
@@ -262,13 +264,15 @@ export function FailureCard({
     errorLine: number | null;
     /** The error line with a line of context around it, quoted in the card (DPL-2). */
     excerpt?: QuotedLine[];
+    /** The excerpt is what the app printed last, not lines around an error. */
+    fromApp?: boolean;
     onJump: (line: number) => void;
     canFix: boolean;
 }) {
     const failure = detail.failure;
     const explanation: Explanation | null = detail.failureExplanation;
     const action = fixAction(detail, canFix);
-    const [pending, setPending] = useState(false);
+    const undo = canFix ? detail.undo : null;
 
     if (!failure) {
         return null;
@@ -349,48 +353,12 @@ export function FailureCard({
                         </>
                     )}
                 </div>
-                {excerpt.length > 0 && (
-                    <pre
-                        aria-label={`Log around line ${errorLine ?? ''}`}
-                        className="overflow-x-auto rounded-lg border bg-recessed py-2 type-mono-small leading-5"
-                    >
-                        {excerpt.map((line) => {
-                            const current = line.number === errorLine;
-
-                            return (
-                                <div
-                                    key={line.number}
-                                    className={cn(
-                                        'flex min-w-max',
-                                        current && 'bg-status-error-soft',
-                                    )}
-                                >
-                                    <span
-                                        aria-hidden="true"
-                                        className="w-12 shrink-0 pr-3 text-right text-muted-foreground select-none"
-                                    >
-                                        {line.number}
-                                    </span>
-                                    <span
-                                        className={cn(
-                                            'pr-4',
-                                            current
-                                                ? 'text-foreground'
-                                                : 'text-muted-foreground',
-                                        )}
-                                    >
-                                        {current && (
-                                            <span className="sr-only">
-                                                Error:{' '}
-                                            </span>
-                                        )}
-                                        {line.text || ' '}
-                                    </span>
-                                </div>
-                            );
-                        })}
-                    </pre>
-                )}
+                {undo && <ChangedSettings detail={detail} undo={undo} />}
+                <LogExcerpt
+                    lines={excerpt}
+                    errorLine={errorLine}
+                    app={fromApp ? detail.deployment.serviceName : null}
+                />
                 {explanation?.memory && (
                     <MemoryUsers memory={explanation.memory} />
                 )}
@@ -401,30 +369,21 @@ export function FailureCard({
                     />
                 )}
                 {((action && !asksSecrets) ||
+                    undo ||
                     errorLine !== null ||
                     command ||
                     docs) && (
                     <div className="flex flex-wrap items-center gap-2 pt-1">
-                        {action &&
-                            !asksSecrets &&
-                            (action.href ? (
-                                <Button size="sm" asChild>
-                                    <Link href={action.href}>
-                                        {action.label}
-                                    </Link>
-                                </Button>
-                            ) : (
-                                <Button
-                                    size="sm"
-                                    disabled={pending}
-                                    onClick={() => {
-                                        setPending(true);
-                                        action.run(() => setPending(false));
-                                    }}
-                                >
-                                    {action.label}
-                                </Button>
-                            ))}
+                        {action && !asksSecrets && (
+                            <FixButton action={action} />
+                        )}
+                        {undo && (
+                            <UndoChangeButton
+                                detail={detail}
+                                undo={undo}
+                                primary={!action && !asksSecrets}
+                            />
+                        )}
                         {errorLine !== null && (
                             <Button
                                 size="sm"
@@ -456,6 +415,101 @@ export function FailureCard({
                 )}
             </div>
         </section>
+    );
+}
+
+/** The lines that say why it failed, the error line marked. */
+export function LogExcerpt({
+    lines,
+    errorLine,
+    app,
+    numbers = true,
+}: {
+    lines: QuotedLine[];
+    errorLine: number | null;
+    /** The app these lines are the last output of; null: lines around an error. */
+    app: string | null;
+    numbers?: boolean;
+}) {
+    if (lines.length === 0) {
+        return null;
+    }
+
+    return (
+        <figure className="flex min-w-0 flex-col gap-1">
+            {app !== null && (
+                <figcaption className="type-small text-muted-foreground">
+                    Last output of {app}
+                </figcaption>
+            )}
+            <pre
+                aria-label={
+                    app !== null
+                        ? `Last output of ${app}`
+                        : `Log around line ${errorLine ?? ''}`
+                }
+                className="rounded-lg border bg-recessed py-2 type-mono-small leading-5"
+            >
+                {lines.map((line) => {
+                    const current = line.number === errorLine;
+
+                    return (
+                        <div
+                            key={line.number}
+                            className={cn(
+                                'flex min-w-0',
+                                current && 'bg-status-error-soft',
+                            )}
+                        >
+                            {numbers && (
+                                <span
+                                    aria-hidden="true"
+                                    className="w-12 shrink-0 pr-3 text-right text-muted-foreground select-none"
+                                >
+                                    {line.number}
+                                </span>
+                            )}
+                            <span
+                                className={cn(
+                                    'min-w-0 flex-1 pr-4 [overflow-wrap:anywhere] whitespace-pre-wrap',
+                                    !numbers && 'pr-3 pl-3',
+                                    current
+                                        ? 'text-foreground'
+                                        : 'text-muted-foreground',
+                                )}
+                            >
+                                {current && (
+                                    <span className="sr-only">Error: </span>
+                                )}
+                                {line.text || ' '}
+                            </span>
+                        </div>
+                    );
+                })}
+            </pre>
+        </figure>
+    );
+}
+
+/** The one-click fix of a known failure ({@link fixAction}). */
+export function FixButton({ action }: { action: FixAction }) {
+    const [pending, setPending] = useState(false);
+
+    return action.href ? (
+        <Button size="sm" asChild>
+            <Link href={action.href}>{action.label}</Link>
+        </Button>
+    ) : (
+        <Button
+            size="sm"
+            disabled={pending}
+            onClick={() => {
+                setPending(true);
+                action.run(() => setPending(false));
+            }}
+        >
+            {action.label}
+        </Button>
     );
 }
 
@@ -648,7 +702,9 @@ function lower(text: string): string {
 }
 
 /** "Build failed", "Health check failed" … the outcome before the explanation. */
-function failureVerb(failureClass: App.Enums.DeploymentFailureClass): string {
+export function failureVerb(
+    failureClass: App.Enums.DeploymentFailureClass,
+): string {
     switch (failureClass) {
         case 'plan_error':
         case 'build_error':

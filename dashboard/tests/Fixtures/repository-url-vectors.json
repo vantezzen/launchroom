@@ -117,7 +117,7 @@
         "input": "https://exa mple.com/app",
         "fullName": null,
         "provider": null,
-        "error": "Paste the repository URL without a query, fragment or credentials."
+        "error": "A git URL has no spaces, for example github.com/owner/app."
     },
     {
         "input": "https://github.com/acme",

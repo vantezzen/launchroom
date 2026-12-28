@@ -147,9 +147,11 @@ var MeshRange = netip.MustParsePrefix("100.64.0.0/10")
 // DefaultCapabilities is the allow-list from docs/03 §8.
 var DefaultCapabilities = []state.Capability{"NET_BIND_SERVICE", "CHOWN", "SETUID", "SETGID", "DAC_OVERRIDE", "FOWNER"}
 
-// Config is the local policy. Relaxations (extra registries, capabilities,
-// higher limits) come only from data/daemon/policy.yaml on the host, never
-// from the dashboard.
+// Config is the local policy: DefaultConfig plus what launchroomd and
+// dockerd-guard read from their own environment (extra registries for the
+// guard, system image digests, local upstreams), never from the dashboard.
+// Capabilities, limits, devices, GPUs, bind mounts and other runtimes have
+// no local setting.
 type Config struct {
 	// AllowedRegistries are image reference prefixes; each must end in "/".
 	AllowedRegistries []string

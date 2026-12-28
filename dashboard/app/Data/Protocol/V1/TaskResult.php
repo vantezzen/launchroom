@@ -41,6 +41,7 @@ final class TaskResult extends Data
         public ?ServerTestResult $serverTest = null,
         public ?ScreenshotResult $screenshot = null,
         public ?DbMaintenanceResult $dbMaintenance = null,
+        public ?DbPasswordResult $dbPassword = null,
         public ?StorageSetupResult $storageSetup = null,
         public ?VolumeCopyResult $volumeCopy = null,
         /** Why a copy between two servers stopped (volume_export, volume_import). */

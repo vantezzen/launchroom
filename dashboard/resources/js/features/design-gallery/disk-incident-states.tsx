@@ -99,6 +99,7 @@ const service = (
     currentMemMb: mem,
     replicas: [],
     requests: null,
+    connections: null,
 });
 
 const services = [

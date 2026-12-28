@@ -357,7 +357,14 @@ export function DestinationForm({
                     </div>
                 )}
 
-                <details className="group">
+                <details
+                    className="group"
+                    // A refused override is explained in here.
+                    open={
+                        form.errors.allowPrivateNetwork !== undefined ||
+                        undefined
+                    }
+                >
                     <summary className="cursor-pointer type-small text-muted-foreground hover:text-foreground">
                         Advanced
                     </summary>
@@ -399,13 +406,12 @@ export function DestinationForm({
                         />
                         <div className="grid gap-1">
                             <Label htmlFor={`${id}-private`}>
-                                Allow a private network or plain http
+                                Allow a private network
                             </Label>
                             <p className="type-small text-muted-foreground">
                                 Only instance owners can turn this on, and it is
-                                recorded in the audit log. Plain http also needs
-                                the host in LR_BACKUP_INSECURE_HOSTS on the
-                                servers.
+                                recorded in the audit log. The endpoint still
+                                needs https.
                             </p>
                             <InputError
                                 message={form.errors.allowPrivateNetwork}

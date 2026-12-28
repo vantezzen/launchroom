@@ -370,7 +370,9 @@ function ProtectedMetric({ data }: { data: PageData }) {
         <Metric
             label="Protected services"
             value={s.protectedServices}
-            unit={s.routedServices > 0 ? `of ${s.routedServices}` : undefined}
+            unit={
+                s.routedServices > 0 ? `of\u00a0${s.routedServices}` : undefined
+            }
             hint={
                 <span className="inline-flex items-center gap-1.5">
                     {state && <StatusIcon state={state} />}

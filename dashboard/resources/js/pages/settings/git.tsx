@@ -202,7 +202,7 @@ export default function GitSettings({
                 </section>
             )}
 
-            {!connected && picker}
+            {apps.length === 0 && picker}
 
             {connected && (
                 <section className="flex flex-col gap-3.5">
@@ -222,7 +222,7 @@ export default function GitSettings({
                 </section>
             )}
 
-            {connected && picker}
+            {apps.length > 0 && picker}
 
             {apps.length > 0 && (
                 <SettingsCard

@@ -39,6 +39,7 @@ use App\Services\Promotions\PromotionPlan;
 use App\Services\Promotions\PromotionPlanner;
 use App\Services\Promotions\PromotionRecorder;
 use App\Services\Variables\VariableStore;
+use Illuminate\Support\Facades\Gate;
 use Spatie\LaravelData\Data;
 
 /**
@@ -383,6 +384,11 @@ final readonly class PromoteChanges
 
         if ($target->generated && $source->generated && $entered === null) {
             $value = null; // never promote generated values
+        }
+
+        // The target keeps its own value here, so showing it needs the right to read it.
+        if ($value === null && ! Gate::forUser($user)->allows('retype', [$target, $source->type])) {
+            throw DomainRuleViolation::on('items', "{$item->label}: {$to->name} keeps its secret value. Showing it as config requires permission to reveal secrets.");
         }
 
         $onlyHere = $target->targets()->count() === 1;

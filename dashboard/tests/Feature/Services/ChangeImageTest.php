@@ -45,7 +45,7 @@ test('the image is changed for the next deploy', function (): void {
     $source = $this->web->refresh()->source;
     expect($source)->toBeInstanceOf(ImageSource::class)
         ->and($source->reference)->toBe($this->digest)
-        ->and(AuditEvent::query()->where('action', AuditAction::ServiceImageChanged->value)->sole()->meta)->toEqual(['from' => $before, 'to' => $this->digest]);
+        ->and(AuditEvent::query()->where('action', AuditAction::ServiceImageChanged->value)->sole()->meta)->toMatchArray(['from' => $before, 'to' => $this->digest, 'serviceName' => 'web']);
 
     $production = $this->production->refresh()->load('lastAppliedRevision');
     $items = SpecDiff::between($production->lastAppliedRevision?->spec, resolve(CurrentEnvironmentSpec::class)->get($production))->items;

@@ -24,7 +24,8 @@ use Laravel\Sanctum\PersonalAccessToken;
  * {@see ApiAbility} values; `*` is never issued and never honoured. A
  * `full_access` token has every ability, including ones added after it was
  * created (D113), still only what its holder's role allows; its stored list
- * is what that was at creation, for the record. `hint`
+ * is what that was at creation, for the record. The exception are abilities
+ * chosen by name (D182): full access has them only when they are stored. `hint`
  * (`lr_pat_…a1b2`) is not secret: the prefix and the last four characters,
  * so a row can be matched to the string someone holds.
  *
@@ -101,11 +102,17 @@ final class ApiToken extends PersonalAccessToken
      */
     public function hasAbility(ApiAbility $ability): bool
     {
-        if ($this->full_access) {
-            return $this->holder()->roleAllows($this->team_id, $ability->grants() ?? Permission::View);
+        if (! $ability->heldBy($this->client)) {
+            return false;
         }
 
-        return in_array($ability->value, $this->abilities, true);
+        $stored = in_array($ability->value, $this->abilities, true);
+
+        if ($this->full_access) {
+            return ($stored || ! $ability->chosenByName()) && $this->holder()->mayHoldAbility($this->team_id, $ability);
+        }
+
+        return $stored;
     }
 
     /**
@@ -126,11 +133,7 @@ final class ApiToken extends PersonalAccessToken
      */
     public function effectiveAbilities(): array
     {
-        if ($this->full_access) {
-            return array_values(array_filter(ApiAbility::cases(), $this->hasAbility(...)));
-        }
-
-        return array_values(array_filter(ApiAbility::cases(), fn (ApiAbility $ability): bool => in_array($ability->value, $this->abilities, true)));
+        return array_values(array_filter(ApiAbility::cases(), $this->hasAbility(...)));
     }
 
     /** The user (or robot) the token belongs to. */

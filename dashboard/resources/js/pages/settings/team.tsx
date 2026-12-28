@@ -55,22 +55,29 @@ import {
     SettingsRow,
 } from '@/components/settings/settings-card';
 import SettingsLayout from '@/features/settings/settings-layout';
+import { InvitationLinksPanel } from '@/features/team/invitation-links';
+import type { InvitationLinks } from '@/features/team/invitation-links';
 import { RoleChip, SignInFacts } from '@/features/team/member-facts';
+import { useFlash } from '@/hooks/use-flash';
 
 type Props = {
     team: App.Data.Teams.TeamData;
     members: App.Data.Teams.MemberData[];
     invitations: App.Data.Teams.InvitationData[];
     canManageMembers: boolean;
+    /** Whether invitations go out by email (Settings → Email). */
+    mailConfigured: boolean;
+    canSetUpEmail: boolean;
     assignableRoles: App.Enums.TeamRole[];
     /** Opt-in console transcripts (docs/03 §11.5). */
     consoleRecording?: { enabled: boolean; canChange: boolean };
 };
 
-/** Console & Data access a developer can be given (docs/09 R33). */
+/** Access a developer can be given on top of the role (docs/09 R9, R33). */
 const accessLabel: Partial<Record<App.Enums.Permission, string>> = {
     'containers.exec': 'Console',
     'databases.query': 'Data',
+    'secrets.reveal_non_production': 'Secrets outside production',
 };
 
 function setGrant(
@@ -91,7 +98,12 @@ function setGrant(
 
 function AccessChips({ member }: { member: App.Data.Teams.MemberData }) {
     const labels = member.grants
-        .map((grant) => accessLabel[grant])
+        // The chip shares its row with the name; the menu has the full label.
+        .map((grant) =>
+            grant === 'secrets.reveal_non_production'
+                ? 'Secrets'
+                : accessLabel[grant],
+        )
         .filter((label): label is string => Boolean(label));
 
     if (!roles[member.role].takesGrants || labels.length === 0) {
@@ -100,7 +112,7 @@ function AccessChips({ member }: { member: App.Data.Teams.MemberData }) {
 
     return (
         <span className="hidden type-small text-muted-foreground sm:inline">
-            + {labels.join(' & ')}
+            + {labels.join(', ')}
         </span>
     );
 }
@@ -288,10 +300,12 @@ function MemberMenu({
 function InvitePanel({
     open,
     onOpenChange,
+    mailConfigured,
     assignableRoles,
 }: {
     open: boolean;
     onOpenChange: (open: boolean) => void;
+    mailConfigured: boolean;
     assignableRoles: App.Enums.TeamRole[];
 }) {
     const form = useForm<{ emails: string; role: App.Enums.TeamRole }>({
@@ -318,7 +332,11 @@ function InvitePanel({
             open={open}
             onOpenChange={onOpenChange}
             title="Invite several people"
-            description="They get an email with a link that works once, for 7 days."
+            description={
+                mailConfigured
+                    ? 'They get an email with a link that works once, for 7 days.'
+                    : 'You get a link for each person that works once, for 7 days.'
+            }
             size="sm"
             footer={
                 <div className="flex justify-end gap-2">
@@ -335,9 +353,8 @@ function InvitePanel({
                         disabled={form.processing || count === 0}
                     >
                         {form.processing && <Spinner />}
-                        {count > 1
-                            ? `Send ${count} invitations`
-                            : 'Send invitation'}
+                        {mailConfigured ? 'Send' : 'Create'}
+                        {count > 1 ? ` ${count} invitations` : ' invitation'}
                     </Button>
                 </div>
             }
@@ -385,13 +402,15 @@ function InvitePanel({
 
 /**
  * The one-line invite at the top of the members card: address, role
- * (Developer by default) and Send invite. Several at once go through
- * the sheet.
+ * (Developer by default) and Send invite, or Create invite while email
+ * isn't set up. Several at once go through the sheet.
  */
 function InlineInvite({
+    mailConfigured,
     assignableRoles,
     onInviteSeveral,
 }: {
+    mailConfigured: boolean;
     assignableRoles: App.Enums.TeamRole[];
     onInviteSeveral: () => void;
 }) {
@@ -441,7 +460,12 @@ function InlineInvite({
                                 {roleLabel(form.data.role)}
                             </SelectValue>
                         </SelectTrigger>
-                        <SelectContent align="end">
+                        <SelectContent
+                            align="end"
+                            avoidCollisions
+                            collisionPadding={16}
+                            className="max-w-[calc(100vw-2rem)]"
+                        >
                             {ordered(assignableRoles).map((role) => (
                                 <SelectItem
                                     key={role}
@@ -465,7 +489,7 @@ function InlineInvite({
                         }
                     >
                         {form.processing && <Spinner />}
-                        Send invite
+                        {mailConfigured ? 'Send invite' : 'Create invite'}
                     </Button>
                 </div>
                 <InputError message={form.errors.email ?? form.errors.role} />
@@ -483,7 +507,9 @@ function InlineInvite({
 
 function InvitationRow({
     invitation,
+    mailConfigured,
 }: {
+    mailConfigured: boolean;
     invitation: App.Data.Teams.InvitationData;
 }) {
     const resend = () =>
@@ -511,7 +537,11 @@ function InvitationRow({
             }
             description={
                 invitation.expired ? (
-                    'Send it again for a new link.'
+                    mailConfigured ? (
+                        'Send it again for a new link.'
+                    ) : (
+                        'Create a new link to invite them again.'
+                    )
                 ) : (
                     <MetaLine>
                         <span>
@@ -537,7 +567,7 @@ function InvitationRow({
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                     <DropdownMenuItem onSelect={resend}>
-                        Send again
+                        {mailConfigured ? 'Send again' : 'Create new link'}
                     </DropdownMenuItem>
                     <DropdownMenuItem onSelect={revoke}>
                         Revoke invitation
@@ -551,16 +581,24 @@ function InvitationRow({
 /**
  * Settings → Members (docs/design/flows.md §16): one invite line on top,
  * people and pending invitations as rows with their role, changes behind
- * `⋯`, several invitations at once in a sheet.
+ * `⋯`, several invitations at once in a sheet. New invitation links show
+ * once under the invite line.
  */
 export default function TeamSettings({
     team,
     members,
     invitations,
     canManageMembers,
+    mailConfigured,
+    canSetUpEmail,
     assignableRoles,
     consoleRecording,
 }: Props) {
+    const flashed = useFlash<InvitationLinks>('invitationLinks');
+    // A revoked or accepted invitation takes its link off the page.
+    const links = (flashed?.links ?? []).filter((link) =>
+        invitations.some((invitation) => invitation.email === link.email),
+    );
     const [inviting, setInviting] = useState(false);
     const count = members.length;
     const pending = canManageMembers ? invitations.length : 0;
@@ -579,8 +617,15 @@ export default function TeamSettings({
             >
                 {canManageMembers && (
                     <InlineInvite
+                        mailConfigured={mailConfigured}
                         assignableRoles={assignableRoles}
                         onInviteSeveral={() => setInviting(true)}
+                    />
+                )}
+                {canManageMembers && flashed && links.length > 0 && (
+                    <InvitationLinksPanel
+                        invited={{ ...flashed, links }}
+                        canSetUpEmail={canSetUpEmail}
                     />
                 )}
                 {members.map((member) => (
@@ -620,6 +665,7 @@ export default function TeamSettings({
                         <InvitationRow
                             key={invitation.id}
                             invitation={invitation}
+                            mailConfigured={mailConfigured}
                         />
                     ))}
             </SettingsCard>
@@ -658,6 +704,7 @@ export default function TeamSettings({
                 <InvitePanel
                     open={inviting}
                     onOpenChange={setInviting}
+                    mailConfigured={mailConfigured}
                     assignableRoles={assignableRoles}
                 />
             )}

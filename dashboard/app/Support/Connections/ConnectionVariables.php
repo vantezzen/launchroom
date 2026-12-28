@@ -12,10 +12,13 @@ use App\Drivers\StorageEngines\StorageEngines;
 use App\Enums\ConnectionMode;
 use App\Enums\ConnectionStyle;
 use App\Enums\DatabaseEngine;
+use App\Enums\VariableExposure;
+use App\Enums\VariableType;
 use App\Exceptions\DomainRuleViolation;
 use App\Models\Connection;
 use App\Models\Service;
 use App\Models\ServiceInstance;
+use App\Models\Variable;
 use App\Support\External\ExternalPresetVariables;
 
 /**
@@ -63,7 +66,7 @@ final readonly class ConnectionVariables
                 throw DomainRuleViolation::conflict("{$from->name} is already connected to {$to->name}.");
             }
 
-            $variables = $this->external->connectionVariables($source, $style, $to->slug);
+            $variables = $this->withoutBrowserSecrets($to, $this->external->connectionVariables($source, $style, $to->slug));
 
             if ($variables === []) {
                 throw DomainRuleViolation::on('style', "{$source->label()} doesn’t offer these names.");
@@ -113,6 +116,28 @@ final readonly class ConnectionVariables
         $exported = $mode === ConnectionMode::Public ? 'PUBLIC_URL' : 'PRIVATE_URL';
 
         return [$key => "\${{{$to->slug}.{$exported}}}"];
+    }
+
+    /**
+     * Leaves out the names a browser reads whose row is a secret here, such
+     * as NEXT_PUBLIC_SENTRY_DSN of a DSN stored as one.
+     *
+     * @param  array<string, string>  $variables
+     * @return array<string, string>
+     */
+    private function withoutBrowserSecrets(Service $to, array $variables): array
+    {
+        $browser = array_filter($variables, VariableExposure::isBrowserInlined(...), ARRAY_FILTER_USE_KEY);
+
+        if ($browser === []) {
+            return $variables;
+        }
+
+        $secrets = Variable::query()->where('project_id', $to->project_id)->where('service_id', $to->id)->whereNull('connection_id')
+            ->where('type', VariableType::Secret->value)->pluck('key')
+            ->map(static fn (mixed $key): string => '${{'.$to->slug.'.'.(is_string($key) ? $key : '').'}}')->all();
+
+        return array_diff_key($variables, array_intersect($browser, $secrets));
     }
 
     /**
@@ -167,6 +192,8 @@ final readonly class ConnectionVariables
         if ($to->source instanceof ExternalSource) {
             return ExternalPresetVariables::defaultStyle($to->source, $framework ?? match ($app->icon) {
                 'laravel', 'django' => $app->icon,
+                // A Django app that runs from an image, so no build plan names its framework.
+                'glitchtip' => 'django',
                 default => null,
             });
         }

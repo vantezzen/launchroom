@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\ApiTokens;
 
-use App\Enums\TeamRole;
+use App\Enums\ApiTokenClient;
 use App\Http\Controllers\Controller;
 use App\Models\ApiToken;
 use App\Models\User;
@@ -35,14 +35,13 @@ final class TokensController extends Controller
 
         if ($team !== null && Gate::allows('viewRobotTokens', $team)) {
             $canManage = Gate::allows('manageRobotTokens', $team);
-            $role = $user->roleIn($team);
 
             $ci = [
                 'teamName' => $team->name,
                 'robots' => $robots->forTeam($team),
                 'hooks' => $hooks->forTeam($team),
                 'canManage' => $canManage,
-                'abilities' => $canManage && $role instanceof TeamRole ? ApiTokenOptions::abilities($role) : [],
+                'abilities' => $canManage ? ApiTokenOptions::abilities($user, $team, ApiTokenClient::Robot) : [],
                 'scopes' => $canManage ? $robots->scopes($team) : [],
                 'hookTargets' => $canManage ? $hooks->targets($team) : [],
             ];

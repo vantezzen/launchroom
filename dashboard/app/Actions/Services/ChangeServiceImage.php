@@ -15,6 +15,7 @@ use App\Events\CanvasChanged;
 use App\Exceptions\DomainRuleViolation;
 use App\Models\Registry\RegistryCredential;
 use App\Models\Service;
+use App\Support\Audit\AuditNames;
 use App\Support\Images\ImageReference;
 use App\Support\Images\RegistryLayout;
 use Illuminate\Support\Facades\DB;
@@ -83,7 +84,7 @@ final readonly class ChangeServiceImage
                 teamId: $service->team_id,
                 subjectType: 'service',
                 subjectId: $service->public_id,
-                meta: ['from' => $before, 'to' => $image],
+                meta: [...AuditNames::service($service), 'from' => $before, 'to' => $image],
             ));
             CanvasChanged::forService($service);
 

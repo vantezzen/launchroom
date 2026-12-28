@@ -10,6 +10,7 @@ use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Routing\RouteFamily;
 use App\Models\User;
 use App\Queries\Errors\MissingResourceSuggestions;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -25,6 +26,9 @@ use Throwable;
  */
 final class ErrorPageRenderer
 {
+    /** The denial code of the `manageInstance` ability: no team role opens these pages. */
+    public const string INSTANCE_OWNER_ONLY = 'instance_owner';
+
     /** The longest path the page echoes back. */
     private const int MAX_PATH = 200;
 
@@ -33,10 +37,10 @@ final class ErrorPageRenderer
         // The reference a 5xx page shows is the one its log entry carries.
         $exceptions->context(static fn (): array => ['reference' => ErrorReference::for(request())]);
 
-        $exceptions->respond(static fn (Response $response, Throwable $e, Request $request): Response => self::respond($response, $request));
+        $exceptions->respond(static fn (Response $response, Throwable $e, Request $request): Response => self::respond($response, $request, $e));
     }
 
-    public static function respond(Response $response, Request $request): Response
+    public static function respond(Response $response, Request $request, ?Throwable $error = null): Response
     {
         $status = $response->getStatusCode();
         $kind = ErrorPageKind::forStatus($status);
@@ -46,7 +50,7 @@ final class ErrorPageRenderer
         }
 
         try {
-            return self::render($request, $status, $kind, $response);
+            return self::render($request, $status, $kind, $response, $error);
         } catch (Throwable $failure) {
             // The page needs the database (shared props); without it, the static view.
             report($failure);
@@ -60,12 +64,20 @@ final class ErrorPageRenderer
         }
     }
 
+    /** Laravel wraps the denial in the 403 it renders. */
+    private static function isInstanceOwnerOnly(?Throwable $error): bool
+    {
+        $denied = $error instanceof AuthorizationException ? $error : $error?->getPrevious();
+
+        return $denied instanceof AuthorizationException && $denied->toResponse()->code() === self::INSTANCE_OWNER_ONLY;
+    }
+
     private static function rendersPage(Request $request): bool
     {
         return RouteFamily::of($request) === RouteFamily::Browser && ! $request->expectsJson();
     }
 
-    private static function render(Request $request, int $status, ErrorPageKind $kind, Response $original): Response
+    private static function render(Request $request, int $status, ErrorPageKind $kind, Response $original, ?Throwable $error): Response
     {
         self::prepareInertia($request);
 
@@ -83,6 +95,7 @@ final class ErrorPageRenderer
             reference: $kind === ErrorPageKind::ServerError ? ErrorReference::for($request) : null,
             retryAfter: self::retryAfter($original),
             reloadTo: $kind === ErrorPageKind::Expired ? self::placeOf($request) : null,
+            instanceOwnerOnly: $kind === ErrorPageKind::Forbidden && $user instanceof User && self::isInstanceOwnerOnly($error),
         );
 
         // A failed form post keeps the URL of the page the form was on.

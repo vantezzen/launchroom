@@ -54,7 +54,11 @@ final readonly class PublicRepositoryUrl
 
         $url = (string) preg_replace('#^https://#i', '', $url);
 
-        if (preg_match('#[\s?\#@\\\\]#', $url) === 1) {
+        if (preg_match('/\s/', $url) === 1) {
+            throw new InvalidArgumentException('A git URL has no spaces, for example github.com/owner/app.');
+        }
+
+        if (preg_match('#[?\#@\\\\]#', $url) === 1) {
             throw new InvalidArgumentException('Paste the repository URL without a query, fragment or credentials.');
         }
 

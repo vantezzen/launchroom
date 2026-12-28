@@ -21,6 +21,7 @@ const pending: Preview = {
     plan: null,
     message: 'Inspecting the repository on the server control plane',
     suggestions: null,
+    detail: null,
 };
 
 describe('startPlanPreview', () => {
@@ -36,7 +37,13 @@ describe('startPlanPreview', () => {
         const answers: Preview[] = [
             pending,
             pending,
-            { status: 'ready', plan: null, message: null, suggestions: null },
+            {
+                status: 'ready',
+                plan: null,
+                message: null,
+                suggestions: null,
+                detail: null,
+            },
         ];
         const fetch = vi.fn((_retry: boolean) =>
             Promise.resolve(answers.shift()!),
@@ -80,6 +87,7 @@ describe('startPlanPreview', () => {
             plan: null,
             message: 'Detection failed: railpack could not plan',
             suggestions: null,
+            detail: null,
         };
         const updates: PlanPreviewUpdate[] = [];
 

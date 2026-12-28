@@ -1,0 +1,348 @@
+[
+    {
+        "name": "simple",
+        "content": "A=1\nB=hello world\nC=\n",
+        "entries": [
+            {
+                "key": "A",
+                "value": "1",
+                "line": 1,
+                "secret": false
+            },
+            {
+                "key": "B",
+                "value": "hello world",
+                "line": 2,
+                "secret": false
+            },
+            {
+                "key": "C",
+                "value": "",
+                "line": 3,
+                "secret": false
+            }
+        ],
+        "errors": [],
+        "warnings": []
+    },
+    {
+        "name": "comments and export",
+        "content": "# a comment\n  # indented\n\nexport TOKEN=abc\nexport   SPACED=yes\n",
+        "entries": [
+            {
+                "key": "TOKEN",
+                "value": "abc",
+                "line": 4,
+                "secret": true
+            },
+            {
+                "key": "SPACED",
+                "value": "yes",
+                "line": 5,
+                "secret": false
+            }
+        ],
+        "errors": [],
+        "warnings": []
+    },
+    {
+        "name": "spaces around equals",
+        "content": "KEY = value  \nOTHER=\t x \t",
+        "entries": [
+            {
+                "key": "KEY",
+                "value": "value",
+                "line": 1,
+                "secret": false
+            },
+            {
+                "key": "OTHER",
+                "value": "x",
+                "line": 2,
+                "secret": false
+            }
+        ],
+        "errors": [],
+        "warnings": []
+    },
+    {
+        "name": "inline comments",
+        "content": "A=value # comment\nB=value#kept\nC=\"quoted # kept\" # comment\nD=#x",
+        "entries": [
+            {
+                "key": "A",
+                "value": "value",
+                "line": 1,
+                "secret": false
+            },
+            {
+                "key": "B",
+                "value": "value#kept",
+                "line": 2,
+                "secret": false
+            },
+            {
+                "key": "C",
+                "value": "quoted # kept",
+                "line": 3,
+                "secret": false
+            },
+            {
+                "key": "D",
+                "value": "#x",
+                "line": 4,
+                "secret": false
+            }
+        ],
+        "errors": [],
+        "warnings": []
+    },
+    {
+        "name": "single quotes are literal",
+        "content": "A='a \\n b $HOME ${{x}}'",
+        "entries": [
+            {
+                "key": "A",
+                "value": "a \\n b $HOME ${{x}}",
+                "line": 1,
+                "secret": false
+            }
+        ],
+        "errors": [],
+        "warnings": []
+    },
+    {
+        "name": "double quote escapes",
+        "content": "A=\"line1\\nline2\\tTab \\\"quoted\\\" back\\\\slash \\x \\$HOME \\`\"",
+        "entries": [
+            {
+                "key": "A",
+                "value": "line1\nline2\tTab \"quoted\" back\\slash \\x $HOME `",
+                "line": 1,
+                "secret": false
+            }
+        ],
+        "errors": [],
+        "warnings": []
+    },
+    {
+        "name": "multiline double",
+        "content": "KEY=\"-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----\"\nNEXT=1",
+        "entries": [
+            {
+                "key": "KEY",
+                "value": "-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----",
+                "line": 1,
+                "secret": true
+            },
+            {
+                "key": "NEXT",
+                "value": "1",
+                "line": 4,
+                "secret": false
+            }
+        ],
+        "errors": [],
+        "warnings": []
+    },
+    {
+        "name": "multiline single and backtick",
+        "content": "A='one\ntwo'\nB=`three\nfour`",
+        "entries": [
+            {
+                "key": "A",
+                "value": "one\ntwo",
+                "line": 1,
+                "secret": false
+            },
+            {
+                "key": "B",
+                "value": "three\nfour",
+                "line": 3,
+                "secret": false
+            }
+        ],
+        "errors": [],
+        "warnings": []
+    },
+    {
+        "name": "crlf and bom",
+        "content": "﻿A=1\r\nB=2\r\n",
+        "entries": [
+            {
+                "key": "A",
+                "value": "1",
+                "line": 1,
+                "secret": false
+            },
+            {
+                "key": "B",
+                "value": "2",
+                "line": 2,
+                "secret": false
+            }
+        ],
+        "errors": [],
+        "warnings": []
+    },
+    {
+        "name": "duplicate key keeps the last",
+        "content": "A=1\nB=2\nA=3",
+        "entries": [
+            {
+                "key": "B",
+                "value": "2",
+                "line": 2,
+                "secret": false
+            },
+            {
+                "key": "A",
+                "value": "3",
+                "line": 3,
+                "secret": false
+            }
+        ],
+        "errors": [],
+        "warnings": [
+            {
+                "line": 3,
+                "message": "A is defined more than once. The last value is used."
+            }
+        ]
+    },
+    {
+        "name": "errors",
+        "content": "no equals\n1BAD=x\nOK=1\nBAD-NAME=y",
+        "entries": [
+            {
+                "key": "OK",
+                "value": "1",
+                "line": 3,
+                "secret": false
+            }
+        ],
+        "errors": [
+            {
+                "line": 1,
+                "message": "Expected KEY=value."
+            },
+            {
+                "line": 2,
+                "message": "Invalid variable name. Use letters, digits and underscores, not starting with a digit."
+            },
+            {
+                "line": 4,
+                "message": "Invalid variable name. Use letters, digits and underscores, not starting with a digit."
+            }
+        ],
+        "warnings": []
+    },
+    {
+        "name": "unterminated",
+        "content": "A=\"open\nB=1",
+        "entries": [],
+        "errors": [
+            {
+                "line": 1,
+                "message": "Unterminated quoted value."
+            }
+        ],
+        "warnings": []
+    },
+    {
+        "name": "text after quote",
+        "content": "A=\"x\" trailing\nB=2",
+        "entries": [
+            {
+                "key": "A",
+                "value": "x",
+                "line": 1,
+                "secret": false
+            },
+            {
+                "key": "B",
+                "value": "2",
+                "line": 2,
+                "secret": false
+            }
+        ],
+        "errors": [],
+        "warnings": [
+            {
+                "line": 1,
+                "message": "Ignored text after the closing quote."
+            }
+        ]
+    },
+    {
+        "name": "secrets by name and value",
+        "content": "API_TOKEN=x\nDATABASE_URL=postgres://user:pass@localhost:5432/app\nREDIS_URL=redis://:pw@cache:6379\nPLAIN_URL=https://example.com/a@b\nGH=ghp_abcdefghijklmnopqrstuvwxyz0123456789\nNEXT_PUBLIC_API_KEY=pk\nAWS=AKIAABCDEFGHIJKLMNOP",
+        "entries": [
+            {
+                "key": "API_TOKEN",
+                "value": "x",
+                "line": 1,
+                "secret": true
+            },
+            {
+                "key": "DATABASE_URL",
+                "value": "postgres://user:pass@localhost:5432/app",
+                "line": 2,
+                "secret": true
+            },
+            {
+                "key": "REDIS_URL",
+                "value": "redis://:pw@cache:6379",
+                "line": 3,
+                "secret": true
+            },
+            {
+                "key": "PLAIN_URL",
+                "value": "https://example.com/a@b",
+                "line": 4,
+                "secret": false
+            },
+            {
+                "key": "GH",
+                "value": "ghp_abcdefghijklmnopqrstuvwxyz0123456789",
+                "line": 5,
+                "secret": true
+            },
+            {
+                "key": "NEXT_PUBLIC_API_KEY",
+                "value": "pk",
+                "line": 6,
+                "secret": false
+            },
+            {
+                "key": "AWS",
+                "value": "AKIAABCDEFGHIJKLMNOP",
+                "line": 7,
+                "secret": true
+            }
+        ],
+        "errors": [],
+        "warnings": []
+    },
+    {
+        "name": "unicode",
+        "content": "NAME=Zoë 🚀 # note",
+        "entries": [
+            {
+                "key": "NAME",
+                "value": "Zoë 🚀",
+                "line": 1,
+                "secret": false
+            }
+        ],
+        "errors": [],
+        "warnings": []
+    },
+    {
+        "name": "empty",
+        "content": "",
+        "entries": [],
+        "errors": [],
+        "warnings": []
+    }
+]

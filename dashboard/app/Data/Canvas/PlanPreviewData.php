@@ -20,6 +20,8 @@ final class PlanPreviewData extends Data
         public ?string $message = null,
         /** Worker processes and databases the plan suggests (import flow); null until ready. */
         public ?PlanSuggestionsData $suggestions = null,
+        /** What the server reported when it failed, for whoever wants to look closer. */
+        public ?string $detail = null,
     ) {}
 
     public static function unavailable(string $message): self

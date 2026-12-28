@@ -56,9 +56,11 @@ export function errorCopy(error: ErrorPage, signedIn: boolean): ErrorCopy {
             return {
                 tab: 'No access',
                 title: 'You don’t have access to this page',
-                text: signedIn
-                    ? 'Your role in this team doesn’t include it. A team owner or admin can change that.'
-                    : 'Sign in with an account that has access to it.',
+                text: error.instanceOwnerOnly
+                    ? 'Only an instance owner can open this page.'
+                    : signedIn
+                      ? 'Your role in this team doesn’t include it. A team owner or admin can change that.'
+                      : 'Sign in with an account that has access to it.',
             };
         case 'expired':
             return {

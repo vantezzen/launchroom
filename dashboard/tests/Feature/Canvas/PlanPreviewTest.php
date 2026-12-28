@@ -132,7 +132,8 @@ test('a failed plan or a missing branch is reported, not hidden', function (): v
 
     $this->actingAs($this->developer)->getJson(($this->url)())
         ->assertJsonPath('status', 'failed')
-        ->assertJsonPath('message', 'Detection failed: railpack could not plan');
+        ->assertJsonPath('message', 'launchroom doesn’t recognize an app in this folder. Set the folder or the commands in Build settings, or add a Dockerfile.')
+        ->assertJsonPath('detail', 'railpack could not plan');
 });
 
 test('previews are scoped to the team’s repositories', function (): void {
@@ -213,8 +214,24 @@ test('Retry after a failed plan starts a new task; a running one is kept', funct
     ppComplete($server, DaemonTask::query()->sole(), ['outcome' => 'failed', 'error' => 'internal_error (setup): buildkitd: not ready', 'failure' => ['class' => 'internal_error', 'step' => 'setup', 'retryable' => false]]);
     $this->actingAs($this->developer)->getJson(($this->url)())
         ->assertJsonPath('status', 'failed')
-        ->assertJsonPath('message', 'Detection failed: internal_error (setup): buildkitd: not ready');
+        ->assertJsonPath('message', 'The server couldn’t read the repository this time. Retry in a moment.')
+        ->assertJsonPath('detail', 'internal_error (setup): buildkitd: not ready');
 
     $this->actingAs($this->developer)->getJson(($this->url)().'&retry=1')->assertJsonPath('status', 'pending');
     expect(DaemonTask::query()->count())->toBe(2);
+});
+
+test('a PHP app shows PHP, not the Node.js that builds its assets', function (): void {
+    [$server] = Projects::server($this->team);
+
+    $this->actingAs($this->developer)->getJson(($this->url)())->assertJson(['status' => 'pending']);
+    ppComplete($server, DaemonTask::query()->sole(), ['outcome' => 'succeeded', 'plan' => ['durationMs' => 800, 'summary' => [
+        'builder' => 'railpack', 'builderReason' => 'preset', 'provider' => 'php', 'framework' => 'laravel',
+        'packages' => [['name' => 'node', 'version' => '22.11.0', 'source' => 'railpack default'], ['name' => 'php', 'version' => '8.4.1', 'source' => 'composer.json']],
+    ]]]);
+
+    $this->actingAs($this->developer)->getJson(($this->url)())
+        ->assertJsonPath('plan.framework', 'Laravel')
+        ->assertJsonPath('plan.runtime', 'PHP 8.4.1')
+        ->assertJsonPath('plan.runtimeSource', 'composer.json');
 });

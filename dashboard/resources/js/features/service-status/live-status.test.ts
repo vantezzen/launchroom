@@ -72,6 +72,7 @@ function snapshot(
             name: serviceId,
             logo: 'nextjs',
             status: entry,
+            canUndo: false,
             problem:
                 entry.state === 'failed' || entry.state === 'warning'
                     ? problem(serviceId)
@@ -130,6 +131,7 @@ describe('withLiveStatuses', () => {
                 name: 'web',
                 logo: 'nextjs',
                 status: nodes[0].status,
+                canUndo: false,
                 problem: null,
             },
         ];

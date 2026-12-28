@@ -12,6 +12,7 @@ parse_args() {
 		--harden) harden_option all ;;
 		--harden=*) harden_option "${1#--harden=}" ;;
 		--no-harden) harden_option none ;;
+		--recommended) RECOMMENDED=1 ;;
 		--verbose) VERBOSE=1 ;;
 		-h | --help) sed -n '2,/^set -eu$/p' "$0" 2>/dev/null | sed -e '$d' -e '/^# GENERATED/,/^#$/d' -e 's/^# \{0,1\}//'; exit 0 ;;
 		*) die "unknown option $1 (see --help)" ;;
@@ -20,6 +21,7 @@ parse_args() {
 	done
 	# A flag wins over LR_HARDEN.
 	[ -n "$HARDEN" ] || [ -z "${LR_HARDEN:-}" ] || harden_option "$LR_HARDEN"
+	recommended_apply
 }
 
 # check_root: on Linux the installer runs as root (D116), except for

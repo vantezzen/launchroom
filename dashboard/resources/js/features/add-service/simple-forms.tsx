@@ -1,7 +1,5 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { Check } from 'lucide-react';
-import { Logo } from '@/components/logo';
 import { OptionCards } from '@/components/patterns/option-cards';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -13,11 +11,29 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { parseArgv } from '@/lib/argv';
-import { cn } from '@/lib/utils';
+import { PortField, useImagePort } from '@/features/new-project/image-port';
 import { StoragePicker } from '@/features/storage/storage-picker';
+import { ConnectTo } from './connect-to';
+import type { Consumer } from './connect-to';
+import { EngineTiles } from './engine-tiles';
 import { Field, suggestName } from './fields';
+import { ProcessFields } from './process-fields';
+import {
+    isProcessComplete,
+    newProcess,
+    processProblems,
+} from './process-value';
+import { scheduleInput } from '@/features/service-settings/schedule-value';
 import type { SubmitService } from './types';
-import { ServiceGlyph } from '@/components/service-glyph';
+
+/** An app or image service a worker or cron job can run the image of. */
+export type ProcessParent = {
+    id: string;
+    name: string;
+    kind: 'app' | 'image';
+    /** Its glyph key ("laravel"), for the example command. */
+    logo?: string | null;
+};
 
 type FormProps = {
     submit: SubmitService;
@@ -26,21 +42,38 @@ type FormProps = {
 };
 
 /**
- * A prebuilt image: reference + port (mirrored and digest-pinned on deploy).
+ * A prebuilt image: reference and the port it declares (mirrored and digest-pinned on deploy).
  */
-export function ImageForm({ submit, processing, errors }: FormProps) {
+export function ImageForm({
+    submit,
+    processing,
+    errors,
+    project,
+}: FormProps & {
+    /** Whose registry sign-ins read the image. */
+    project: string;
+}) {
     const [image, setImage] = useState('');
     const [name, setName] = useState('');
     const [nameTouched, setNameTouched] = useState(false);
-    const [port, setPort] = useState('');
+    const { port, pending, parsed, problem, field } = useImagePort(
+        image,
+        project,
+    );
+    const ready = parsed !== null && !pending && problem === null;
 
     const onSubmit = (event: FormEvent) => {
         event.preventDefault();
+
+        if (!ready || port === undefined) {
+            return;
+        }
+
         submit({
             kind: 'image',
             name: name || suggestName(image),
             image,
-            port: port === '' ? null : Number(port),
+            port,
         });
     };
 
@@ -68,43 +101,23 @@ export function ImageForm({ submit, processing, errors }: FormProps) {
                     }}
                 />
             </Field>
-            <div className="grid gap-4 sm:grid-cols-2">
-                <Field
+            <Field id="add-image-name" label="Service name" error={errors.name}>
+                <Input
                     id="add-image-name"
-                    label="Service name"
-                    error={errors.name}
-                >
-                    <Input
-                        id="add-image-name"
-                        required
-                        maxLength={63}
-                        value={name}
-                        onChange={(event) => {
-                            setName(event.target.value);
-                            setNameTouched(true);
-                        }}
-                    />
-                </Field>
-                <Field
-                    id="add-image-port"
-                    label="Port"
-                    helper="Leave empty for a background process."
-                    error={errors.port}
-                >
-                    <Input
-                        id="add-image-port"
-                        inputMode="numeric"
-                        value={port}
-                        placeholder="80"
-                        className="tabular-nums"
-                        onChange={(event) =>
-                            setPort(event.target.value.replace(/\D/g, ''))
-                        }
-                    />
-                </Field>
-            </div>
+                    required
+                    maxLength={63}
+                    value={name}
+                    onChange={(event) => {
+                        setName(event.target.value);
+                        setNameTouched(true);
+                    }}
+                />
+            </Field>
+            {parsed && (
+                <PortField {...field} id="add-image-port" error={errors.port} />
+            )}
             <div className="flex justify-end">
-                <Button type="submit" disabled={processing || image === ''}>
+                <Button type="submit" disabled={processing || !ready}>
                     Add service
                 </Button>
             </div>
@@ -127,7 +140,7 @@ export function DatabaseForm({
     /** The flavour picked when the form opens (the design gallery). */
     initialFlavour?: App.Enums.DatabaseFlavour;
     /** Services that can use the new database ("Connect it to…"). */
-    consumers?: { id: string; name: string; logo: string }[];
+    consumers?: Consumer[];
 }) {
     const [connectTo, setConnectTo] = useState<string[]>(() =>
         consumers.length === 1 ? [consumers[0].id] : [],
@@ -172,45 +185,18 @@ export function DatabaseForm({
         <form onSubmit={onSubmit} className="flex flex-col gap-6">
             <fieldset className="grid gap-2">
                 <legend className="mb-2 type-label">Engine</legend>
-                <div
-                    role="radiogroup"
-                    className="grid grid-cols-2 gap-3 sm:grid-cols-3"
-                >
-                    {engines.map((option) => (
-                        <button
-                            key={option.engine}
-                            type="button"
-                            role="radio"
-                            aria-checked={engine?.engine === option.engine}
-                            onClick={() => {
-                                setEngine(option);
-                                setVersion(option.defaultVersion);
-                                setFlavour('');
-                                if (!nameTouched) {
-                                    setName(option.engine);
-                                }
-                            }}
-                            className={cn(
-                                'flex min-h-24 flex-col items-center justify-center gap-2.5 rounded-xl border bg-card p-4 text-center transition-[border-color,box-shadow] duration-fast focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none',
-                                engine?.engine === option.engine
-                                    ? 'border-foreground shadow-[0_0_0_0.5px_var(--foreground)]'
-                                    : 'hover:border-border-strong',
-                            )}
-                        >
-                            <ServiceGlyph logo={option.engine} />
-                            <span className="flex flex-col gap-0.5">
-                                <span className="type-label">
-                                    {option.label}
-                                </span>
-                                {option.tagline && (
-                                    <span className="type-small text-muted-foreground">
-                                        {option.tagline}
-                                    </span>
-                                )}
-                            </span>
-                        </button>
-                    ))}
-                </div>
+                <EngineTiles
+                    engines={engines}
+                    value={engine?.engine ?? null}
+                    onChange={(option) => {
+                        setEngine(option);
+                        setVersion(option.defaultVersion);
+                        setFlavour('');
+                        if (!nameTouched) {
+                            setName(option.engine);
+                        }
+                    }}
+                />
             </fieldset>
             {engine && engine.flavours.length > 0 && (
                 <fieldset className="grid gap-2">
@@ -297,64 +283,13 @@ export function DatabaseForm({
                 onChange={setStorage}
                 error={errors.storage}
             />
-            {consumers.length > 0 && (
-                <fieldset className="grid gap-2">
-                    <legend className="mb-1 type-label">Connect it to…</legend>
-                    <p className="-mt-1 mb-1 type-small text-muted-foreground">
-                        The services you pick get its connection variables with
-                        the next deploy.
-                    </p>
-                    <div className="flex flex-wrap gap-2">
-                        {consumers.map((consumer) => {
-                            const checked = connectTo.includes(consumer.id);
-
-                            return (
-                                <button
-                                    key={consumer.id}
-                                    type="button"
-                                    role="checkbox"
-                                    aria-checked={checked}
-                                    onClick={() =>
-                                        setConnectTo((current) =>
-                                            checked
-                                                ? current.filter(
-                                                      (id) =>
-                                                          id !== consumer.id,
-                                                  )
-                                                : [...current, consumer.id],
-                                        )
-                                    }
-                                    className={cn(
-                                        'inline-flex h-9 items-center gap-2 rounded-full border bg-card pr-3 pl-1.5 type-label transition-[border-color,box-shadow] duration-fast focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none',
-                                        checked
-                                            ? 'border-foreground shadow-[0_0_0_0.5px_var(--foreground)]'
-                                            : 'text-muted-foreground hover:border-border-strong',
-                                    )}
-                                >
-                                    <Logo
-                                        kind={consumer.logo}
-                                        name={consumer.name}
-                                        size={20}
-                                        decorative
-                                    />
-                                    {consumer.name}
-                                    {checked && (
-                                        <Check
-                                            aria-hidden="true"
-                                            className="size-3.5"
-                                        />
-                                    )}
-                                </button>
-                            );
-                        })}
-                    </div>
-                    {(errors.connectTo ?? errors['connectTo.0']) && (
-                        <p className="type-small text-status-error">
-                            {errors.connectTo ?? errors['connectTo.0']}
-                        </p>
-                    )}
-                </fieldset>
-            )}
+            <ConnectTo
+                consumers={consumers}
+                value={connectTo}
+                onChange={setConnectTo}
+                helper="The services you pick get its connection variables with the next deploy."
+                errors={errors}
+            />
             <p className="max-w-[60ch] type-small text-muted-foreground">
                 Credentials are generated per environment and stored as secrets.
                 {consumers.length > 0
@@ -375,7 +310,8 @@ export function DatabaseForm({
 
 /**
  * A worker or cron: the image of an app service with its own command. A cron
- * may also run the image of an image service (D152).
+ * may also run the image of an image service (D152); its schedule is chosen
+ * here and saved with it (D185).
  */
 export function ProcessForm({
     kind,
@@ -386,7 +322,7 @@ export function ProcessForm({
     defaultParent = null,
 }: FormProps & {
     kind: 'worker' | 'cron';
-    parents: { id: string; name: string; kind: 'app' | 'image' }[];
+    parents: ProcessParent[];
     defaultParent?: string | null;
 }) {
     const [parent, setParent] = useState(
@@ -394,44 +330,56 @@ export function ProcessForm({
             parents[0]?.id ??
             '',
     );
-    const [name, setName] = useState(
-        kind === 'worker' ? 'worker' : 'scheduler',
-    );
-    const [command, setCommand] = useState('');
-    const [commandError, setCommandError] = useState<string | null>(null);
+    const [value, setValue] = useState(() => newProcess(kind));
     const chosen = parents.find((item) => item.id === parent);
+    const complete = isProcessComplete(value);
+    // Said while typing; what is only missing is said by the disabled button.
+    const unclosed = parseArgv(value.command) === null;
 
     if (parents.length === 0) {
         return (
             <p className="max-w-[60ch] type-body text-muted-foreground">
                 {kind === 'worker'
-                    ? 'Workers run the image of an app built from a repository. Add a GitHub repository first.'
-                    : 'A cron runs the image of an app or image service with its own command. Add one first.'}
+                    ? 'Workers run the image of an app built from a repository. Add a Git repository first.'
+                    : 'A cron job runs the image of an app or image service with its own command. Add one first.'}
             </p>
         );
     }
 
     const onSubmit = (event: FormEvent) => {
         event.preventDefault();
-        const argv = parseArgv(command);
 
-        if (argv === null || argv.length === 0) {
-            setCommandError(
-                argv === null
-                    ? 'A quote is not closed.'
-                    : 'Enter the command to run.',
-            );
-
+        if (!complete) {
             return;
         }
 
-        setCommandError(null);
-        submit({ kind, name, parentServiceId: parent, startCommand: argv });
+        submit({
+            kind,
+            name: value.name,
+            parentServiceId: parent,
+            startCommand: parseArgv(value.command),
+            schedule:
+                kind === 'cron' ? scheduleInput(value.schedule) : undefined,
+        });
     };
 
     return (
         <form onSubmit={onSubmit} className="flex flex-col gap-6">
-            <div className="grid gap-4 sm:grid-cols-2">
+            <ProcessFields
+                id="add-process"
+                value={value}
+                onChange={setValue}
+                framework={chosen?.logo}
+                image={chosen?.kind === 'image'}
+                autoFocus
+                errors={{
+                    name: errors.name,
+                    command: unclosed
+                        ? processProblems(value).command
+                        : errors.startCommand,
+                    schedule: errors['schedule.cron'] ?? errors.schedule,
+                }}
+            >
                 <Field
                     id="add-process-parent"
                     label={kind === 'worker' ? 'App' : 'Runs the image of'}
@@ -453,53 +401,20 @@ export function ProcessForm({
                         </SelectContent>
                     </Select>
                 </Field>
-                <Field
-                    id="add-process-name"
-                    label="Service name"
-                    error={errors.name}
-                >
-                    <Input
-                        id="add-process-name"
-                        required
-                        maxLength={63}
-                        value={name}
-                        onChange={(event) => setName(event.target.value)}
-                    />
-                </Field>
-            </div>
-            <Field
-                id="add-process-command"
-                label="Command"
-                helper={
-                    kind === 'worker'
-                        ? 'Runs without a shell, e.g. php artisan queue:work --tries=3.'
-                        : chosen?.kind === 'image'
-                          ? 'Runs without a shell in a new container of the image, after its entrypoint, like a Compose command. Set when it runs under Settings → Schedule. Without a schedule, the command runs continuously.'
-                          : 'Runs without a shell, e.g. php artisan schedule:run. Set when it runs under Settings → Schedule. Without a schedule, the command runs continuously.'
-                }
-                error={commandError ?? errors.startCommand}
-            >
-                <Input
-                    id="add-process-command"
-                    required
-                    autoFocus
-                    spellCheck={false}
-                    value={command}
-                    className="font-mono text-[13px]"
-                    placeholder={
-                        kind === 'worker'
-                            ? 'php artisan queue:work'
-                            : 'php artisan schedule:run'
-                    }
-                    onChange={(event) => setCommand(event.target.value)}
-                />
-            </Field>
-            <div className="flex justify-end">
+            </ProcessFields>
+            <div className="flex flex-wrap items-center justify-end gap-3">
+                {kind === 'cron' &&
+                    value.command !== '' &&
+                    value.schedule === undefined && (
+                        <p className="type-small text-muted-foreground">
+                            Choose when it runs.
+                        </p>
+                    )}
                 <Button
                     type="submit"
-                    disabled={processing || parent === '' || command === ''}
+                    disabled={processing || parent === '' || !complete}
                 >
-                    Add {kind}
+                    {kind === 'worker' ? 'Add worker' : 'Add cron job'}
                 </Button>
             </div>
         </form>

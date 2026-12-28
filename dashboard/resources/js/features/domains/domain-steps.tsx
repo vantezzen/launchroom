@@ -108,9 +108,17 @@ export function certificateStep(domain: Domain, dnsOk: boolean): Step {
         };
     }
 
+    if (cert.status === 'pending' && !dnsOk) {
+        return {
+            state: 'idle',
+            title: 'Waiting for DNS',
+            detail: 'Issued once DNS points here',
+        };
+    }
+
     if (cert.status === 'pending') {
         return {
-            state: dnsOk ? 'progress' : 'idle',
+            state: 'progress',
             title: 'Being issued',
             detail: cert.error
                 ? `Last try: ${cert.error}`
@@ -168,6 +176,7 @@ export function overall(
     domain: Domain,
     dns: Step,
     cert: Step,
+    noPort = false,
 ): { state: StatusState; label: string } {
     if (domain.staged) {
         return { state: 'staged', label: 'With the next deploy' };
@@ -191,6 +200,10 @@ export function overall(
 
     if (cert.state !== 'active') {
         return { state: cert.state, label: cert.title };
+    }
+
+    if (noPort) {
+        return { state: 'warning', label: 'No port set' };
     }
 
     return { state: 'active', label: 'Live' };
@@ -297,9 +310,27 @@ function DomainPathStep({
 
 export function edgeStep({
     edges,
+    noPort = false,
+    staged = false,
 }: {
     edges: App.Data.Canvas.EdgeServerData[];
+    /** The service has no port to send requests to. */
+    noPort?: boolean;
+    /** The domain isn't routed before the next deploy. */
+    staged?: boolean;
 }): Step {
+    if (noPort && edges.length > 0) {
+        return {
+            state: 'warning',
+            title: 'No port set',
+            detail: 'Visitors get an error',
+        };
+    }
+
+    if (staged && edges.length > 0) {
+        return { state: 'staged', title: 'With the next deploy' };
+    }
+
     return edges.length === 0
         ? {
               state: 'warning',
@@ -338,7 +369,10 @@ function count(n: number, one: string, many: string): string {
  * live" only when each is; otherwise what isn't, worst first: "1 needs a
  * look", "1 waits for DNS", "HTTPS pending for 1 domain".
  */
-export function summarizeDomains(domains: Domain[]): DomainSummary {
+export function summarizeDomains(
+    domains: Domain[],
+    noPort = false,
+): DomainSummary {
     const states = domains.map((domain) => {
         const dns = dnsStep(domain);
 
@@ -346,6 +380,7 @@ export function summarizeDomains(domains: Domain[]): DomainSummary {
             domain,
             dns,
             certificateStep(domain, dns.state === 'active'),
+            noPort && domain.redirect === null,
         );
     });
     const by = (label: string) =>
@@ -354,6 +389,7 @@ export function summarizeDomains(domains: Domain[]): DomainSummary {
     const dns = by('Waiting for DNS');
     const https = by('HTTPS pending');
     const renewal = by('Renewal overdue');
+    const port = by('No port set');
     const staged = states.filter((s) => s.state === 'staged').length;
     const live = states.filter((s) => s.state === 'active').length;
     const parts = [
@@ -373,6 +409,13 @@ export function summarizeDomains(domains: Domain[]): DomainSummary {
                   https,
                   'HTTPS pending for {n} domain',
                   'HTTPS pending for {n} domains',
+              )
+            : null,
+        port > 0
+            ? count(
+                  port,
+                  '{n} has no port to send visitors to',
+                  '{n} have no port to send visitors to',
               )
             : null,
         staged > 0

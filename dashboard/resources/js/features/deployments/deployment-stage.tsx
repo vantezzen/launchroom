@@ -22,6 +22,7 @@ import { cn } from '@/lib/utils';
 import { show as deploymentShow } from '@/routes/deployments';
 import { show as serverPage } from '@/routes/servers';
 import { refName } from './deployment-ref';
+import { deploymentNoun } from './format';
 import { stepRows } from './steps';
 import type { StepRow } from './steps';
 import { formatDuration, relativeTime, plural } from '@/lib/format';
@@ -282,8 +283,6 @@ function StoryCaption({
                             <DeploymentLink
                                 detail={detail}
                                 target={detail.supersededBy}
-                                fallback="a newer deployment"
-                                sameCommit="a redeploy"
                             />
                         </>
                     ) : (
@@ -324,19 +323,21 @@ function StoryCaption({
 
 /**
  * Another deployment of this service as a link: its short sha, or, when it
- * built the same commit, `sameCommit` words with its time ("a redeploy 13
+ * built the same commit, what started it with its time ("a rollback 13
  * hours ago"), so a redeploy never reads as replacing itself.
  */
 function DeploymentLink({
     detail,
     target,
-    fallback,
-    sameCommit,
+    fallback = deploymentNoun(target.trigger),
+    sameCommit = fallback,
 }: {
     detail: Detail;
     target: App.Data.Deployments.DeploymentRefData;
-    fallback: string;
-    sameCommit: string;
+    /** Its name without a commit; by default what started it ("a rollback"). */
+    fallback?: string;
+    /** The same for the same commit, followed by its time. */
+    sameCommit?: string;
 }) {
     const name = refName(detail.deployment, target);
 

@@ -48,7 +48,7 @@ connect() {
 # already: the new compose file and settings, and a restart.
 update_enrolled() {
 	if [ -n "${LR_JOIN_TOKEN:-}" ] && [ "${LR_BUNDLE_VERIFIED:-}" != 1 ]; then
-		say "this server is already connected to this launchroom, so the join token was not used. Adding it to another team comes in a later update."
+		say "this server is already connected to this launchroom, so the join token was not used. A server belongs to one team."
 	fi
 	say "this server is already enrolled; updating and restarting launchroomd only."
 	run dc up -d --remove-orphans || die "could not restart launchroomd (see above)."

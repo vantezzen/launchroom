@@ -35,6 +35,7 @@ function team(
                 'fix',
             ].includes(value),
             locked: value === 'read',
+            chosenByName: false,
         })),
     };
 }

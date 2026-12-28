@@ -23,10 +23,14 @@ use Tests\Support\Projects;
 
 beforeEach(fn () => Projects::useTestKek());
 
-/** @return list<string> */
+/**
+ * What full access means: everything but what is chosen by name (D182).
+ *
+ * @return list<string>
+ */
 function allAbilityValues(): array
 {
-    return ApiAbility::values();
+    return array_values(array_diff(ApiAbility::values(), ['databases:connect']));
 }
 
 test('a full-access token from Settings records the flag and lists every ability', function (): void {
@@ -83,7 +87,7 @@ test('full access includes abilities added after the token was created', functio
     $token = ApiToken::query()->where('full_access', true)->sole();
 
     foreach (ApiAbility::cases() as $ability) {
-        expect($token->hasAbility($ability))->toBeTrue();
+        expect($token->hasAbility($ability))->toBe($ability !== ApiAbility::DatabasesConnect);
     }
 });
 

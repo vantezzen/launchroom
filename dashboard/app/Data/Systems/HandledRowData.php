@@ -16,7 +16,7 @@ use Spatie\LaravelData\Data;
 final class HandledRowData extends Data
 {
     public function __construct(
-        /** backups | certificates | security_updates | recoveries | hardening | watchdog | cpu */
+        /** backups | alerts | updates | certificates | security_updates | recoveries | hardening | watchdog | cpu */
         public string $key,
         public string $title,
         public string $sentence,

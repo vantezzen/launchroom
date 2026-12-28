@@ -39,7 +39,12 @@ import {
     deploymentUrl,
 } from './deployment-actions';
 import { DeploymentLink } from './deployment-link';
-import { ROLLBACK_CONSEQUENCE, RollbackRows } from './rollback-rows';
+import { comparePromoteHref } from './compare-promote';
+import {
+    ROLLBACK_CONSEQUENCE,
+    RollbackRows,
+    rollbackTitle,
+} from './rollback-rows';
 import { deploymentLogsHref } from './related-cards';
 import {
     branchName,
@@ -543,6 +548,11 @@ function DeploymentRow({
                         deployment.durationSeconds !== null &&
                         formatDuration(deployment.durationSeconds)}
                 </MetaLine>
+                {deployment.note && (
+                    <p className="truncate type-small text-muted-foreground">
+                        {deployment.note}
+                    </p>
+                )}
                 {failure && (
                     <p className="truncate type-small text-status-error">
                         {failure}
@@ -715,7 +725,7 @@ function StoppedNote({
 
 /**
  * Roll back on hover for compact rows (wide panels; phones use the menu)
- * and the `⋯` menu: open, roll back, redeploy this version.
+ * and the `⋯` menu: open, compare and promote, roll back, redeploy this commit.
  */
 function RowMenu({
     deployment,
@@ -730,8 +740,6 @@ function RowMenu({
     onAction: (action: PendingAction) => void;
     rollbackOnHover: boolean;
 }) {
-    const sha = shortSha(deployment.commitSha);
-
     if (!canDeploy) {
         return <span />;
     }
@@ -740,7 +748,7 @@ function RowMenu({
         <div className="relative z-10 flex shrink-0 items-start gap-1">
             {rollbackOnHover && deployment.canRollback && (
                 <ConfirmPopover
-                    title={`Roll back to ${sha ?? 'this deployment'}?`}
+                    title={rollbackTitle(deployment)}
                     body={
                         <RollbackRows
                             current={live}
@@ -748,7 +756,7 @@ function RowMenu({
                             deployment={deploymentArgs(deployment)}
                         />
                     }
-                    consequence={`${ROLLBACK_CONSEQUENCE} New pushes to production wait until you resume auto-deploy.`}
+                    consequence={ROLLBACK_CONSEQUENCE}
                     confirmLabel="Roll back"
                     onConfirm={() =>
                         router.post(
@@ -789,6 +797,13 @@ function RowMenu({
                             Open deployment
                         </Link>
                     </DropdownMenuItem>
+                    {deployment.canCompare && (
+                        <DropdownMenuItem asChild>
+                            <Link href={comparePromoteHref(deployment)}>
+                                Compare & promote
+                            </Link>
+                        </DropdownMenuItem>
+                    )}
                     {deployment.canRollback && (
                         <DropdownMenuItem
                             onSelect={() =>
@@ -808,7 +823,9 @@ function RowMenu({
                                 onAction({ kind: 'redeploy', deployment })
                             }
                         >
-                            Redeploy this version
+                            {deployment.commitSha
+                                ? 'Redeploy this commit'
+                                : 'Redeploy'}
                         </DropdownMenuItem>
                     )}
                     {!isInProgress(deployment.status) &&

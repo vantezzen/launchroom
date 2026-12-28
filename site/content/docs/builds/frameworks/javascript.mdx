@@ -62,7 +62,8 @@ Express, Fastify, Hono, Koa and Nest apps, and any other app with a `package.jso
 ## Static sites
 
 Vite, Create React App, Angular and static Astro or Next.js exports build to files. launchroom serves them from your
-edge servers without a container: see [static sites](/docs/builds/static-sites).
+edge servers without a container: see [static sites](/docs/builds/static-sites). Functions in `api/` or
+`netlify/functions` [don't run](/docs/builds/static-sites#functions-dont-run) there.
 
 - Hashed assets (`/assets/`, `/_astro/`, `/_next/static/`, `/static/js|css|media/`) are cached for a year. Everything else is revalidated on each visit.
 - Single-page apps fall back to `index.html`. Multi-page sites (Astro, Next.js export, Gatsby) answer unknown paths with their `404.html` and a 404 status.

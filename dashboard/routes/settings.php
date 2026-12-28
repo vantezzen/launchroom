@@ -2,11 +2,13 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Settings\AddressProofController;
 use App\Http\Controllers\Settings\AuditSinkController;
 use App\Http\Controllers\Settings\AuditVerificationController;
 use App\Http\Controllers\Settings\ClientCertificatesController;
 use App\Http\Controllers\Settings\ControlPlaneMoveController;
 use App\Http\Controllers\Settings\DashboardDomainController;
+use App\Http\Controllers\Settings\EmailSettingsController;
 use App\Http\Controllers\Settings\InstanceSecurityController;
 use App\Http\Controllers\Settings\NetworkSettingsController;
 use App\Http\Controllers\Settings\ProfileController;
@@ -33,6 +35,10 @@ Route::middleware(['auth'])->group(function (): void {
         ->where('hash', '[0-9a-f]{64}')
         ->middleware(['signed', 'throttle:6,1'])
         ->name('profile.email.confirm');
+    // Confirms the address of an account from a copied invitation link (docs/09 R10).
+    Route::post('settings/profile/email/proof', [AddressProofController::class, 'store'])
+        ->middleware('throttle:6,1')
+        ->name('address-proof.store');
 });
 
 Route::middleware(['auth', 'verified'])->group(function (): void {
@@ -79,6 +85,18 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     // Settings → Network, the private network and public
     // traffic & certificates on one page (actions stay on servers/mesh/*, servers/ingress/*).
     Route::get('settings/network', [NetworkSettingsController::class, 'edit'])->name('network-settings.edit');
+
+    // Settings → Email (D175): how this launchroom sends mail.
+    Route::get('settings/email', [EmailSettingsController::class, 'edit'])->name('email-settings.edit');
+    Route::put('settings/email', [EmailSettingsController::class, 'update'])
+        ->middleware('throttle:10,1')
+        ->name('email-settings.update');
+    Route::delete('settings/email', [EmailSettingsController::class, 'destroy'])
+        ->middleware('throttle:10,1')
+        ->name('email-settings.destroy');
+    Route::post('settings/email/test', [EmailSettingsController::class, 'test'])
+        ->middleware('throttle:6,1')
+        ->name('email-settings.test');
 
     // Settings → Dashboard domain (docs/05 §4.1): the dashboard at its own domain.
     Route::get('settings/dashboard-domain', [DashboardDomainController::class, 'edit'])->name('dashboard-domain.edit');

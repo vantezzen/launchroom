@@ -1,9 +1,6 @@
 package state
 
-import (
-	"slices"
-	"strings"
-)
+import "strings"
 
 // ---- Claims: which server uses a volume on a storage several servers reach ----
 //
@@ -101,16 +98,36 @@ func (w *WorkloadSpec) OnlyWriter() string {
 }
 
 // engineImages are the images of managed databases, whatever registry
-// mirrors them.
-var engineImages = []string{
-	"/library/postgres", "/pgvector/pgvector", "/postgis/postgis", "/library/mysql", "/library/mariadb", "/library/redis", "/valkey/valkey",
-	"/library/mongo", "/clickhouse/clickhouse-server", "/getmeili/meilisearch", "/versity/versitygw",
+// mirrors them, and their engine ("" for a Bucket's).
+var engineImages = map[string]DatabaseEngine{
+	"/library/postgres": EnginePostgres, "/pgvector/pgvector": EnginePostgres, "/postgis/postgis": EnginePostgres,
+	"/library/mysql": EngineMySQL, "/library/mariadb": EngineMariaDB, "/library/redis": EngineRedis, "/valkey/valkey": EngineValkey,
+	"/library/mongo": EngineMongoDB, "/clickhouse/clickhouse-server": EngineClickHouse, "/getmeili/meilisearch": EngineMeilisearch,
+	"/versity/versitygw": "",
 }
 
 // EngineImage reports whether the workload runs a database's or a Bucket's own image. A
 // managed one with a command of its own has none of OnlyWriter's settings.
 func (w *WorkloadSpec) EngineImage() bool {
-	return slices.ContainsFunc(engineImages, func(i string) bool { return strings.HasSuffix(w.Image.Repository(), i) })
+	_, ok := w.engineOfImage()
+	return ok
+}
+
+// Engine is the database engine whose own image the workload runs ("" for
+// anything else).
+func (w *WorkloadSpec) Engine() DatabaseEngine {
+	e, _ := w.engineOfImage()
+	return e
+}
+
+func (w *WorkloadSpec) engineOfImage() (DatabaseEngine, bool) {
+	repo := w.Image.Repository()
+	for i, e := range engineImages {
+		if strings.HasSuffix(repo, i) {
+			return e, true
+		}
+	}
+	return "", false
 }
 
 func checkEpoch(e *errs, p string, epoch int64) {

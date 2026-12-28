@@ -12,6 +12,7 @@ use App\Contracts\PublicDnsResolver;
 use App\Contracts\SmtpProbe;
 use App\Drivers\DatabaseEngines\DatabaseEngines;
 use App\Drivers\StorageEngines\StorageEngines;
+use App\Http\Errors\ErrorPageRenderer;
 use App\Http\Routing\TeamScopedBindings;
 use App\Models\Connection;
 use App\Models\DaemonTask;
@@ -43,9 +44,11 @@ use App\Services\Http\SystemDnsResolver;
 use App\Services\Http\UrlGuard;
 use App\Services\Images\RegistryImageDigestResolver;
 use App\Services\Instance\DashboardOrigin;
+use App\Services\Mail\InstanceMailManager;
 use App\Services\Realtime\ReverbApplications;
 use App\Support\Network\OwnNetworks;
 use Carbon\CarbonImmutable;
+use Illuminate\Auth\Access\Response as AccessResponse;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Contracts\Container\Container;
@@ -54,6 +57,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Http\Request;
+use Illuminate\Mail\MailManager;
 use Illuminate\Mail\Markdown;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
@@ -114,6 +118,8 @@ final class AppServiceProvider extends ServiceProvider
         $this->app->bind(ImageDigestResolver::class, RegistryImageDigestResolver::class);
         $this->app->bind(PublicDnsResolver::class, UdpDnsResolver::class);
         $this->app->bind(DnsZoneResolver::class, UdpDnsResolver::class);
+        // Mail follows Settings → Email, then .env (D175).
+        $this->app->extend('mail.manager', static fn (MailManager $manager, Application $app): InstanceMailManager => new InstanceMailManager($app));
         // Refs the GitHub polling fallback watches (docs/06 §2).
         $this->app->bind(TrackedRefs::class, ServiceTrackedRefs::class);
     }
@@ -125,7 +131,7 @@ final class AppServiceProvider extends ServiceProvider
         TeamScopedBindings::register();
 
         // Instance-level settings (platform domain, first-run checklist): instance owners.
-        Gate::define('manageInstance', static fn (User $user): bool => $user->is_instance_owner === true);
+        Gate::define('manageInstance', static fn (User $user): AccessResponse => $user->is_instance_owner === true ? AccessResponse::allow() : AccessResponse::deny(code: ErrorPageRenderer::INSTANCE_OWNER_ONLY));
         // Get started (D117): instance owners, and whoever may add servers to the team.
         Gate::define('onboard', static fn (User $user, ?Team $team = null): bool => $user->is_instance_owner === true
             || ($team instanceof Team && Gate::forUser($user)->allows('create', [Server::class, $team])));

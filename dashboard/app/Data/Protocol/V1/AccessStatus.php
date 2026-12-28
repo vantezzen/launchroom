@@ -34,6 +34,9 @@ final class AccessStatus extends Data
         public array|null|Optional $certificate = new Optional,
         #[Max(63)]
         public string|Optional $database = new Optional,
+        /** How many connections the role of a database opened with a token may hold at once. */
+        #[Min(1), Max(32)]
+        public int|Optional $connectionLimit = new Optional,
         #[Max(4)]
         public array|Optional $privateAddresses = new Optional,
         public bool|Optional $behindNat = new Optional,

@@ -41,10 +41,7 @@ import RobotTokenStates from '@/features/design-gallery/robot-token-states';
 import AiAgentStates from '@/features/design-gallery/ai-agent-states';
 import { DomainVariableStates } from '@/features/design-gallery/domain-variable-states';
 import ErrorStates from '@/features/design-gallery/error-states';
-import {
-    AnalyticsEmptyStates,
-    OnboardingProgressStates,
-} from '@/features/design-gallery/onboarding-analytics-states';
+import { AnalyticsEmptyStates } from '@/features/design-gallery/onboarding-analytics-states';
 import SecurityStates from '@/features/design-gallery/security-states';
 import ShellStates from '@/features/design-gallery/shell-states';
 import StatusStates from '@/features/design-gallery/status-states';
@@ -766,10 +763,6 @@ export default function DesignSheet() {
 
                 <Section title="AI agents" id="ai-agents">
                     <AiAgentStates />
-                </Section>
-
-                <Section title="Get started progress">
-                    <OnboardingProgressStates />
                 </Section>
 
                 <Section title={w2OnboardingTitle} id="w2-get-started">

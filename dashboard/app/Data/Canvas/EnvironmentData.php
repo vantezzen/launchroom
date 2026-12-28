@@ -23,6 +23,8 @@ final class EnvironmentData extends Data
         public bool $autoDeployPaused = false,
         /** Runtime log retention is on (docs/08 §12): otherwise logs are live only. */
         public bool $keepsRuntimeLogs = false,
+        /** For how many days (null: live only). */
+        public ?int $runtimeLogDays = null,
     ) {}
 
     public static function fromEnvironment(Environment $environment): self
@@ -35,7 +37,8 @@ final class EnvironmentData extends Data
             $environment->triggers->branch,
             $environment->triggers->tagPattern,
             $environment->auto_deploy_paused,
-            $environment->runtime_log_retention_days !== null,
+            $environment->retainsRuntimeLogs(),
+            $environment->runtime_log_retention_days,
         );
     }
 }

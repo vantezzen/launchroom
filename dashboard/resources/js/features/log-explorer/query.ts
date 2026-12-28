@@ -19,6 +19,8 @@ type LogQuery = {
     filters: QueryFilter[];
     /** Free-text terms; quoted phrases stay one term. Lowercase. */
     text: string[];
+    /** Terms after a `-`: lines that contain one are left out. Lowercase. */
+    excluded: string[];
 };
 
 const LEVEL_ALIASES: Record<string, LogLevel> = {
@@ -33,7 +35,7 @@ const LEVEL_ALIASES: Record<string, LogLevel> = {
 
 function tokenize(input: string): string[] {
     const tokens: string[] = [];
-    const pattern = /(-?[a-z]+:"[^"]*"?|-?[a-z]+:\S+|"[^"]*"?|\S+)/gi;
+    const pattern = /(-?[a-z]+:"[^"]*"?|-?[a-z]+:\S+|-?"[^"]*"?|\S+)/gi;
 
     for (const match of input.matchAll(pattern)) {
         tokens.push(match[0]);
@@ -48,12 +50,15 @@ function unquote(value: string): string {
 
 /**
  * Parses `service:api -level:debug "connection refused" timeout` into
- * filters and text terms. Unknown keys and empty values stay text, so the
+ * filters and text terms; `-timeout` or `-"connection refused"` excludes.
+ * Quoted, a leading minus is text (`"-1"`), as is a double one (`--force`).
+ * Unknown keys and empty values stay text, so the
  * parser never loses what the user typed.
  */
 export function parseLogQuery(input: string): LogQuery {
     const filters: QueryFilter[] = [];
     const text: string[] = [];
+    const excluded: string[] = [];
 
     for (const token of tokenize(input)) {
         const match = /^(-?)([a-z]+):(.+)$/i.exec(token);
@@ -78,14 +83,17 @@ export function parseLogQuery(input: string): LogQuery {
             }
         }
 
-        const term = unquote(token).trim().toLowerCase();
+        const negated = /^-[^-]/.test(token);
+        const term = unquote(negated ? token.slice(1) : token)
+            .trim()
+            .toLowerCase();
 
         if (term !== '') {
-            text.push(term);
+            (negated ? excluded : text).push(term);
         }
     }
 
-    return { filters, text };
+    return { filters, text, excluded };
 }
 
 /** Inverse of `parseLogQuery` (normalised): used when chips or the rail change the query. */
@@ -97,7 +105,13 @@ export function serializeLogQuery(query: LogQuery): string {
             (filter) =>
                 `${filter.negated ? '-' : ''}${filter.key}:${quote(filter.value)}`,
         ),
-        ...query.text.map(quote),
+        // A term that starts with a minus keeps its quotes, or it would exclude.
+        ...query.text.map((term) =>
+            term.startsWith('-') ? `"${term}"` : quote(term),
+        ),
+        ...query.excluded.map((term) =>
+            term.startsWith('-') ? `-"${term}"` : `-${quote(term)}`,
+        ),
     ].join(' ');
 }
 
@@ -159,6 +173,7 @@ export function keepOnly(input: string, keys: QueryKey[]): string {
     return serializeLogQuery({
         filters: query.filters.filter((filter) => keys.includes(filter.key)),
         text: [],
+        excluded: [],
     });
 }
 
@@ -180,7 +195,7 @@ export function removeFilter(
 
 /** Every filter removed, the text search kept: the rail's "Reset". */
 export function clearFilters(input: string): string {
-    return serializeLogQuery({ filters: [], text: parseLogQuery(input).text });
+    return serializeLogQuery({ ...parseLogQuery(input), filters: [] });
 }
 
 /** Whether the query holds `key:value` with this polarity. */
@@ -205,7 +220,8 @@ function field(entry: LogEntry, key: QueryKey): string {
 /**
  * Client-side matcher (for live tails and tests; the server applies the same
  * semantics for stored logs): filters with the same key are OR'd, different
- * keys AND'd, negations exclude, every text term must appear in the message.
+ * keys AND'd, negations exclude, every text term must appear in the message
+ * and no excluded one may.
  */
 export function matchesQuery(entry: LogEntry, query: LogQuery): boolean {
     const byKey = new Map<QueryKey, QueryFilter[]>();
@@ -235,10 +251,13 @@ export function matchesQuery(entry: LogEntry, query: LogQuery): boolean {
         }
     }
 
-    if (query.text.length > 0) {
+    if (query.text.length > 0 || query.excluded.length > 0) {
         const message = stripAnsi(entry.message).toLowerCase();
 
-        return query.text.every((term) => message.includes(term));
+        return (
+            query.text.every((term) => message.includes(term)) &&
+            !query.excluded.some((term) => message.includes(term))
+        );
     }
 
     return true;

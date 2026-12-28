@@ -54,6 +54,10 @@ final readonly class CopyDestinationForInstance
             throw DomainRuleViolation::on('from', 'Choose one of your team’s backup destinations.');
         }
 
+        if ($from->serversRefuse()) {
+            throw DomainRuleViolation::on('from', "{$from->name} uses plain http. Change its endpoint to https:// first.");
+        }
+
         $destination = DB::transaction(function () use ($from, $user, $actor, $repositoryPassword): BackupDestination {
             $from = BackupDestination::query()->whereKey($from->id)->whereNotNull('team_id')->lockForUpdate()->firstOrFail();
 

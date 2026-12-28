@@ -12,6 +12,7 @@ use App\Enums\DomainKind;
 use App\Events\NodeStateInvalidated;
 use App\Exceptions\DomainRuleViolation;
 use App\Models\Domain;
+use App\Support\Audit\AuditNames;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -47,7 +48,7 @@ final readonly class SetDomainHsts
                 teamId: $domain->team_id,
                 subjectType: 'domain',
                 subjectId: $domain->public_id,
-                meta: ['hostname' => $domain->hostname, 'enabled' => $enabled],
+                meta: [...AuditNames::domain($domain), 'hostname' => $domain->hostname, 'enabled' => $enabled],
             ));
 
             NodeStateInvalidated::edges($domain->team_id);

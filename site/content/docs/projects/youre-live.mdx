@@ -1,7 +1,23 @@
 ---
 title: When a site goes live
-description: What launchroom shows when a deploy goes live, from the "Site is live" view of a new project to the toast of every later deploy.
+description: What launchroom shows while a new project deploys for the first time, when its site goes live and when it fails.
 ---
+
+## While it deploys [#first-deployment]
+
+After **Create and deploy**, the canvas shows **First deployment** at its top right: the steps Build, Start, Health
+check and Route with their times, the newest log line and the address the site will have. When several services start
+together, they share the card. It lists the others with their step and stays until the last one is live. An app that
+waits for another service says so, for example "Waiting for postgres to start".
+
+**Cancel** stops what hasn't started yet. Closing the card with ✕ or Esc only hides the progress in this tab. The
+deployment goes on, and the card comes back with the result. You can also reload the page or leave it.
+
+## If it fails [#failed]
+
+The card shows which step failed, the reason, the log lines that matter and what to change. If launchroom knows a fix,
+the button applies it. **Open log** opens the full log, and **Deploy again** deploys the services that failed. The card
+stays for a day or until someone on your team closes it.
 
 ## Site is live [#youre-live]
 
@@ -9,7 +25,9 @@ When a project's first site goes live, **Site is live** opens at the top right o
 
 - A picture of the home page, so you can check that the right page is live. For the first minute it says "Taking a
   picture of the site" (see [Site previews](/docs/projects/site-previews)).
-- The address with **Visit** and a copy button.
+- The address with **Visit** and a copy button. A domain of your own is used once its DNS record works. Until then, it's
+  the free address.
+- For some templates, the first thing to do in the app, such as creating your admin account.
 - How long the deploy took, from its start until traffic switched to it.
 - Next steps that still apply: use your own domain, deploy on every push (for repositories added by URL) and keep a
   backup off the server.

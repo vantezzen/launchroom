@@ -29,6 +29,7 @@ enum ApiAbility: string
     case Fix = 'fix';
     case Update = 'update';
     case ProjectsImport = 'projects:import';
+    case DatabasesConnect = 'databases:connect';
 
     /**
      * The team permission this ability lets a token exercise (∩ the role),
@@ -54,15 +55,57 @@ enum ApiAbility: string
             self::Update => Permission::ManageProjects,
             // Only the import endpoints are routed with it (D134, docs/25 §6.6).
             self::ProjectsImport => Permission::ImportProjects,
+            // Only the database access endpoints ask for it (D182, docs/09 R39); see allows().
+            self::DatabasesConnect => Permission::QueryDatabases,
         };
     }
 
     /**
+     * Every permission this ability lets a token exercise: reading secrets
+     * covers the narrower grant for non-production too (D182).
+     *
+     * @return list<Permission>
+     */
+    public function permissions(): array
+    {
+        $permission = $this->grants();
+
+        return match (true) {
+            ! $permission instanceof Permission => [],
+            $permission === Permission::RevealSecrets => [$permission, Permission::RevealNonProductionSecrets],
+            default => [$permission],
+        };
+    }
+
+    /**
+     * Whether tokens of $client may have this ability at all: opening a
+     * database is for a person's own tokens, never for CI or an AI app
+     * (docs/09 R39).
+     */
+    public function heldBy(ApiTokenClient $client): bool
+    {
+        return $this !== self::DatabasesConnect || in_array($client, [ApiTokenClient::Dashboard, ApiTokenClient::Cli], true);
+    }
+
+    /**
+     * Only ever chosen by name: Full access leaves it out, and a token with
+     * full access has it when it was ticked next to it (docs/09 R39).
+     */
+    public function chosenByName(): bool
+    {
+        return $this === self::DatabasesConnect;
+    }
+
+    /**
+     * Whether $abilities reach $permission in a permission check. Never the
+     * Data tab's: `databases:connect` counts in RemoteAccessPolicy::connect()
+     * only.
+     *
      * @param  list<string>  $abilities
      */
     public static function allows(array $abilities, Permission $permission): bool
     {
-        return array_any(self::cases(), fn (ApiAbility $ability): bool => $ability->grants() === $permission && in_array($ability->value, $abilities, true));
+        return array_any(self::cases(), fn (ApiAbility $ability): bool => $ability !== self::DatabasesConnect && in_array($permission, $ability->permissions(), true) && in_array($ability->value, $abilities, true));
     }
 
     public function label(): string
@@ -79,6 +122,7 @@ enum ApiAbility: string
             self::Fix => 'Apply suggested fixes',
             self::Update => 'Update apps',
             self::ProjectsImport => 'Import projects',
+            self::DatabasesConnect => 'Connect to databases',
         };
     }
 
@@ -96,6 +140,7 @@ enum ApiAbility: string
             self::Fix => 'Apply the fix launchroom suggests for a failed deployment, like the port the app listens on, and redeploy. Needs Deploy too.',
             self::Update => 'Update image services to a newer release launchroom found, after a backup of their data. Needs Deploy too.',
             self::ProjectsImport => 'Connect another platform and import its projects, databases and domains. Tokens you send are sealed and never shown again.',
+            self::DatabasesConnect => 'Open databases outside production for launchroom run on your computer. Whoever has the token can read and change their rows until you revoke it.',
         };
     }
 

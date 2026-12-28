@@ -31,6 +31,15 @@ When launchroom isn't sure, the site keeps its container, and the build plan say
 | Runs as a container because it has a start command | Remove the start command under **Settings → Build** or **Settings → Deploy** |
 | Runs as a container because Run as a container is on | Turn **Run as a container** off |
 
+## Functions don't run
+
+A static site has no server, so functions written for another host don't run: files in the root `api/` folder,
+`netlify/functions` or `supabase/functions`. On a single-page app, a request to `/api/…` gets `index.html` with status 200. Move the functions into a small server, add it to the same project as an app, and send `/api` to it under **Paths**
+in the domain's [Routing](/docs/projects/domains-and-tls#routing).
+
+The build plan and the deployment page name such files under "These functions won't run here". An `api/` folder that only
+holds frontend code, such as an API client, isn't reported.
+
 ## How files are served
 
 - Hashed assets (`/assets/`, `/_astro/`, `/_next/static/`, `/static/js|css|media/`) are cached for a year. Everything

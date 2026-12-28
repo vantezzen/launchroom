@@ -100,3 +100,21 @@ func TestSharedVectors(t *testing.T) {
 		}
 	}
 }
+
+// Files people write themselves (.env.local).
+func TestParseHandwritten(t *testing.T) {
+	got, err := Parse("\ufeffexport A = one # note\r\nB='it # is' # note\nC=\"two\nlines\"\nD=a#b\nE=`tick`\nF=\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for k, want := range map[string]string{"A": "one", "B": "it # is", "C": "two\nlines", "D": "a#b", "E": "tick", "F": ""} {
+		if got[k] != want {
+			t.Errorf("%s = %q, want %q", k, got[k], want)
+		}
+	}
+	for _, bad := range []string{"A=\"open\n", "nonsense"} {
+		if _, err := Parse(bad); err == nil {
+			t.Errorf("%q must fail", bad)
+		}
+	}
+}

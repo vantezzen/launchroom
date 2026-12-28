@@ -1,6 +1,7 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { memo, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
+import { useMeasuredWidth } from '@/components/charts/use-measure';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { cn } from '@/lib/utils';
 import { AnsiText } from '@/features/logs/ansi-text';
@@ -14,8 +15,10 @@ import { structuredLine } from './structured';
 import type { LogEntry } from './types';
 
 const ROW = 28;
-/** Phones: time and source over two lines of message. */
+/** Phones and narrow tables with several services: time and source over two lines of message. */
 const ROW_TWO_LINE = 58;
+/** Narrower than this there is no room for the source beside the message (`@lg`). */
+const SOURCE_MIN_WIDTH = 512;
 // One-line rows (desktop and panels). Columns follow the table's own width (it sits next to the details or in
 // the service panel), not the viewport: the day from 672 px, the
 // milliseconds from 448 px, the source from 512 px.
@@ -59,11 +62,11 @@ const LEVEL_TONE: Record<LogEntry['level'], string> = {
     debug: 'text-faint',
 };
 
-/** Marks a line the web server inside the image printed, not the app (D125). */
-function WebServerTag() {
+/** Marks a line that isn't the app's own doing: its web server's (D125) or a health check's (D178). */
+function LineTag({ children }: { children: string }) {
     return (
         <span className="mr-2 rounded-[4px] border px-1 font-sans text-[11px] font-medium text-muted-foreground">
-            Web server
+            {children}
         </span>
     );
 }
@@ -140,7 +143,8 @@ const LogRow = memo(function LogRow({
         <>
             {/* Phones say the level on the first line, for every level. */}
             {!twoLine && <LevelWord level={entry.level} />}
-            {entry.webServer && <WebServerTag />}
+            {entry.webServer && <LineTag>Web server</LineTag>}
+            {entry.healthCheck && <LineTag>Health check</LineTag>}
             <AnsiText
                 text={structuredLine(entry.message).summary}
                 highlight={highlight}
@@ -297,7 +301,9 @@ type LogTableProps = {
  * shows its `msg`. Level is a 2 px left rule plus the word before the
  * message for warnings and errors; errors keep a faint red wash. Phones
  * get two-line rows: time, level word (every level) and source over the
- * message. Lines of the image's web server carry a "Web server" tag. One tab stop: ↑/↓ move the selection and keep it
+ * message; so does a narrow table with lines of several services, which has
+ * no room for the source column. Lines of the image's web server and of
+ * launchroom's health checks carry a tag. One tab stop: ↑/↓ move the selection and keep it
  * in view, Home/End jump. The caller draws the frame around it.
  */
 export function LogTable({
@@ -316,7 +322,14 @@ export function LogTable({
     // Compiler would memoise the rows against it and freeze the list.
     'use no memo';
 
-    const twoLine = useIsMobile();
+    const [measure, width] = useMeasuredWidth<HTMLDivElement>();
+    const severalServices =
+        !hideService &&
+        (context !== null ||
+            entries.some((entry) => entry.service !== entries[0].service));
+    const phone = useIsMobile();
+    const twoLine =
+        phone || (severalServices && width > 0 && width < SOURCE_MIN_WIDTH);
     const row = twoLine ? ROW_TWO_LINE : ROW;
     const scrollRef = useRef<HTMLDivElement>(null);
     const virtualizer = useVirtualizer({
@@ -350,18 +363,23 @@ export function LogTable({
         scrollToEdge: () => virtualizer.scrollToOffset(0),
     });
 
-    // Paused: lines prepended above keep the reader's rows where they are.
-    const firstId = useRef<string | null>(null);
+    // Paused: lines added above the reader's first row (on top, or between
+    // others by their time) keep it where it is.
+    const shown = useRef<LogEntry[]>([]);
     useLayoutEffect(() => {
-        const previous = firstId.current;
-        firstId.current = entries[0]?.id ?? null;
+        const previous = shown.current;
+        shown.current = entries;
         const element = scrollRef.current;
 
-        if (!live || follow || previous === null || !element) {
+        if (!live || follow || previous === entries || !element) {
             return;
         }
 
-        const added = entries.findIndex((entry) => entry.id === previous);
+        const at = Math.floor(element.scrollTop / row);
+        const anchor = previous[at]?.id;
+        const added = anchor
+            ? entries.findIndex((entry) => entry.id === anchor) - at
+            : 0;
 
         if (added > 0) {
             element.scrollTop += added * row;
@@ -412,6 +430,7 @@ export function LogTable({
 
     return (
         <div
+            ref={measure}
             className={cn('@container/table flex min-h-0 flex-col', className)}
         >
             <div

@@ -4,7 +4,8 @@ type TeamOption = App.Data.Api.ApiTeamOptionData;
 /**
  * The access choices above the ability list; `custom` shows the boxes.
  * `full` is a setting of its own (D113): the token gets every ability its
- * role allows, including ones launchroom adds later.
+ * role allows, including ones launchroom adds later, except those chosen by
+ * name (`chosenByName`), which are ticked next to it.
  */
 export type AccessPreset = 'deploy' | 'read' | 'full' | 'custom';
 
@@ -40,7 +41,9 @@ export function presetAbilities(
                 return false;
             }
 
-            return preset === 'full' || (preset === 'deploy' && option.default);
+            return preset === 'full'
+                ? !option.chosenByName
+                : preset === 'deploy' && option.default;
         })
         .map((option) => option.value);
 }
@@ -114,7 +117,12 @@ export function abilitySummary(token: {
     const { abilities } = token;
 
     if (token.fullAccess) {
-        return { label: 'Full access', custom: false };
+        return {
+            label: abilities.includes('databases:connect')
+                ? 'Full access and databases'
+                : 'Full access',
+            custom: false,
+        };
     }
 
     if (sameSet(abilities, ['read'])) {

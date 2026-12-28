@@ -199,6 +199,10 @@ func (a *run) run(ctx context.Context) error {
 	}
 	ctr := NewContainer(a.o.Docker, c.ID)
 	a.ep = newEndpoint(allow, a.o.Now, a.log)
+	a.ep.counted = a.spec.ViaToken
+	if a.spec.ConnectionsPerMinute > 0 {
+		a.ep.perMinute = min(a.spec.ConnectionsPerMinute, state.MaxAccessConnectionsPerMinute)
+	}
 
 	var handle func(context.Context, net.Conn, netip.Addr)
 	switch a.spec.Kind {
@@ -248,12 +252,15 @@ func (a *run) run(ctx context.Context) error {
 		if err := a.o.Manager.Remember(LedgerEntry{Access: a.spec.Access, Engine: a.spec.Engine, Workload: a.spec.Workload, Service: wl.Service, Environment: wl.Environment, Role: role, CreatedAt: a.o.Now().UTC()}); err != nil {
 			return fmt.Errorf("access ledger: %w", err)
 		}
-		info, err := CreateRole(ctx, ctr, a.spec.Engine, env, role, pw, deadline.Add(5*time.Minute), a.spec.AllowWrites)
+		info, err := CreateRole(ctx, ctr, a.spec.Engine, env, role, pw, deadline.Add(5*time.Minute), a.spec.AllowWrites, a.spec.ViaToken)
 		defer a.dropRole(ctx, ctr, env, role)
 		if err != nil {
 			return fmt.Errorf("creating the temporary role: %w", err)
 		}
 		a.status.Database = state.TableName(info.Database)
+		if a.spec.ViaToken {
+			a.status.ConnectionLimit = min(info.Connections, state.MaxAccessConnections)
+		}
 		proxy := &dbProxy{ep: a.ep, o: DBOptions{
 			Engine: a.spec.Engine, Role: role, Database: info.Database, TLS: cert, Dial: a.o.Dial,
 			Upstream: func(ctx context.Context) (netip.AddrPort, error) { return a.upstream(ctx) },

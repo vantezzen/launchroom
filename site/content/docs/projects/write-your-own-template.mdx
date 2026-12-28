@@ -5,7 +5,7 @@ description: Publish an app as a launchroom template file, add it to your team b
 
 launchroom's template catalog keeps to apps many people run. Anything else can be a template of your own: a YAML file
 in exactly the format launchroom uses for its built-in templates. Add it to your team and it shows up under **Your
-templates** in the template gallery and in **Add → From the catalog** on every canvas. Publish the file on GitHub and
+templates** in the template gallery and in **Add → From a template** on every canvas. Publish the file on GitHub and
 anyone can add it to their own launchroom.
 
 A template of your own goes through the same checks as launchroom's templates. Every line has to be something launchroom
@@ -66,6 +66,7 @@ mistakes while you type.
 | `license` | no | The app's licence, shown on the sheet |
 | `notes` | no | Up to 6 short lines on the sheet: requirements and limits |
 | `signIn` | no | The first sign-in: `user` and either `password` (a published default) or `passwordVariable` (a generated variable of the main service) |
+| `firstStep` | no | What to do once the app runs, shown with **Site is live**: a `title` (up to 60 characters), an optional `text` (up to 240) and an optional `open`, either a path on the app's address such as `/setup` or `logs` for the service's logs |
 | `inputs` | no | Up to 6 things the setup asks for, see [Inputs](#inputs) |
 | `starter` | no | Stacks with a repository input: a public starter repository, like `https://github.com/laravel/laravel` |
 | `services` | yes | The services, as Compose services, see [Services](#services) |

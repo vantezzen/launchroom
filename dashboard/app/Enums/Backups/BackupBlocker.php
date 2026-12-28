@@ -15,6 +15,7 @@ enum BackupBlocker: string
     case NoStorage = 'no_storage';
     case NoLaunchroomStorage = 'no_launchroom_storage';
     case StorageRemoved = 'storage_removed';
+    case StorageNeedsHttps = 'storage_needs_https';
     case NoPassphrase = 'no_passphrase';
     case KitNotDownloaded = 'kit_not_downloaded';
     case NotDeployed = 'not_deployed';

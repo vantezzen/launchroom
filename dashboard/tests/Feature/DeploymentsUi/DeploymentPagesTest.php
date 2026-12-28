@@ -214,7 +214,8 @@ test('rollback to a superseded deployment; not to the active one', function (): 
     $this->actingAs($developer)->post(route('deployments.rollback', $world->deploymentArgs($first)))->assertRedirect();
 
     expect($world->latest($world->web)->trigger)->toBe(DeploymentTrigger::Rollback)
-        ->and($world->production->refresh()->auto_deploy_paused)->toBeTrue();
+        // Nothing here is deployed by pushes, so nothing is paused (D176).
+        ->and($world->production->refresh()->auto_deploy_paused)->toBeFalse();
 });
 
 test('a superseded deployment without its environment snapshot is offered nowhere as a rollback', function (): void {

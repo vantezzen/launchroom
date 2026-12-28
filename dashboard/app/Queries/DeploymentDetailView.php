@@ -16,6 +16,7 @@ use App\Data\Deployments\DeploymentServerData;
 use App\Data\Deployments\DeploymentStepData;
 use App\Data\Deployments\EnvSnapshotEntryData;
 use App\Data\Deployments\ResolvedConfigEntryData;
+use App\Data\Deployments\SettingsUndoData;
 use App\Data\Deployments\StaticFilesData;
 use App\Data\Git\RepositoryRef;
 use App\Data\Protocol\V1\SecurityPatch;
@@ -37,10 +38,8 @@ use App\Models\Service;
 use App\Queries\ConfigAsCode\ConfigFileLinks;
 use App\Services\Crypto\ProjectKeyring;
 use App\Services\Deployments\ReleaseStep;
-use App\Services\Deployments\RolloutStatus;
 use App\Services\Git\GitProviders;
 use App\Support\Canvas\ServiceGlyph;
-use App\Support\Deployments\EffectiveDeploy;
 use App\Support\Security\PatchRules;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
@@ -59,6 +58,7 @@ final readonly class DeploymentDetailView
         private GitProviders $providers,
         private ConfigFileLinks $configLinks,
         private FailureExplanations $explanations,
+        private SettingsUndo $settingsUndo,
     ) {}
 
     public function get(Deployment $deployment): DeploymentDetailData
@@ -73,7 +73,7 @@ final readonly class DeploymentDetailView
         // ("Waiting for server-2 to pick up the change", "Downloading image
         // (412 MB of 690 MB)", "Waiting for GET / on :8000 to answer
         // (attempt 3: connection refused)"; D68).
-        $progress = $this->rolloutProgress($deployment, $stepRows);
+        $progress = RolloutProgress::of($deployment, $stepRows);
         $steps = array_values($stepRows->map(static fn (DeploymentStep $step): DeploymentStepData => DeploymentStepData::fromStep(
             $step,
             $step->status === DeploymentStepStatus::Running ? ($progress[$step->name->value] ?? null) : null,
@@ -116,7 +116,17 @@ final readonly class DeploymentDetailView
             canSkipChecks: Gate::allows('skipChecks', $deployment),
             securityPatches: $this->securityPatches($deployment),
             servedByEdge: $this->staticFiles($deployment, $stepRows),
+            undo: $failed ? $this->undo($deployment) : null,
+            missingParts: $deployment->plan?->missingParts() ?? [],
         );
+    }
+
+    private function undo(Deployment $deployment): ?SettingsUndoData
+    {
+        // The summary relations select a few columns only: load it whole.
+        $failed = Deployment::query()->whereKey($deployment->id)->with(['serviceInstance', 'environment'])->firstOrFail();
+
+        return Gate::allows('update', $failed->serviceInstance) && Gate::allows('deploy', $failed->environment) ? $this->settingsUndo->for($failed) : null;
     }
 
     /**
@@ -356,45 +366,5 @@ final readonly class DeploymentDetailView
         }
 
         return $errors;
-    }
-
-    /**
-     * The running Roll out and Health check steps' current sub-step (D68),
-     * from the placements launchroomd reports on.
-     *
-     * @param  Collection<int, DeploymentStep>  $steps
-     * @return array<string, string> step name => what it is doing
-     */
-    private function rolloutProgress(Deployment $deployment, Collection $steps): array
-    {
-        $running = $steps->filter(static fn (DeploymentStep $step): bool => $step->status === DeploymentStepStatus::Running
-            && in_array($step->name, [DeploymentStepName::Rollout, DeploymentStepName::Health], true));
-
-        if ($running->isEmpty()) {
-            return [];
-        }
-
-        // A static site (D149): the edges copy the build's files.
-        if ($deployment->static_site !== null) {
-            return [DeploymentStepName::Health->value => 'Copying the build’s files to the edge'];
-        }
-
-        $spec = $deployment->revision?->spec->service($deployment->serviceInstance->service->public_id);
-        $effective = $spec instanceof ServiceSpec ? EffectiveDeploy::for($spec, $deployment) : null;
-        $rollout = $steps->first(static fn (DeploymentStep $step): bool => $step->name === DeploymentStepName::Rollout);
-        /** @var array<int|string, int> $versions */
-        $versions = (array) ($rollout?->meta['versions'] ?? []);
-        $status = new RolloutStatus($deployment->placements()->get(), $versions, $effective?->port, $effective?->healthcheck, $deployment->image);
-        $out = [];
-
-        foreach ($running as $step) {
-            $message = $step->name === DeploymentStepName::Rollout ? $status->rollout() : $status->health();
-
-            if ($message !== null) {
-                $out[$step->name->value] = $message;
-            }
-        }
-
-        return $out;
     }
 }

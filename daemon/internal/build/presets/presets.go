@@ -146,9 +146,9 @@ func All() []Preset {
 // recipeVersion counts changes to what launchroomd adds to Railpack images
 // outside the presets (the PHP server adjustments, D85; 3: the PHP version
 // from the lock, the Laravel start script, the static server, deploy files
-// and workspace builds). Bump it with any such change so existing images
-// are rebuilt instead of reused.
-const recipeVersion = 3
+// and workspace builds; 4: stop signals reach the app, D186). Bump it with
+// any such change so existing images are rebuilt instead of reused.
+const recipeVersion = 4
 
 // Recipe names how launchroomd turns a Railpack plan into an image: the
 // recipe version and every preset's version. The dashboard puts it in the

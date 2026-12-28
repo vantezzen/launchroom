@@ -4268,6 +4268,29 @@
               "type": "null"
             }
           ]
+        },
+        "connections": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Connections are the client connections open on a managed Postgres,\nMySQL or MariaDB, without launchroomd's own, and MaxConnections how\nmany the database allows. Read once a minute; both or neither (D180)."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "maxConnections": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false,

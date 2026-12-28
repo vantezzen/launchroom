@@ -1,168 +1,182 @@
 import { Link } from '@inertiajs/react';
-import {
-    ArrowRightLeft,
-    Container,
-    FileCode2,
-    Plus,
-    SquareDashed,
-} from 'lucide-react';
-import type { ReactNode } from 'react';
+import { ArrowUpRight, Globe } from 'lucide-react';
+import type { ComponentProps, ReactNode } from 'react';
 import { Logo } from '@/components/logo';
+import { StatusIcon } from '@/components/status';
+import { Button } from '@/components/ui/button';
+import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
+import { edit as gitSettings } from '@/routes/git';
+import { GitHubMark } from './start-field';
 
 type Template = App.Data.Templates.TemplateSummaryData;
 
-const CARD =
-    'group relative flex overflow-hidden rounded-[14px] border bg-card text-left shadow-card transition-[border-color,box-shadow] duration-fast hover:border-border-strong focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none';
+const FRAME = 'overflow-hidden rounded-[14px] border bg-card shadow-card';
+const CARD = cn(
+    FRAME,
+    'group relative flex text-left transition-[border-color,box-shadow] duration-fast hover:border-border-strong focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none',
+);
+const STAGE = 'flex h-[140px] items-center justify-center border-b bg-recessed';
+const LINK =
+    'inline-flex items-center gap-1 rounded-sm type-label text-foreground underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none';
 
-/** The canvas' dot grid: the one functional pattern (design-system §1.9). */
-const DOTS =
-    'bg-[radial-gradient(var(--border-strong)_1px,transparent_1.2px)] [background-size:12px_12px]';
-
-/** Phones: a row with the picture left; wider: a tile with the picture on top. */
-const START_CARD = 'flex-row sm:flex-col';
-
-const STAGE =
-    'flex w-[116px] shrink-0 items-center justify-center border-r bg-recessed sm:h-[88px] sm:w-full sm:border-r-0 sm:border-b';
-
-/**
- * "Start with a blank canvas": the empty canvas in miniature (three group
- * frames waiting for services) beside the name and one line.
- */
-export function BlankCanvasCard({ onStart }: { onStart: () => void }) {
-    return (
-        <button
-            type="button"
-            onClick={onStart}
-            className={cn(CARD, START_CARD)}
-        >
-            <span aria-hidden="true" className={cn(STAGE, 'gap-1.5', DOTS)}>
-                {[0, 1, 2].map((frame) => (
-                    <span
-                        key={frame}
-                        className="flex h-[54px] w-[26px] items-center justify-center rounded-[8px] border border-dashed border-border-strong bg-card/80"
-                    >
-                        <Plus className="size-3 text-faint transition-colors duration-fast group-hover:text-foreground" />
-                    </span>
-                ))}
-            </span>
-            <StartText
-                title="Start with a blank canvas"
-                line="Add services, databases and images yourself."
-            />
-        </button>
-    );
-}
-
-/**
- * "Import a Compose file": the start of a compose.yml beside the name.
- */
-export function ComposeCard({ href }: { href: string }) {
-    return (
-        <Link href={href} className={cn(CARD, START_CARD)}>
-            <span aria-hidden="true" className={STAGE}>
-                <span className="flex flex-col rounded-[8px] border bg-card px-2.5 py-2 font-mono text-[10px] leading-[15px] text-muted-foreground shadow-card">
-                    <span>
-                        <span className="text-foreground">services</span>:
-                    </span>
-                    <span className="pl-2.5">
-                        <span className="text-foreground">web</span>: …
-                    </span>
-                    <span className="pl-2.5">
-                        <span className="text-foreground">db</span>: …
-                    </span>
-                </span>
-            </span>
-            <StartText
-                title="Import a Compose file"
-                line="Each service in your compose.yml joins the canvas."
-            />
-        </Link>
-    );
-}
-
-/**
- * "Deploy a Docker image" (U04): an image name with its mark, the way it
- * appears in the field, beside the name and one line.
- */
-export function DockerImageCard({ onStart }: { onStart: () => void }) {
-    return (
-        <button
-            type="button"
-            onClick={onStart}
-            className={cn(CARD, START_CARD)}
-        >
-            <span aria-hidden="true" className={STAGE}>
-                <span className="flex items-center gap-1.5 rounded-[8px] border bg-card py-1.5 pr-2.5 pl-1.5 shadow-card">
-                    <Logo kind="docker" size={20} decorative />
-                    <span className="font-mono text-[11px] text-foreground">
-                        nginx:alpine
-                    </span>
-                </span>
-            </span>
-            <StartText
-                title="Deploy a Docker image"
-                line="Any public image, or a private one you signed in for."
-            />
-        </button>
-    );
-}
-
-/**
- * The rarer ways to start as one quiet row under repositories and templates
- * (PRJ-4): text buttons with a small icon each.
- */
-export function OtherWaysToStart({
-    composeHref,
-    importHref,
-    onStartEmpty,
-    onImage,
+/** Nothing connected yet: the way to the person's own repositories. */
+export function GitHubCard({
+    canConnect,
+    onConnect,
 }: {
-    composeHref: string;
-    /** Import from another platform (D134), for people who may. */
-    importHref?: string;
-    onStartEmpty: () => void;
-    onImage: () => void;
+    canConnect: boolean;
+    onConnect: () => void;
 }) {
-    const item =
-        'inline-flex items-center gap-1.5 rounded-sm type-label text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none';
-
     return (
-        <nav
-            aria-label="Other ways to start"
-            className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 border-t pt-6"
-        >
-            <span className="type-small text-faint">Other ways to start</span>
-            <button type="button" onClick={onStartEmpty} className={item}>
-                <SquareDashed aria-hidden="true" className="size-4" />
-                Blank canvas
-            </button>
-            <button type="button" onClick={onImage} className={item}>
-                <Container aria-hidden="true" className="size-4" />
-                Docker image
-            </button>
-            <Link href={composeHref} className={item}>
-                <FileCode2 aria-hidden="true" className="size-4" />
-                Compose file
-            </Link>
-            {importHref && (
-                <Link href={importHref} className={item}>
-                    <ArrowRightLeft aria-hidden="true" className="size-4" />
-                    Another platform
-                </Link>
+        <article className={cn(FRAME, 'flex flex-col')}>
+            <span aria-hidden="true" className={STAGE}>
+                <Logo kind="github" size={44} decorative />
+                <Connected wide>
+                    <Logo kind="git" size={32} decorative />
+                </Connected>
+                <Connected wide>
+                    <span className="flex size-11 items-center justify-center rounded-[11px] border bg-card">
+                        <Globe className="size-5" />
+                    </span>
+                </Connected>
+            </span>
+            <CardText title="Your GitHub repositories">
+                Private repositories, a deploy on every push and previews for
+                pull requests.
+            </CardText>
+            {canConnect ? (
+                <CardActions>
+                    <Button type="button" onClick={onConnect}>
+                        <GitHubMark />
+                        Connect GitHub
+                    </Button>
+                    <Link href={gitSettings()} className={LINK}>
+                        Other git servers
+                    </Link>
+                </CardActions>
+            ) : (
+                <p className="px-5 pb-5 type-small text-muted-foreground">
+                    An owner or admin of the team connects it.
+                </p>
             )}
-        </nav>
+        </article>
     );
 }
 
-function StartText({ title, line }: { title: string; line: string }) {
+/** A repository everybody can deploy to see how it works. */
+export function ExampleCard({
+    url,
+    state,
+    onUse,
+}: {
+    url: string;
+    state: 'idle' | 'busy' | 'failed';
+    onUse: () => void;
+}) {
     return (
-        <span className="flex min-w-0 flex-col justify-center gap-0.5 px-4 py-4 sm:py-3.5">
-            <span className="type-label text-[14px] text-foreground">
-                {title}
+        <article className={cn(FRAME, 'flex flex-col')}>
+            <span aria-hidden="true" className={STAGE}>
+                <span className="flex w-[168px] flex-col overflow-hidden rounded-[9px] border bg-card shadow-card">
+                    <span className="flex items-center gap-1 border-b px-2 py-1.5">
+                        <span className="size-1.5 rounded-full bg-border-strong" />
+                        <span className="size-1.5 rounded-full bg-border-strong" />
+                        <span className="size-1.5 rounded-full bg-border-strong" />
+                        <span className="ml-1.5 h-1.5 flex-1 rounded-full bg-hover" />
+                    </span>
+                    <span className="flex flex-col gap-1.5 px-3 py-3">
+                        <span className="h-2 w-3/4 rounded-full bg-foreground/80" />
+                        <span className="h-1.5 w-full rounded-full bg-border-strong" />
+                        <span className="mt-1.5 h-3 w-12 rounded-[4px] bg-foreground/80" />
+                    </span>
+                </span>
             </span>
-            <span className="type-small text-muted-foreground">{line}</span>
-        </span>
+            <CardText title="Example website">
+                A small public website to try your first deploy. No GitHub
+                account needed.
+            </CardText>
+            <CardActions>
+                <Button
+                    type="button"
+                    variant="outline"
+                    disabled={state === 'busy'}
+                    onClick={onUse}
+                >
+                    {state === 'busy' && <Spinner />}
+                    Use the example
+                </Button>
+                <a href={url} target="_blank" rel="noreferrer" className={LINK}>
+                    View the code
+                    <ArrowUpRight aria-hidden="true" className="size-3.5" />
+                </a>
+            </CardActions>
+            {state === 'failed' && (
+                <p
+                    role="alert"
+                    className="-mt-1.5 flex items-start gap-2 px-5 pb-5 type-small"
+                >
+                    <span className="flex h-4 shrink-0 items-center">
+                        <StatusIcon state="warning" />
+                    </span>
+                    The example isn’t available right now. Paste another public
+                    git URL or use a template.
+                </p>
+            )}
+        </article>
+    );
+}
+
+function CardText({ title, children }: { title: string; children: ReactNode }) {
+    return (
+        <div className="flex flex-1 flex-col gap-1.5 px-5 pt-[18px]">
+            <h2 className="type-heading">{title}</h2>
+            <p className="type-body text-muted-foreground">{children}</p>
+        </div>
+    );
+}
+
+function CardActions({ children }: { children: ReactNode }) {
+    return (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 pt-4 pb-5">
+            {children}
+        </div>
+    );
+}
+
+/** Another source as a tile with a mark, its name and a few words. */
+export function SourceCard({
+    media,
+    title,
+    line,
+    href,
+    onClick,
+}: {
+    media: ReactNode;
+    title: string;
+    line: string;
+} & (
+    | { href: ComponentProps<typeof Link>['href']; onClick?: undefined }
+    | { href?: undefined; onClick: () => void }
+)) {
+    const className = cn(CARD, 'w-full items-center gap-3 px-4 py-3.5');
+    const content = (
+        <>
+            {media}
+            <span className="flex min-w-0 flex-col gap-0.5">
+                <span className="type-label">{title}</span>
+                <span className="type-small text-muted-foreground">{line}</span>
+            </span>
+        </>
+    );
+
+    return href !== undefined ? (
+        <Link href={href} className={className}>
+            {content}
+        </Link>
+    ) : (
+        <button type="button" onClick={onClick} className={className}>
+            {content}
+        </button>
     );
 }
 
@@ -196,7 +210,7 @@ export function TemplateTile({
         >
             <span
                 aria-hidden="true"
-                className="flex h-[76px] items-center justify-center border-b bg-recessed sm:h-[96px]"
+                className="flex h-[76px] items-center justify-center border-b bg-recessed sm:h-[100px]"
             >
                 <Logo
                     kind={template.logo}
@@ -230,10 +244,18 @@ export function TemplateTile({
     );
 }
 
-function Connected({ children }: { children: ReactNode }) {
+function Connected({
+    wide = false,
+    children,
+}: {
+    wide?: boolean;
+    children: ReactNode;
+}) {
     return (
         <>
-            <span className="h-px w-5 bg-border-strong" />
+            <span
+                className={cn('h-px bg-border-strong', wide ? 'w-7' : 'w-5')}
+            />
             {children}
         </>
     );

@@ -5,7 +5,7 @@ import { dismiss } from '@/routes/onboarding/two-factor';
 import { edit as security } from '@/routes/security';
 
 /**
- * Get started's two-factor nudge (docs/README D33): recommended for whoever
+ * Get started's two-factor row in the optional group (docs/README D33): recommended for whoever
  * runs the instance or adds a team's servers, never required. "Not now" hides it for this user;
  * Settings → Security keeps offering it.
  */
@@ -15,25 +15,27 @@ export function TwoFactorRecommendation({
     scope?: App.Enums.Instance.OnboardingScope;
 }) {
     return (
-        <section
+        <li
             aria-labelledby="two-factor-recommendation"
-            className="flex flex-col gap-4 rounded-xl border bg-card p-5 shadow-card sm:flex-row sm:items-center"
+            className="flex flex-wrap items-center gap-4 px-5 py-4 sm:flex-nowrap"
         >
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-lg border bg-background text-muted-foreground">
-                <ShieldCheck aria-hidden="true" className="size-5" />
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-full border text-muted-foreground">
+                <ShieldCheck aria-hidden="true" className="size-4" />
             </span>
-            <div className="flex min-w-0 flex-1 flex-col gap-1">
-                <h2 id="two-factor-recommendation" className="type-label">
+            <div className="flex min-w-0 flex-1 basis-48 flex-col gap-0.5">
+                <h3
+                    id="two-factor-recommendation"
+                    className="type-body font-medium text-muted-foreground"
+                >
                     Add two-factor sign-in
-                </h2>
+                </h3>
                 <p className="type-small text-muted-foreground">
                     {scope === 'team'
                         ? 'Recommended for an account that can add servers.'
-                        : 'Recommended for the account that runs this instance.'}{' '}
-                    It takes a minute with an authenticator app.
+                        : 'Recommended for the account that runs this launchroom.'}
                 </p>
             </div>
-            <div className="flex shrink-0 items-center gap-2">
+            <div className="flex shrink-0 items-center gap-2 pl-12 sm:pl-0">
                 <Form {...dismiss.form()} options={{ preserveScroll: true }}>
                     {({ processing }) => (
                         <Button
@@ -50,6 +52,6 @@ export function TwoFactorRecommendation({
                     <Link href={security()}>Set up</Link>
                 </Button>
             </div>
-        </section>
+        </li>
     );
 }

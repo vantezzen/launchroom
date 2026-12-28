@@ -11,7 +11,7 @@ Many apps ship as a Docker image: the README says `docker run â€¦` or `image: â€
 <Step>
 ### Paste the image name
 
-Open **New project** and paste the image's name into the field at the top, the same field that takes a Git URL. For example:
+Open **New project** and paste the image's name into the field at the top, the same field that takes a git URL. For example:
 
 - `louislam/uptime-kuma:1` (Docker Hub)
 - `nginx:alpine` (Docker Hub, a web server)
@@ -19,12 +19,12 @@ Open **New project** and paste the image's name into the field at the top, the s
 
 The part after `:` is the tag, the version to run. Without a tag launchroom runs `latest`. The line under the field says whether the image exists and which port it listens on. Press **Continue**.
 
-You can also pick **Deploy a Docker image** under the field or in **Other ways to start**.
+You can also pick **Docker image** under **Other sources**.
 </Step>
 <Step>
 ### Check the port
 
-Most images say which port they listen on. launchroom reads it and shows it as **Detected from the image**. Click **Change** if the image's documentation names another one.
+Most images say which port they listen on. launchroom reads it and shows it next to **Check**. Open **Settings** if the image's documentation names another one.
 
 When the image doesn't say, launchroom asks whether it serves a website:
 
@@ -34,7 +34,7 @@ When the image doesn't say, launchroom asks whether it serves a website:
 <Step>
 ### Create and deploy
 
-Name the project and press **Create and deploy**. launchroom copies the image to your servers, starts it, and gives it a free address. Add your own domain afterwards in the service's **Domains** settings.
+Change the project's name with the pencil if you like, add folders to keep between deploys under **Storage**, and press **Create and deploy**. launchroom copies the image to your servers, starts it, and gives it a free address. Add your own domain afterwards in the service's **Domains** settings.
 </Step>
 </Steps>
 
@@ -45,7 +45,7 @@ Name the project and press **Create and deploy**. launchroom copies the image to
 
 ## Settings images usually need
 
-Image READMEs often list environment variables such as an admin password or a database URL. Add them in the service's **Variables** after creating the project with **Create without deploying**, then deploy. For a database, add one on the canvas and connect it: launchroom fills in the connection variables.
+Image READMEs often list environment variables such as an admin password or a database URL. Add them under **Variables** before you create the project, or paste a whole `.env` with **Paste .env**. For a database, click **Add** under **Databases**: launchroom creates it with the project and fills in the connection variables.
 
 <Callout title="Images of databases">
 To run Postgres, MySQL, MariaDB, Redis or MongoDB, add a database from the canvas instead of the image. launchroom then manages its credentials and backs it up.

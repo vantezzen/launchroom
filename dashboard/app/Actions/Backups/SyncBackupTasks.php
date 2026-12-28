@@ -17,6 +17,7 @@ use App\Enums\DaemonTaskStatus;
 use App\Enums\DaemonTaskType;
 use App\Enums\DatabaseEngine;
 use App\Enums\HoldKind;
+use App\Enums\TaskFailureClass;
 use App\Events\Backups\BackupRunFinished;
 use App\Events\Backups\RestoreRunFinished;
 use App\Models\Backups\BackupRun;
@@ -132,12 +133,26 @@ final readonly class SyncBackupTasks
                 $run->transitionTo(BackupRunStatus::Failed, $task->error ?? 'The backup task '.$task->status->value.'.');
                 event(new BackupRunFinished($run->id, $run->team_id));
 
-                // The storage refused it (key, repository password, bucket): its card says so too.
-                if (in_array(DestinationErrorKind::classify($task->error), [DestinationErrorKind::WrongCredentials, DestinationErrorKind::WrongRepositoryPassword, DestinationErrorKind::BucketMissing], true)) {
+                // The storage refused it or didn't answer: its card says so too, until a backup reaches it again.
+                if ($this->blamesDestination($task->error)) {
                     $run->destination()->first()?->markChecked(DestinationStatus::Failing, $task->error);
                 }
             }
         });
+    }
+
+    /**
+     * A refused key, password or bucket is always the storage's. "Connection
+     * refused" can also come from the database being dumped, so only
+     * restic's own network errors count.
+     */
+    private function blamesDestination(?string $error): bool
+    {
+        return match (DestinationErrorKind::classify($error)) {
+            DestinationErrorKind::WrongCredentials, DestinationErrorKind::WrongRepositoryPassword, DestinationErrorKind::BucketMissing => true,
+            DestinationErrorKind::Unreachable => str_contains((string) $error, 'restic ') && ! str_contains((string) $error, 'exited with code'),
+            default => false,
+        };
     }
 
     private function engine(BackupRun $run): ?DatabaseEngine
@@ -151,6 +166,9 @@ final readonly class SyncBackupTasks
         return $source instanceof DatabaseSource ? $source->engine : null;
     }
 
+    /** Minutes until a replay that failed starts over, by attempt. */
+    private const array REPLAY_DELAYS = [0, 1, 2, 5, 10, 15];
+
     private function restore(DaemonTask $task): void
     {
         DB::transaction(function () use ($task): void {
@@ -158,6 +176,23 @@ final readonly class SyncBackupTasks
 
             if (! $run instanceof RestoreRun || $run->status !== RestoreRunStatus::Restoring) {
                 return;
+            }
+
+            $unusable = $task->result?->failure?->failureClass() === TaskFailureClass::ArchiveUnusable;
+
+            if ($task->status === DaemonTaskStatus::Failed && ! $unusable) {
+                $run->attempts++;
+
+                // Stays restoring, so everything stays held: AdvanceRestores starts the next attempt.
+                if ($run->mayTryAgain()) {
+                    $run->forceFill([
+                        'daemon_task_id' => null,
+                        'retry_at' => now()->addMinutes(self::REPLAY_DELAYS[min($run->attempts, count(self::REPLAY_DELAYS)) - 1]),
+                        'error' => $task->error,
+                    ])->save();
+
+                    return;
+                }
             }
 
             // Held while it ran (volume: the service; database in place: its dependents).
@@ -173,6 +208,7 @@ final readonly class SyncBackupTasks
                 $run->transitionTo(RestoreRunStatus::Succeeded);
             } elseif ($task->status === DaemonTaskStatus::Failed || $task->status === DaemonTaskStatus::Cancelled) {
                 RestoredPlace::undo($run);
+                $run->forceFill(['archive_unusable' => $unusable]);
                 $run->transitionTo(RestoreRunStatus::Failed, $task->error ?? 'The restore task '.$task->status->value.'.');
             } else {
                 return;

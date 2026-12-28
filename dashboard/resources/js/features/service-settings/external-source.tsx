@@ -237,7 +237,13 @@ function ValuesForm({
                                         }
                                     >
                                         <SelectTrigger id={id}>
-                                            <SelectValue placeholder="Pick one" />
+                                            <SelectValue
+                                                placeholder={
+                                                    field.secret && set
+                                                        ? 'Set'
+                                                        : 'Pick one'
+                                                }
+                                            />
                                         </SelectTrigger>
                                         <SelectContent>
                                             {field.choices.map((choice) => (

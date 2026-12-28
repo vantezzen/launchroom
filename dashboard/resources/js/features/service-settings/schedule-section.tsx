@@ -1,11 +1,8 @@
 import { useForm } from '@inertiajs/react';
-import { CalendarClock, Infinity as Continuous } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import type { FormEvent } from 'react';
 import InputError from '@/components/input-error';
-import { MetaLine } from '@/components/patterns/meta-line';
 import { TimeRangeSelect } from '@/components/charts/time-range-select';
-import { Input } from '@/components/ui/input';
 import {
     Select,
     SelectContent,
@@ -15,22 +12,14 @@ import {
 } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
 import services from '@/routes/projects/services';
-import {
-    CRON_PRESETS,
-    describeCron,
-    fromBuilder,
-    isValidTimeZone,
-    nextRuns,
-    normalizeCron,
-    parseCron,
-    toBuilder,
-} from './cron';
+import { describeCron, nextRuns, normalizeCron, parseCron } from './cron';
 import { timeoutLabel } from '@/features/commands/format';
 import { isCronSecretHeader, requestOf, sendsCronSecret } from './cron-request';
 import { RequestCard } from './request-card';
 import { RunNowCard } from './run-now-card';
-import { ScheduleBuilder } from './schedule-builder';
-import { IconTile, SaveRow, SettingsPage } from './section';
+import { ScheduleEditor, ScheduleModeChoice } from './schedule-field';
+import { browserZone, zoneLabel } from './schedule-value';
+import { SaveRow, SettingsPage } from './section';
 import type { SettingsContext } from './settings-context';
 import { relativeTime } from '@/lib/format';
 import {
@@ -62,19 +51,6 @@ type ScheduleForm = {
 /** The timeout choices; a saved value outside them is offered too. */
 const TIMEOUTS = [300, 900, 1800, 3600, 7200, 21600, 43200, 86400];
 
-const FIELD_NAMES = ['minute', 'hour', 'day', 'month', 'weekday'];
-
-/** The viewer's zone, as the default for a new schedule. */
-function browserZone(): string {
-    try {
-        const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-
-        return zone && isValidTimeZone(zone) ? zone : 'UTC';
-    } catch {
-        return 'UTC';
-    }
-}
-
 function zones(current: string): string[] {
     let all: string[] = [];
 
@@ -88,8 +64,6 @@ function zones(current: string): string[] {
 
     return Array.from(new Set(['UTC', current, ...all]));
 }
-
-const zoneLabel = (zone: string) => zone.replace(/_/g, ' ');
 
 function formatRun(date: Date, timeZone: string) {
     return {
@@ -159,13 +133,6 @@ export function ScheduleSection({ context }: { context: SettingsContext }) {
             : [];
     }, [cron, data.timeZone]);
     const sentence = 'cron' in parsed ? describeCron(parsed.cron) : null;
-    const builder = toBuilder(cron);
-    // Fields first; the cron field for what they can't show.
-    const [editor, setEditor] = useState<'simple' | 'cron'>(() =>
-        toBuilder(data.cron) ? 'simple' : 'cron',
-    );
-    const [cronOnly, setCronOnly] = useState(false);
-    const shownEditor = editor === 'simple' && builder ? 'simple' : 'cron';
     const zoneOptions = useMemo(() => zones(data.timeZone), [data.timeZone]);
 
     const submit = (event: FormEvent) => {
@@ -217,41 +184,26 @@ export function ScheduleSection({ context }: { context: SettingsContext }) {
                         request={storedRequest}
                     />
                 )}
-                <SettingsCard>
-                    <SettingsRow
-                        setting="schedule-mode"
-                        label="Runs"
-                        description={
-                            data.mode === 'schedule'
-                                ? `${data.action === 'request' ? 'Requests the path' : 'Starts the command'} at every matching minute. If a run is still going, the next one is skipped.`
-                                : 'Runs the command continuously and restarts it when it exits, like a worker.'
-                        }
-                    >
-                        <TimeRangeSelect<Mode>
-                            label="Run mode"
-                            value={data.mode}
-                            onChange={(mode) => {
-                                if (!canUpdate) {
-                                    return;
-                                }
+                <div data-setting="schedule-mode">
+                    <ScheduleModeChoice
+                        value={data.mode === 'schedule' ? data.cron : null}
+                        disabled={!canUpdate}
+                        onChange={(next) => {
+                            form.setData((current) => ({
+                                ...current,
+                                mode: next === null ? 'continuous' : 'schedule',
+                                cron: next ?? current.cron,
+                                // A request needs a schedule.
+                                action:
+                                    next === null ? 'command' : current.action,
+                            }));
+                            form.clearErrors('cron');
+                        }}
+                    />
+                </div>
 
-                                form.setData((current) => ({
-                                    ...current,
-                                    mode,
-                                    // A request needs a schedule.
-                                    action:
-                                        mode === 'continuous'
-                                            ? 'command'
-                                            : current.action,
-                                }));
-                            }}
-                            options={[
-                                { value: 'schedule', label: 'On a schedule' },
-                                { value: 'continuous', label: 'Continuously' },
-                            ]}
-                        />
-                    </SettingsRow>
-                    {data.mode === 'schedule' && (
+                {data.mode === 'schedule' && (
+                    <SettingsCard>
                         <SettingsRow
                             setting="schedule-action"
                             label="Each run"
@@ -281,8 +233,8 @@ export function ScheduleSection({ context }: { context: SettingsContext }) {
                                 ]}
                             />
                         </SettingsRow>
-                    )}
-                </SettingsCard>
+                    </SettingsCard>
+                )}
 
                 {data.mode === 'schedule' && data.action === 'request' && (
                     <RequestCard
@@ -299,208 +251,21 @@ export function ScheduleSection({ context }: { context: SettingsContext }) {
                     />
                 )}
 
-                {data.mode === 'continuous' ? (
-                    <SettingsCard>
-                        <SettingsRow
-                            media={
-                                <IconTile>
-                                    <Continuous />
-                                </IconTile>
-                            }
-                            label="No schedule"
-                            description="Choose “On a schedule” to run it every few minutes, nightly or weekly."
-                        />
-                    </SettingsCard>
-                ) : (
+                {data.mode === 'schedule' && (
                     <>
                         <SettingsCard setting="schedule" title="Schedule">
-                            <SettingsBody className="flex flex-col gap-5">
-                                <div
-                                    className="flex items-start gap-3"
-                                    aria-live="polite"
-                                >
-                                    <IconTile>
-                                        <CalendarClock />
-                                    </IconTile>
-                                    <div className="flex min-w-0 flex-col gap-0.5">
-                                        <p className="text-[17px] leading-6 font-semibold tracking-[-0.01em]">
-                                            {sentence ?? 'Not a valid schedule'}
-                                        </p>
-                                        <p className="type-small text-muted-foreground">
-                                            {sentence ? (
-                                                runs.length > 0 ? (
-                                                    <MetaLine>
-                                                        {zoneLabel(
-                                                            data.timeZone,
-                                                        )}
-                                                        {`Next run ${relativeTime(runs[0].toISOString())}`}
-                                                    </MetaLine>
-                                                ) : (
-                                                    <MetaLine>
-                                                        {zoneLabel(
-                                                            data.timeZone,
-                                                        )}
-                                                        Never matches a date
-                                                    </MetaLine>
-                                                )
-                                            ) : (
-                                                'Fix the expression below.'
-                                            )}
-                                        </p>
-                                    </div>
-                                </div>
-
-                                <div
-                                    role="group"
-                                    aria-label="Presets"
-                                    className="flex flex-wrap gap-2"
-                                >
-                                    {CRON_PRESETS.map((preset) => {
-                                        const selected = preset.cron === cron;
-
-                                        return (
-                                            <button
-                                                key={preset.cron}
-                                                type="button"
-                                                aria-pressed={selected}
-                                                disabled={!canUpdate}
-                                                onClick={() => {
-                                                    form.setData(
-                                                        'cron',
-                                                        preset.cron,
-                                                    );
-                                                    form.clearErrors('cron');
-                                                    setCronOnly(false);
-                                                }}
-                                                className={cn(
-                                                    'h-8 rounded-full border px-3 type-label transition-colors duration-fast focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-60',
-                                                    selected
-                                                        ? 'border-foreground bg-foreground text-background'
-                                                        : 'bg-card text-muted-foreground hover:border-border-strong hover:text-foreground',
-                                                )}
-                                            >
-                                                {preset.label}
-                                            </button>
-                                        );
-                                    })}
-                                </div>
+                            <SettingsBody>
+                                <ScheduleEditor
+                                    value={data.cron}
+                                    timeZone={data.timeZone}
+                                    disabled={!canUpdate}
+                                    error={form.errors.cron ?? error('cron')}
+                                    onChange={(next) => {
+                                        form.setData('cron', next);
+                                        form.clearErrors('cron');
+                                    }}
+                                />
                             </SettingsBody>
-
-                            <SettingsBody className="flex flex-col gap-4 border-t">
-                                <div className="flex flex-wrap items-center justify-between gap-3">
-                                    <span className="type-label">
-                                        {shownEditor === 'simple'
-                                            ? 'Runs'
-                                            : 'Cron expression'}
-                                    </span>
-                                    <TimeRangeSelect<'simple' | 'cron'>
-                                        label="Edit the schedule as"
-                                        value={shownEditor}
-                                        onChange={(next) => {
-                                            if (next === 'simple' && !builder) {
-                                                setCronOnly(true);
-
-                                                return;
-                                            }
-
-                                            setCronOnly(false);
-                                            setEditor(next);
-                                        }}
-                                        options={[
-                                            {
-                                                value: 'simple',
-                                                label: 'Simple',
-                                            },
-                                            { value: 'cron', label: 'Cron' },
-                                        ]}
-                                    />
-                                </div>
-                                {cronOnly && shownEditor === 'cron' && (
-                                    <p className="type-small text-muted-foreground">
-                                        This expression only fits the cron
-                                        field. Pick a preset to start over with
-                                        fields.
-                                    </p>
-                                )}
-                                {shownEditor === 'simple' && builder && (
-                                    <>
-                                        <ScheduleBuilder
-                                            value={builder}
-                                            timeZone={zoneLabel(data.timeZone)}
-                                            disabled={!canUpdate}
-                                            onChange={(next) => {
-                                                form.setData(
-                                                    'cron',
-                                                    fromBuilder(next),
-                                                );
-                                                form.clearErrors('cron');
-                                            }}
-                                        />
-                                        <p className="flex items-center gap-2 type-small text-muted-foreground">
-                                            As cron
-                                            <code className="rounded-md bg-hover px-1.5 py-0.5 type-mono-small text-foreground">
-                                                {cron}
-                                            </code>
-                                        </p>
-                                    </>
-                                )}
-                            </SettingsBody>
-
-                            {shownEditor === 'cron' && (
-                                <SettingsRow
-                                    setting="schedule-cron"
-                                    label="Cron expression"
-                                    description="Minute, hour, day, month and weekday. Numbers, *, ranges (1-5), lists (1,15) and steps (*/10), or @hourly, @daily, @weekly, @monthly and @yearly."
-                                    htmlFor="schedule-cron"
-                                    align="start"
-                                >
-                                    <div className="flex w-full flex-col gap-1.5 sm:w-64">
-                                        <Input
-                                            id="schedule-cron"
-                                            value={data.cron}
-                                            disabled={!canUpdate}
-                                            spellCheck={false}
-                                            autoComplete="off"
-                                            aria-invalid={'error' in parsed}
-                                            className="font-mono text-[14px] tracking-[0.08em]"
-                                            onChange={(event) => {
-                                                form.setData(
-                                                    'cron',
-                                                    event.target.value,
-                                                );
-                                                form.clearErrors('cron');
-                                            }}
-                                        />
-                                        <div
-                                            aria-hidden="true"
-                                            className="grid grid-cols-5 gap-1 px-1 text-[11px] leading-4 text-muted-foreground"
-                                        >
-                                            {FIELD_NAMES.map((name, index) => (
-                                                <span
-                                                    key={name}
-                                                    className="flex flex-col"
-                                                >
-                                                    <span className="truncate font-mono text-foreground/80">
-                                                        {cron.split(' ')[
-                                                            index
-                                                        ] ?? '–'}
-                                                    </span>
-                                                    {name}
-                                                </span>
-                                            ))}
-                                        </div>
-                                        <InputError
-                                            message={
-                                                ('error' in parsed
-                                                    ? parsed.error
-                                                    : undefined) ??
-                                                form.errors.cron ??
-                                                error('cron')
-                                            }
-                                        />
-                                    </div>
-                                </SettingsRow>
-                            )}
 
                             <SettingsRow
                                 setting="schedule-time-zone"

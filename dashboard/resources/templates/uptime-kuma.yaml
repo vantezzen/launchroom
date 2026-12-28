@@ -11,6 +11,10 @@ website: https://uptime.kuma.pet
 license: MIT
 repositories:
     - https://github.com/louislam/uptime-kuma
+firstStep:
+    title: Create your admin account
+    text: Uptime Kuma asks for a username and password on the first visit.
+    open: /setup
 inputs:
     - id: domain
       label: Domain

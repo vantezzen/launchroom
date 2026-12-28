@@ -127,6 +127,14 @@ test('pushes are matched by installation, repository, branch, watch paths and pa
     expect(gdDeployments($this->web))->toBe($before + 1);
 });
 
+test('a rollback of production pauses auto-deploy only where a repository deploys it', function (): void {
+    expect($this->production->rollbackPausesAutoDeploy())->toBeTrue();
+
+    $images = Projects::create($this->team, 'images');
+    Projects::image($images);
+    expect($images->production()->sole()->rollbackPausesAutoDeploy())->toBeFalse();
+});
+
 test('a monorepo app without watch paths deploys on its folder and the workspace packages it uses', function (): void {
     $web = resolve(CreateService::class)->handle($this->project, CreateServiceData::from([
         'name' => 'shop', 'kind' => ServiceKind::App,

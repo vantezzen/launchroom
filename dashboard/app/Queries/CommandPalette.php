@@ -10,6 +10,7 @@ use App\Data\CommandPalette\PaletteItemData;
 use App\Enums\AnalyticsView;
 use App\Enums\DeploymentStatus;
 use App\Enums\NodeStatusReason;
+use App\Enums\Permission;
 use App\Enums\Sessions\InteractiveSessionKind;
 use App\Models\Deployment;
 use App\Models\Environment;
@@ -156,6 +157,7 @@ final readonly class CommandPalette
             canDeploy: $gate->allows('deployAny', [Environment::class, $team]),
             canWriteVariables: $gate->allows('writeAny', [Variable::class, $team]),
             canData: $gate->allows('viewAny', [InteractiveSession::class, $team, InteractiveSessionKind::Data]),
+            canManageProjects: $user->hasTeamPermission($team, Permission::ManageProjects),
         );
     }
 

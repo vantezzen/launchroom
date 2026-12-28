@@ -4,6 +4,7 @@
 check_prerequisites() {
 	case "$OS" in
 	Linux)
+		recommended_list
 		# Rootless Docker is set up per user: never install the system daemon for it.
 		if ! command -v docker >/dev/null 2>&1; then
 			[ "$ROOTLESS" = 0 ] || die "Docker is not installed. Set up rootless Docker first (https://docs.docker.com/engine/security/rootless/)."

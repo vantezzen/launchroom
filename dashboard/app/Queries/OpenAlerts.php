@@ -106,6 +106,7 @@ final class OpenAlerts
             AlertRule::StorageMoveWaiting => 'Move needs approval',
             AlertRule::CertificateExpiring => 'Certificate expiring',
             AlertRule::BackupFailed => (BackupAlertKind::ofSubject($alert->subject_key) ?? BackupAlertKind::Failed)->label(),
+            AlertRule::ConnectionsHigh => self::withNumber('Connections', $alert->value),
             AlertRule::Vulnerability => 'Vulnerability',
             AlertRule::WafUnavailable => 'Firewall off',
             AlertRule::IngressDown => 'Not serving',

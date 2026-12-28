@@ -48,7 +48,7 @@ final class ExternalServiceController extends Controller
         $instance = RouteScope::instance($project, $environment, $service);
         Gate::authorize('manageExternal', $instance);
 
-        $result = $check->handle($instance, $this->auditActor($request, $user));
+        $result = $check->handle($instance, $user, $this->auditActor($request, $user));
 
         $result->state === ExternalCheckState::Failed ? Toast::warning($result->message) : Toast::success($result->message);
 

@@ -843,17 +843,20 @@ export function CommandPalette() {
         );
     }
 
+    // Pages without an environment (project settings) add to production.
+    const addTo = context.environment ?? currentProject?.environmentId ?? null;
+
     if (
         context.project &&
-        context.environment &&
-        page.props.abilities?.manage
+        addTo &&
+        (page.props.abilities?.manage ?? data?.canManageProjects)
     ) {
         createRows.push(
             navigateRow(
                 'add a service database app image worker cron create new',
                 <Plus aria-hidden="true" />,
                 'Add a service',
-                `${canvas([context.project, context.environment]).url}?add=1`,
+                `${canvas([context.project, addTo]).url}?add=1`,
             ),
         );
     }

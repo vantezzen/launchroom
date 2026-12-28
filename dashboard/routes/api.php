@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\V1\CliSessionController;
 use App\Http\Controllers\Api\V1\CommandController;
 use App\Http\Controllers\Api\V1\ConfigController;
 use App\Http\Controllers\Api\V1\CronRequestRunController;
+use App\Http\Controllers\Api\V1\DatabaseAccessController;
 use App\Http\Controllers\Api\V1\DeploymentController;
 use App\Http\Controllers\Api\V1\DeploymentFailureController;
 use App\Http\Controllers\Api\V1\DomainController;
@@ -207,6 +208,14 @@ Route::middleware(SubstituteBindings::class)->group(function () use ($ability): 
                         ->middleware([$ability(ApiAbility::DataTransfer), IdempotentRequest::class])
                         ->name('import-runs.items.upload');
                 });
+            });
+
+            // A database for `launchroom run` (D182, docs/09 R39): the opt-in `databases:connect` ability.
+            // Not idempotent: its answers hold the password, which is never stored with a response.
+            Route::middleware([$ability(ApiAbility::DatabasesConnect)])->group(function (): void {
+                Route::post('environments/{environment}/services/{service}/database-accesses', [DatabaseAccessController::class, 'store'])->middleware('throttle:api-write')->name('database-accesses.store');
+                Route::get('database-accesses/{remoteAccess}', [DatabaseAccessController::class, 'show'])->name('database-accesses.show');
+                Route::delete('database-accesses/{remoteAccess}', [DatabaseAccessController::class, 'destroy'])->name('database-accesses.destroy');
             });
 
             Route::middleware([$ability(ApiAbility::DomainsWrite), 'throttle:api-write', IdempotentRequest::class])->group(function (): void {

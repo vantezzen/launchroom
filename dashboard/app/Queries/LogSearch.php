@@ -26,7 +26,9 @@ use App\Models\Placement;
 use App\Models\Project;
 use App\Models\Server;
 use App\Models\Service;
+use App\Support\Logs\HealthCheckLine;
 use App\Support\Logs\LogLevel;
+use App\Support\Logs\LogLineTime;
 use App\Support\Logs\LogScope;
 use App\Support\Logs\LogSearchQuery;
 use App\Support\Logs\WebServerLine;
@@ -51,11 +53,17 @@ use InvalidArgumentException;
  * Returns the newest LIMIT matching lines (oldest first), the number of
  * matching lines in the range, 60 histogram buckets (all levels, errors
  * stacked) and deploy markers. `after` (a chunk id) returns only newer
- * chunks for live polling, without buckets.
+ * chunks for live polling, without buckets: the oldest LIMIT lines of whole
+ * chunks, so the next page goes on after its cursor without a gap.
+ *
+ * Which lines are the newest is decided by when their chunk was stored (the
+ * index-backed order, D178): a chunk is stored seconds after its lines. The
+ * lines returned are then sorted by their own time, ties by chunk and
+ * position, because services, tails and events ship separately.
  *
  * Callers authorize the scope; everything here is constrained to it.
  *
- * @phpstan-type LineRow array{chunk_id: int, server_id: int, daemon_task_id: int|null, deployment_id: int|null, source_kind: string, source_id: string, runtime: bool, project_id: int|null, environment_id: int|null, service_id: int|null, ord: int, line: string}
+ * @phpstan-type LineRow array{chunk_id: int, server_id: int, daemon_task_id: int|null, deployment_id: int|null, source_kind: string, source_id: string, runtime: bool, project_id: int|null, environment_id: int|null, service_id: int|null, ord: int, stored_at: string, line: string}
  */
 final class LogSearch
 {
@@ -78,6 +86,9 @@ final class LogSearch
     /** A line's own time (null when it has none), for absolute windows. */
     private const string LINE_TIME = "(CASE WHEN l.e->>'time' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T' THEN (l.e->>'time')::timestamptz END)";
 
+    /** The app's log of launchroom's health check (HealthCheckLine); errors always show. */
+    private const string HEALTH_LINE = "(coalesce(l.e->>'text', '') ILIKE ? AND coalesce(l.e->>'level', '') <> 'error')";
+
     /**
      * Every matching line of the scope and range for a download, oldest
      * first, at most `$limit` (the newest ones when there are more).
@@ -94,10 +105,10 @@ final class LogSearch
             DB::statement('SET LOCAL statement_timeout = '.self::TIMEOUT_MS);
             $chunkFilter = $this->chunkFilter($scope, $query, $search, $from, $window === null ? null : $to->addSeconds(self::SHIP_SLACK_SECONDS));
 
-            return $chunkFilter instanceof \Closure ? $this->lines($chunkFilter, $search, $limit, $window) : [];
+            return $chunkFilter instanceof \Closure ? $this->lines($chunkFilter, $search, $limit, $window, $query->healthChecks) : [];
         });
 
-        return array_reverse($this->hydrate($scope, $rows));
+        return $this->hydrate($scope, $this->byTime($rows));
     }
 
     public function page(LogScope $scope, LogQueryData $query, int $tailing = 0): LogExplorerPageData
@@ -118,24 +129,31 @@ final class LogSearch
                 return $this->empty($from, $to, $query->after, $tailing);
             }
 
-            $rows = $this->lines($chunkFilter, $search, self::LIMIT, $window);
-            $entries = $this->hydrate($scope, $rows);
+            if ($query->after > 0) {
+                [$rows, $truncated] = $this->newer($chunkFilter, $search, $window, $query->healthChecks);
+            } else {
+                $rows = $this->lines($chunkFilter, $search, self::LIMIT, $window, $query->healthChecks);
+                $truncated = count($rows) >= self::LIMIT;
+            }
+
+            $entries = $this->hydrate($scope, $this->byTime($rows));
             $cursor = max([$query->after, ...array_map(static fn (array $row): int => $row['chunk_id'], $rows)]);
 
-            [$buckets, $matches] = $query->after > 0
-                ? [[], count($entries)]
-                : $this->histogram($chunkFilter, $search, $from, $to, $window !== null);
+            [$buckets, $matches, $hidden] = $query->after > 0
+                ? [[], count($entries), 0]
+                : $this->histogram($chunkFilter, $search, $from, $to, $window !== null, $query->healthChecks);
 
             return new LogExplorerPageData(
-                entries: array_reverse($entries),
+                entries: $entries,
                 markers: $query->after > 0 ? [] : $this->markers($scope, $query, $from, $to),
                 from: $from->toIso8601String(),
                 to: $to->toIso8601String(),
                 cursor: $cursor,
-                truncated: count($rows) >= self::LIMIT,
+                truncated: $truncated,
                 tailing: $tailing,
                 buckets: $buckets,
                 matches: max($matches, count($entries)),
+                hiddenHealthChecks: $hidden,
             );
         });
     }
@@ -227,11 +245,12 @@ final class LogSearch
 
     /**
      * Line-level conditions on `l.e` (text, level, stream; the line's own
-     * time inside an absolute `$window`).
+     * time inside an absolute `$window`; without the app's health check
+     * lines unless `$healthChecks`).
      *
      * @param  array{CarbonImmutable, CarbonImmutable}|null  $window
      */
-    private function lineFilter(Builder $q, LogSearchQuery $search, bool $withLevel = true, ?array $window = null): void
+    private function lineFilter(Builder $q, LogSearchQuery $search, bool $withLevel = true, ?array $window = null, bool $healthChecks = true): void
     {
         if ($window !== null) {
             $q->whereRaw(self::LINE_TIME.' >= ?::timestamptz AND '.self::LINE_TIME.' < ?::timestamptz', [
@@ -244,8 +263,19 @@ final class LogSearch
         // Blank lines (the gaps in multi-line output) say nothing and cost a row each.
         $q->whereRaw("coalesce(l.e->>'text', '') ~ '[^[:space:]]'");
 
+        // An exit's last lines that are stored as runtime output too (RecordWorkloadEvents).
+        $q->whereRaw("NOT jsonb_exists(l.e, 'copy')");
+
+        if (! $healthChecks) {
+            $q->whereRaw('NOT '.self::HEALTH_LINE, ['%'.HealthCheckLine::MARKER.'%']);
+        }
+
         foreach ($search->text as $term) {
             $q->whereRaw("l.e->>'text' ILIKE ?", ['%'.self::escapeLike($term).'%']);
+        }
+
+        foreach ($search->excluded as $term) {
+            $q->whereRaw("coalesce(l.e->>'text', '') NOT ILIKE ?", ['%'.self::escapeLike($term).'%']);
         }
 
         $fields = ['level' => [DB::raw("l.e->>'level'"), DB::raw("coalesce(l.e->>'level', '')")], 'stream' => [DB::raw("l.e->>'stream'"), DB::raw("coalesce(l.e->>'stream', '')")]];
@@ -262,34 +292,98 @@ final class LogSearch
     }
 
     /**
+     * The newest matching lines, newest first by when they were stored.
+     *
      * @param  array{CarbonImmutable, CarbonImmutable}|null  $window
      * @return list<LineRow>
      */
-    private function lines(\Closure $chunkFilter, LogSearchQuery $search, int $limit = self::LIMIT, ?array $window = null): array
+    private function lines(\Closure $chunkFilter, LogSearchQuery $search, int $limit, ?array $window, bool $healthChecks): array
+    {
+        /** @var list<LineRow> */
+        return $this->lineQuery($chunkFilter, $search, $window, $healthChecks)
+            ->latest('c.created_at')->orderByDesc('c.id')->orderByDesc('l.ord')
+            ->limit($limit)->get()->map(static fn (object $row): array => (array) $row)->values()->all();
+    }
+
+    /**
+     * The matching lines after the cursor in the order they were stored, and
+     * whether more follow: a chunk that doesn't fit whole waits for the next
+     * page, because the cursor names whole chunks.
+     *
+     * @param  array{CarbonImmutable, CarbonImmutable}|null  $window
+     * @return array{list<LineRow>, bool}
+     */
+    private function newer(\Closure $chunkFilter, LogSearchQuery $search, ?array $window, bool $healthChecks): array
+    {
+        // A chunk holds at most LIMIT lines (docs/03 §9), so one always fits.
+        /** @var list<LineRow> $rows */
+        $rows = $this->lineQuery($chunkFilter, $search, $window, $healthChecks)
+            ->orderBy('c.id')->orderBy('l.ord')
+            ->limit(self::LIMIT + 1)->get()->map(static fn (object $row): array => (array) $row)->values()->all();
+
+        if (count($rows) <= self::LIMIT) {
+            return [$rows, false];
+        }
+
+        $cut = $rows[self::LIMIT]['chunk_id'];
+
+        return [array_values(array_filter($rows, static fn (array $row): bool => $row['chunk_id'] !== $cut)), true];
+    }
+
+    /**
+     * @param  array{CarbonImmutable, CarbonImmutable}|null  $window
+     */
+    private function lineQuery(\Closure $chunkFilter, LogSearchQuery $search, ?array $window, bool $healthChecks): Builder
     {
         $q = DB::query()
             ->fromRaw('log_chunks c CROSS JOIN LATERAL jsonb_array_elements(c.lines) WITH ORDINALITY AS l(e, ord)')
-            ->select(['c.id as chunk_id', 'c.server_id', 'c.daemon_task_id', 'c.deployment_id', 'c.source_kind', 'c.source_id', 'c.runtime', 'c.project_id', 'c.environment_id', 'c.service_id', 'l.ord', DB::raw('l.e::text as line')])
+            ->select(['c.id as chunk_id', 'c.server_id', 'c.daemon_task_id', 'c.deployment_id', 'c.source_kind', 'c.source_id', 'c.runtime', 'c.project_id', 'c.environment_id', 'c.service_id', 'l.ord', 'c.created_at as stored_at', DB::raw('l.e::text as line')])
             ->where($chunkFilter);
-        $this->lineFilter($q, $search, window: $window);
+        $this->lineFilter($q, $search, window: $window, healthChecks: $healthChecks);
 
-        /** @var list<LineRow> */
-        return $q->latest('c.created_at')->orderByDesc('c.id')->orderByDesc('l.ord')->limit($limit)->get()->map(static fn (object $row): array => (array) $row)->values()->all();
+        return $q;
+    }
+
+    /**
+     * Oldest first by the lines' own time (the chunk's for a line without
+     * one), then chunk and position.
+     *
+     * @param  list<LineRow>  $rows
+     * @return list<LineRow>
+     */
+    private function byTime(array $rows): array
+    {
+        $times = [];
+
+        foreach ($rows as $row) {
+            /** @var array<string, mixed> $line */
+            $line = json_decode($row['line'], true, 8, JSON_THROW_ON_ERROR);
+            $times[] = (is_string($line['time'] ?? null) ? LogLineTime::sortKey($line['time']) : null) ?? str_replace(' ', 'T', $row['stored_at']).'.000000000';
+        }
+
+        $chunks = array_column($rows, 'chunk_id');
+        $positions = array_column($rows, 'ord');
+        array_multisort($times, SORT_STRING, $chunks, SORT_NUMERIC, $positions, SORT_NUMERIC, $rows);
+
+        return $rows;
     }
 
     /**
      * 60 buckets (all levels; the level filter only narrows `matches`) and
-     * the number of lines matching the whole query.
+     * the number of lines matching the whole query. Without `$healthChecks`
+     * their lines are left out of both and counted last; the chunk counts
+     * hold them, so they are subtracted (found through the text index: a
+     * scope without such lines keeps its index-only histogram).
      *
-     * @return array{list<LogBucketData>, int}
+     * @return array{list<LogBucketData>, int, int}
      */
-    private function histogram(\Closure $chunkFilter, LogSearchQuery $search, CarbonImmutable $from, CarbonImmutable $to, bool $absolute = false): array
+    private function histogram(\Closure $chunkFilter, LogSearchQuery $search, CarbonImmutable $from, CarbonImmutable $to, bool $absolute, bool $healthChecks): array
     {
         $width = max(1, (int) ceil(($to->getTimestamp() - $from->getTimestamp()) / self::BUCKETS));
         // An absolute window counts lines by their own time (line by line).
         $bin = ['date_bin(make_interval(secs => ?), '.($absolute ? self::LINE_TIME : 'c.created_at').', ?::timestamptz) as bucket', [$width, $from->utc()->format('Y-m-d H:i:sP')]];
         $levels = $search->filters['level'] ?? [];
-        $byChunk = ! $absolute && $search->text === [] && ! $search->has('stream') && ($levels === [] || $search->positive('level') === ['error'] && $search->negative('level') === []);
+        $byChunk = ! $absolute && $search->text === [] && $search->excluded === [] && ! $search->has('stream') && ($levels === [] || $search->positive('level') === ['error'] && $search->negative('level') === []);
 
         if ($byChunk) {
             $q = DB::table('log_chunks as c')
@@ -297,43 +391,77 @@ final class LogSearch
                 ->selectRaw('sum(c.line_count) as total, sum(c.error_count) as errors')
                 ->selectRaw($levels === [] ? 'sum(c.line_count) as matched' : 'sum(c.error_count) as matched');
         } else {
-            $kept = $this->levels($search);
-            $q = DB::query()
-                ->fromRaw('log_chunks c CROSS JOIN LATERAL jsonb_array_elements(c.lines) AS l(e)')
-                ->selectRaw($bin[0], $bin[1])
-                ->selectRaw("count(*) as total, count(*) FILTER (WHERE l.e->>'level' = 'error') as errors");
-
-            if ($kept === null) {
-                $q->selectRaw('count(*) as matched');
-            } else {
-                $q->selectRaw("count(*) FILTER (WHERE l.e->>'level' = ANY(string_to_array(?, ','))) as matched", [implode(',', $kept)]);
-            }
-            $this->lineFilter($q, $search, withLevel: false, window: $absolute ? [$from, $to] : null);
+            $q = $this->countLines($search, $bin);
+            $this->lineFilter($q, $search, withLevel: false, window: $absolute ? [$from, $to] : null, healthChecks: $healthChecks);
         }
 
-        $rows = $q->where($chunkFilter)->groupBy('bucket')->get()->keyBy(static fn (object $row): int => CarbonImmutable::parse(is_string($row->bucket) ? $row->bucket : 'now')->getTimestamp());
+        $rows = $this->perBucket($q->where($chunkFilter));
+        $health = [];
 
+        if (! $healthChecks) {
+            $marker = '%'.HealthCheckLine::MARKER.'%';
+            $q = $this->countLines($search, $bin)
+                ->where($chunkFilter)
+                ->whereRaw('lr_log_text(c.lines) ILIKE ?', [$marker])
+                ->whereRaw(self::HEALTH_LINE, [$marker]);
+            $this->lineFilter($q, $search, withLevel: false, window: $absolute ? [$from, $to] : null);
+            $health = $this->perBucket($q);
+        }
+
+        $hidden = array_sum(array_column($health, 'matched'));
+        $matches = array_sum(array_column($rows, 'matched')) - ($byChunk ? $hidden : 0);
         $buckets = [];
-        $matches = 0;
         $start = $from->getTimestamp();
 
         for ($i = 0; $i < self::BUCKETS; $i++) {
             $at = $start + $i * $width;
-            $row = (array) ($rows->get($at) ?? []);
             $buckets[] = new LogBucketData(
                 start: $at * 1000,
                 end: ($at + $width) * 1000,
-                total: is_numeric($row['total'] ?? null) ? (int) $row['total'] : 0,
-                errors: is_numeric($row['errors'] ?? null) ? (int) $row['errors'] : 0,
+                total: max(0, ($rows[$at]['total'] ?? 0) - ($byChunk ? $health[$at]['total'] ?? 0 : 0)),
+                errors: $rows[$at]['errors'] ?? 0,
             );
         }
 
-        foreach ($rows as $row) {
-            $matched = ((array) $row)['matched'] ?? null;
-            $matches += is_numeric($matched) ? (int) $matched : 0;
+        return [$buckets, max(0, $matches), $hidden];
+    }
+
+    /**
+     * The counts of a grouped query, by the bucket's start (Unix seconds).
+     *
+     * @return array<int, array{total: int, errors: int, matched: int}>
+     */
+    private function perBucket(Builder $q): array
+    {
+        $rows = [];
+
+        foreach ($q->groupBy('bucket')->get() as $row) {
+            $row = (array) $row;
+            $count = static fn (string $column): int => is_numeric($row[$column] ?? null) ? (int) $row[$column] : 0;
+            $at = CarbonImmutable::parse(is_string($row['bucket'] ?? null) ? $row['bucket'] : 'now')->getTimestamp();
+            $rows[$at] = ['total' => $count('total'), 'errors' => $count('errors'), 'matched' => $count('matched')];
         }
 
-        return [$buckets, $matches];
+        return $rows;
+    }
+
+    /**
+     * Counts expanded lines per bucket: all, errors and those of the query's
+     * levels (`matched`).
+     *
+     * @param  array{literal-string, list<int|string>}  $bin
+     */
+    private function countLines(LogSearchQuery $search, array $bin): Builder
+    {
+        $kept = $this->levels($search);
+        $q = DB::query()
+            ->fromRaw('log_chunks c CROSS JOIN LATERAL jsonb_array_elements(c.lines) AS l(e)')
+            ->selectRaw($bin[0], $bin[1])
+            ->selectRaw("count(*) as total, count(*) FILTER (WHERE l.e->>'level' = 'error') as errors");
+
+        return $kept === null
+            ? $q->selectRaw('count(*) as matched')
+            : $q->selectRaw("count(*) FILTER (WHERE l.e->>'level' = ANY(string_to_array(?, ','))) as matched", [implode(',', $kept)]);
     }
 
     /**
@@ -355,7 +483,7 @@ final class LogSearch
     }
 
     /**
-     * Rows → explorer lines (newest first), with names for the scope.
+     * Rows → explorer lines (in their order), with names for the scope.
      *
      * @param  list<LineRow>  $rows
      * @return list<LogEntryData>
@@ -430,6 +558,7 @@ final class LogSearch
                 project: is_string($project) ? $project : null,
                 serverId: $server instanceof Server ? $server->public_id : null,
                 webServer: $source === LogLineSource::Runtime && $service instanceof Service && WebServerLine::matches($text),
+                healthCheck: $source === LogLineSource::Runtime && HealthCheckLine::matches($text),
             );
         }
 

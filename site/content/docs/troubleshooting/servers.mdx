@@ -116,7 +116,7 @@ Each check in the **Health** section explains itself. The most common ones:
 | Check | What it means | What to do |
 |---|---|---|
 | **Disk** | Less than 20% free is a warning, less than 10% critical. Builds and pulls fail on a full disk. | See [Disk](#disk) below. |
-| **Memory** | Less than 15% available is a warning. | Services may be killed for lack of memory. Lower memory limits, move services to another server or add memory. |
+| **Memory** | Less than 15% available is a warning. | Services may be killed for lack of memory. See [When a server gets too small](/docs/servers/when-a-server-gets-too-small). |
 | **Load** | Sustained load of 2 per CPU or more. | Builds and requests get slow. Move builds to another server with the Build role. |
 | **File watch limits** | inotify limits below 65,536 watches or 256 instances. | Raise `fs.inotify.max_user_watches` and `fs.inotify.max_user_instances` in a file under `/etc/sysctl.d/`. The installers offer to do this. |
 | **Docker networks** | Many networks that other software created on this server. Docker's default address pools run out at about 30 networks. | Remove unused networks other tools left behind (`docker network ls`). launchroom's own networks use a separate range and don't count. |

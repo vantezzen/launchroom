@@ -28,7 +28,7 @@ Change the buckets under **Settings → Source**. The change goes out with the n
 
 ## Connecting an app
 
-Drag an edge from an app to the Bucket service. The app gets these variables, as [references](/docs/projects/variables#references) to the service in the same environment:
+Pick the apps under **Connect it to…** when you add the bucket, or drag an edge from an app to the Bucket service later. The app gets these variables, as [references](/docs/projects/variables#references) to the service in the same environment:
 
 | Variable | Value |
 |---|---|
@@ -100,4 +100,4 @@ Imports from other platforms copy S3 buckets, Supabase Storage and public Vercel
 - On your server, path-style addressing only: bucket subdomains such as `uploads.storage` don't resolve.
 - One replica on the server that holds its volume, plus an optional [copy on another server](#a-copy-on-another-server).
 - Versioning, object locks and lifecycle rules aren't offered.
-- To run S3 storage you configure yourself, add the S3 storage (versitygw) template from the catalog instead.
+- To run S3 storage you configure yourself, add the S3 storage (versitygw) template instead.

@@ -13,6 +13,8 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
+import { ConnectTo } from './connect-to';
+import type { Consumer } from './connect-to';
 import { Field } from './fields';
 import type { SubmitService } from './types';
 
@@ -35,7 +37,7 @@ export function ExternalForm({
     errors,
 }: {
     presets: Preset[];
-    consumers: { id: string; name: string; logo: string }[];
+    consumers: Consumer[];
     submit: SubmitService;
     processing: boolean;
     errors: Record<string, string>;
@@ -135,7 +137,7 @@ function PresetForm({
     errors,
 }: {
     preset: Preset;
-    consumers: { id: string; name: string; logo: string }[];
+    consumers: Consumer[];
     onBack: () => void;
     submit: SubmitService;
     processing: boolean;
@@ -389,60 +391,12 @@ function PresetForm({
                     })}
                 </fieldset>
             )}
-            {consumers.length > 0 && (
-                <fieldset className="grid gap-2">
-                    <legend className="mb-1 type-label">Connect it to…</legend>
-                    <div className="flex flex-wrap gap-2">
-                        {consumers.map((consumer) => {
-                            const checked = connectTo.includes(consumer.id);
-
-                            return (
-                                <button
-                                    key={consumer.id}
-                                    type="button"
-                                    role="checkbox"
-                                    aria-checked={checked}
-                                    onClick={() =>
-                                        setConnectTo((current) =>
-                                            checked
-                                                ? current.filter(
-                                                      (id) =>
-                                                          id !== consumer.id,
-                                                  )
-                                                : [...current, consumer.id],
-                                        )
-                                    }
-                                    className={cn(
-                                        'inline-flex h-9 items-center gap-2 rounded-full border bg-card pr-3 pl-1.5 type-label transition-[border-color,box-shadow] duration-fast focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none',
-                                        checked
-                                            ? 'border-foreground shadow-[0_0_0_0.5px_var(--foreground)]'
-                                            : 'text-muted-foreground hover:border-border-strong',
-                                    )}
-                                >
-                                    <Logo
-                                        kind={consumer.logo}
-                                        name={consumer.name}
-                                        size={20}
-                                        decorative
-                                    />
-                                    {consumer.name}
-                                    {checked && (
-                                        <Check
-                                            aria-hidden="true"
-                                            className="size-3.5"
-                                        />
-                                    )}
-                                </button>
-                            );
-                        })}
-                    </div>
-                    {(errors.connectTo ?? errors['connectTo.0']) && (
-                        <p className="type-small text-status-error">
-                            {errors.connectTo ?? errors['connectTo.0']}
-                        </p>
-                    )}
-                </fieldset>
-            )}
+            <ConnectTo
+                consumers={consumers}
+                value={connectTo}
+                onChange={setConnectTo}
+                errors={errors}
+            />
             {errors.values && (
                 <p className="type-small text-status-error">{errors.values}</p>
             )}

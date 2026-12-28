@@ -14,6 +14,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Toast;
 use App\Models\TeamInvitation;
 use App\Models\User;
+use App\Support\Auth\OutgoingMail;
 use App\Support\Auth\PasswordHint;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -64,6 +65,9 @@ final class InvitationAcceptanceController extends Controller
                 $hasAccount,
             ),
             'signedInAs' => $request->user()?->email,
+            // An unproven address can't join through an invitation (docs/09 R10).
+            'mustConfirmAddress' => $request->user() instanceof User && ! $request->user()->hasVerifiedEmail(),
+            'mailConfigured' => OutgoingMail::configured(),
             'passwordRules' => Password::defaults()->toPasswordRulesString(),
             'passwordHint' => PasswordHint::for(),
         ]);

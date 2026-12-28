@@ -4,13 +4,19 @@ name: WordPress
 tagline: Websites and blogs with themes and plugins.
 description: >-
     The WordPress Apache image with a managed MariaDB. Open the address to
-    pick a language and create the admin account.
+    pick a language and create the admin account. Image updates bring new PHP
+    and Apache versions. WordPress itself updates in its admin area under
+    Dashboard → Updates.
 category: content
 logo: wordpress
 website: https://wordpress.org
 license: GPL-2.0-or-later
 repositories:
     - https://github.com/wordpress/wordpress
+firstStep:
+    title: Finish the installation
+    text: WordPress asks for the site title and your admin account.
+    open: /wp-admin/install.php
 inputs:
     - id: domain
       label: Domain

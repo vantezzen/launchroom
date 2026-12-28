@@ -39,6 +39,7 @@ const ABILITIES: App.Data.Api.ApiAbilityOptionData[] = (
     available: true,
     default: preset,
     locked: value === 'read',
+    chosenByName: false,
 }));
 
 const TEAM: App.Data.Api.ApiTeamOptionData = {

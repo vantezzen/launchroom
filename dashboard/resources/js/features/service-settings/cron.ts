@@ -522,6 +522,7 @@ export type CronPreset = {
 };
 
 export const CRON_PRESETS: CronPreset[] = [
+    { label: 'Every minute', cron: '* * * * *' },
     { label: 'Every 5 minutes', cron: '*/5 * * * *' },
     { label: 'Every 15 minutes', cron: '*/15 * * * *' },
     { label: 'Hourly', cron: '0 * * * *' },

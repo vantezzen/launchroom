@@ -220,6 +220,45 @@ func TestTemporaryAccess(t *testing.T) {
 			t.Fatalf("ledger after the end: %+v", es)
 		}
 	})
+
+	// An app on a laptop gets a pool of 25, but never the connections a
+	// small database needs for its own apps (docs/09 R39).
+	for allowed, want := range map[int][]int{100: {25, 25, 5}, 20: {5, 5, 1}} {
+		t.Run(fmt.Sprintf("postgres pools with max_connections %d", allowed), func(t *testing.T) {
+			var kv []string
+			for k, v := range pgEnv {
+				kv = append(kv, k+"="+v.Reveal())
+			}
+			wl := s.start(ctx, t, postgresImage, kv, []string{"postgres", "-c", "max_connections=" + strconv.Itoa(allowed)})
+			waitPG(ctx, t, s.engine, wl)
+			for i, limit := range want {
+				role, password := "lr_tmp_"+access.RandomName(12), "pw-"+access.RandomName(29)
+				spec := &state.AccessSpec{
+					Access: state.AccessID(randomID("acc")), Kind: state.AccessDatabase, Workload: wl, Engine: state.EnginePostgres,
+					User: state.AccessUser(role), AllowFrom: []state.AccessPrefix{"127.0.0.1/32"}, Hosts: []state.AccessHost{"127.0.0.1"}, IdleTimeout: "5m",
+					ViaToken: true, ConnectionsPerMinute: 300,
+				}
+				st, stop, done := run(t, spec, password, pgEnv)
+				defer func() { stop(); <-done }()
+				if st.ConnectionLimit != limit {
+					t.Fatalf("access %d: limit %d, want %d", i, st.ConnectionLimit, limit)
+				}
+				if i > 0 {
+					continue
+				}
+				script := strings.Join([]string{
+					`C="host=127.0.0.1 port=$PORT dbname=app user=$ROLE sslmode=require"`,
+					`i=0; while [ $i -lt $POOL ]; do psql "$C" -tAc "SELECT 'held' FROM pg_sleep(8)" & i=$((i+1)); done`,
+					`sleep 4; psql "$C" -tAc 'SELECT 1' 2>&1 | grep -q 'too many connections for role' && echo one-more-refused`,
+					`wait`,
+				}, "\n")
+				out := runClient(ctx, t, api, []string{"PGPASSWORD=" + password, "PORT=" + strconv.Itoa(st.Port), "ROLE=" + role, "POOL=" + strconv.Itoa(limit)}, script)
+				if n := strings.Count(out, "held"); n != limit || !strings.Contains(out, "one-more-refused") {
+					t.Fatalf("%d connections held, want %d:\n%s", n, limit, out)
+				}
+			}
+		})
+	}
 }
 
 // TestVolumeAccessSFTP runs "Connect with SFTP" (D67) through dockerd-guard

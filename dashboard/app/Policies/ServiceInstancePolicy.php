@@ -56,6 +56,17 @@ final class ServiceInstancePolicy
     }
 
     /**
+     * Another password for a managed database (D180): writes its variable
+     * and restarts the services that use it, so it needs both permissions.
+     */
+    public function changeDatabasePassword(User $user, ServiceInstance $instance): bool
+    {
+        return $instance->removed_at === null
+            && $user->hasTeamPermission($instance->team_id, Permission::WriteVariables)
+            && $user->hasTeamPermission($instance->team_id, Permission::Deploy);
+    }
+
+    /**
      * Moving its data to another storage of its server (D170): downtime for
      * the service and disk space of the server, so it needs both.
      */

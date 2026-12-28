@@ -14,6 +14,8 @@ When you create the first account during setup, launchroom creates your team wit
 - **Switch teams** from the team selector at the top of the sidebar.
 - **Create a team** from the same menu. Instance owners, and anyone who is an owner or admin of a team already, can create teams. You become the new team's owner.
 - Resources never cross teams. A project, server or token of one team is invisible from another, even to someone who belongs to both.
+- A server belongs to one team, so each team needs at least one server of its own.
+- Inside a team, every member sees all projects. Access can't be limited to one project.
 
 ## Roles
 
@@ -32,14 +34,14 @@ In detail:
 | Create and delete projects, services and databases | ✓ | ✓ | ✓ | |
 | Deploy, roll back, restart | ✓ | ✓ | ✓ | |
 | Edit variables | ✓ | ✓ | ✓ | |
-| Reveal secret values | ✓ | ✓ | | |
+| Read secret values outside production | ✓ | ✓ | When granted | |
+| Read production's secret values | ✓ | ✓ | | |
 | Console (shell in a container) | ✓ | ✓ | When granted | |
 | Data tab (browse and query databases) | ✓ | ✓ | When granted | |
 | Add and remove servers, network, registry and Git app settings | ✓ | ✓ | | |
 | Backup destinations, schedules and restores | ✓ | ✓ | | |
 | Import data, download backups and data | ✓ | ✓ | | |
 | Notifications and alert rules | ✓ | ✓ | | |
-| Make databases public, relax container hardening | ✓ | ✓ | | |
 | Invite members and change roles | ✓ | ✓ | | |
 | Team settings, delete the team | ✓ | | | |
 
@@ -48,6 +50,16 @@ Viewers can read deployment logs. Secret values are masked in those logs, so rea
 ### Console and Data access for developers
 
 Console and Data access are separate from deploying. Owners and admins have them. Developers don't by default. To give one developer access, open their menu in **Settings → Members** and tick **Console** or **Data**. Viewers can never get them. Every change is recorded in the audit log, and taking access away ends that person's open sessions at once. See [Console and Data](/docs/observability/console-and-data).
+
+### Secrets for developers
+
+Developers can set secrets but not read them. To let one read secrets, for example to [work on an app locally](/docs/projects/work-locally), open their menu in **Settings → Members** and tick **Secrets outside production**.
+
+- It covers every environment except production, in the dashboard, the API and the CLI.
+- A secret with the same value as one production uses or used stays hidden in every environment. Give the environment its own value to make it readable. launchroom compares whole values: a production secret typed into a longer value isn't recognized.
+- Every read is recorded in the audit log.
+
+Someone who can deploy can also deploy code that prints the app's variables, in production too. The permission keeps values out of the dashboard, the API and the CLI. Keep the Developer role for people you trust with the apps.
 
 ## Invite people
 
@@ -62,25 +74,33 @@ Developer is preselected. You can only invite someone with a role up to your own
 <Step>
 ### Send
 
-Choose **Send invite**. launchroom emails the person a link that is valid for 7 days. Inviting the same address again replaces the earlier link.
+Choose **Send invite**. launchroom emails the person a link that is valid for 7 days and shows it to you once, with a copy button. Inviting the same address again replaces the earlier link.
 </Step>
 </Steps>
 
 To invite several people at once, choose **Invite several people at once** under the invite line, paste the addresses (separated by commas or one per line), pick a role and send.
 
-The person signs in (or creates their account) from the link and lands in the team. An invitation only works while the person who sent it could still send it: when they leave the team or lose the role to invite at that level, their open invitations are revoked. Pending invitations appear in the members list with an **Invited** label, or **Invite expired** once the link has run out. Their **⋯** menu has **Send again** and **Revoke**.
+The person signs in (or creates their account) from the link and lands in the team. An invitation only works while the person who sent it could still send it: when they leave the team or lose the role to invite at that level, their open invitations are revoked. Pending invitations appear in the members list with an **Invited** label, or **Invite expired** once the link has run out. Their **⋯** menu has **Send again**, which creates and shows a new link, and **Revoke**.
 
 New accounts are created only through invitations. There is no public sign-up page.
 
-<Callout type="info" title="Email needs a mailer">
-Invitations are sent through your launchroom's mail settings (the `MAIL_*` values in the control plane's `.env`). Set them up before you invite people. Without a mailer, nothing is delivered.
+<Callout type="info" title="Without email">
+When [email](/docs/operations/email) isn't set up, the button says **Create invite** and nothing is sent. Copy the link and send it to the person yourself. Anyone who has the link can create the account for that address, so send it privately.
 </Callout>
+
+### Confirm an email address
+
+The link in the invitation email confirms the address of a new account. The link you copy doesn't, because you have seen it too. An account created with it works in your team right away, but can't join another team until its address is confirmed.
+
+To confirm it, the person opens **Settings → Profile** and chooses **Send link and sign out**, then sets a new password from the email. This signs them out everywhere and removes the passkeys, two-factor sign-in, API tokens, CLI sign-ins and connected AI apps set up so far, so nobody else keeps access to the account. **Forgot password?** on the sign-in page does the same.
+
+Without email, someone with access to the server runs [`./launchroom reset-password`](/docs/operations/when-the-dashboard-is-down#launchroom-reset-password-email) and sends the person the link it prints.
 
 ## Change roles and remove members
 
-From a member's menu on the Members page you can change their role, grant Console or Data access, or remove them. The same rule applies: you can't give anyone a role above your own, and you can't manage someone whose role is above yours. A member can leave a team from the same menu.
+From a member's menu on the Members page you can change their role, grant Console, Data or secrets access, or remove them. The same rule applies: you can't give anyone a role above your own, and you can't manage someone whose role is above yours. A member can leave a team from the same menu.
 
-Removing a member also deletes the API tokens they created for that team and ends their open Console and Data sessions. [Robot tokens](/docs/reference/api#robot-tokens) they created keep working: those belong to the team. The last owner of a team can't leave it or delete their account. Hand ownership to someone else first.
+Removing a member also deletes the API tokens they created for that team and ends their open Console and Data sessions and the databases `launchroom run` opened for them. [Robot tokens](/docs/reference/api#robot-tokens) they created keep working: those belong to the team. The last owner of a team can't leave it or delete their account. Hand ownership to someone else first.
 
 ## Instance owners and team roles
 
@@ -89,7 +109,7 @@ Two different things decide what you can do:
 - **Team roles** (above) apply inside one team.
 - **Instance owner** is about the launchroom installation itself. The account created during first-run setup is the instance owner.
 
-Instance owners see a **This launchroom** group in Settings: [Updates](/docs/operations/updates), Registry, [Dashboard domain](/docs/operations/dashboard-domain), Network and Certificates & audit (server certificates and [audit log forwarding](/docs/teams-and-security/audit-log)). They also see Get started, recovery after a restore, and approve settings that affect every team, such as allowing a backup destination or Git server on a private network.
+Instance owners see a **This launchroom** group in Settings: [Updates](/docs/operations/updates), [Email](/docs/operations/email), Registry, [Dashboard domain](/docs/operations/dashboard-domain), Network and Certificates & audit (server certificates and [audit log forwarding](/docs/teams-and-security/audit-log)). They also see Get started, recovery after a restore, and approve settings that affect every team, such as allowing a backup destination or Git server on a private network.
 
 Being an instance owner doesn't give you a role in teams you weren't invited to.
 

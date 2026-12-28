@@ -132,6 +132,7 @@ final readonly class ServiceBackupsView
                 ! $canBackup => BackupActionData::blocked(BackupBlocker::NoPermission, 'You need deploy access to back this up.'),
                 $progress !== [] => BackupActionData::blocked(BackupBlocker::Running, 'A backup is running.'),
                 ! $destination instanceof BackupDestination => BackupActionData::blocked(BackupBlocker::NoStorage, 'Add a backup destination to start.', 'Add destination', route('backups.index').'#setup'),
+                $destination->serversRefuse() => BackupActionData::blocked(BackupBlocker::StorageNeedsHttps, "{$destination->name} uses plain http, which your servers refuse. Change its endpoint to https://.", 'Show destination', route('backups.index').'#storage'),
                 $instance->stopped_at !== null => BackupActionData::blocked(BackupBlocker::Stopped, "{$instance->service->name} is stopped. Start it to back it up."),
                 default => BackupActionData::to(route('backups.services.backup', $instance)),
             },

@@ -10,6 +10,7 @@ use App\Enums\DaemonTaskType;
 use App\Enums\DatabaseEngine;
 use App\Enums\WorkloadPhase;
 use App\Models\DaemonTask;
+use App\Models\Databases\DatabasePasswordRun;
 use App\Models\Databases\DatabaseUpgradeRun;
 use App\Models\Placement;
 use App\Models\ServiceInstance;
@@ -42,6 +43,7 @@ final class DatabaseMaintenance
             ! $placement->server->status->isReachable() => "{$placement->server->name} is offline.",
             ! $placement->server->supportsDaemonFeature(DaemonFeature::DbMaintenance) => "Update {$placement->server->name} in Settings → Updates to clean up databases on it.",
             DatabaseUpgradeRun::workingOn($instance->id) => 'A version upgrade of this database is running. Wait for it to finish.',
+            DatabasePasswordRun::openFor($instance->id) instanceof DatabasePasswordRun => 'The password of this database is being changed. Wait for it to finish.',
             StorageMove::openFor($instance->id) instanceof StorageMove => 'The data of this database is moving to another storage. Wait for it to finish.',
             default => null,
         };

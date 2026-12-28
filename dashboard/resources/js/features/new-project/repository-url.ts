@@ -59,7 +59,15 @@ export function parseRepositoryUrl(input: string): ParsedRepositoryUrl {
 
     url = url.replace(/^https:\/\//i, '');
 
-    if (/[\s?#@\\]/.test(url)) {
+    if (/\s/.test(url)) {
+        return {
+            ok: false,
+            error: `A git URL has no spaces, ${EXAMPLE}.`,
+            provider: null,
+        };
+    }
+
+    if (/[?#@\\]/.test(url)) {
         return {
             ok: false,
             error: 'Paste the repository URL without a query, fragment or credentials.',

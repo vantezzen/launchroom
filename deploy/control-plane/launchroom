@@ -35,6 +35,7 @@
 set -eu
 
 DIR="$(cd "$(dirname "$0")" && pwd)"
+LOGIN_NOTICE=/etc/profile.d/launchroom-setup.sh
 
 say() { printf 'launchroom: %s\n' "$*"; }
 die() { printf 'launchroom: error: %s\n' "$*" >&2; exit 1; }
@@ -408,6 +409,7 @@ cmd_uninstall() {
 	networks="$(docker network ls -q --filter label=launchroom.managed=true)"
 	# shellcheck disable=SC2086
 	[ -z "$networks" ] || docker network rm $networks >/dev/null
+	rm -f "$LOGIN_NOTICE" 2>/dev/null || :
 	say "containers and networks removed."
 
 	if ! confirm "Also delete ALL DATA: databases, keys, registry images, app volumes and the folder $DIR? This cannot be undone." "delete"; then
@@ -490,7 +492,11 @@ main() {
 	backup) cmd_backup "$@" ;;
 	restore) cmd_restore "$@" ;;
 	registry) cmd_registry "$@" ;;
-	setup-token) artisan launchroom:setup-token ;;
+	setup-token)
+		artisan launchroom:setup-token
+		# The login message of an unattended install (docs/11 §2.1g) did its job.
+		rm -f "$LOGIN_NOTICE" 2>/dev/null || :
+		;;
 	reset-owner-2fa) cmd_reset_owner_2fa "$@" ;;
 	reset-password) cmd_reset_password "$@" ;;
 	doctor) cmd_doctor "$@" ;;

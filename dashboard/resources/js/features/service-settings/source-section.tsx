@@ -30,6 +30,7 @@ import { ServiceGlyph } from '@/components/service-glyph';
 import { SettingsCard, SettingsRow } from '@/components/settings/settings-card';
 import { CopyButton } from '@/components/copy-button';
 import { UpdatesCard } from '@/features/app-updates/updates-card';
+import { PasswordCard } from '@/features/database-password/password-card';
 import { UpgradeCard } from '@/features/database-upgrades/upgrade-card';
 
 /** Engines with guided major version upgrades (D148). */
@@ -323,6 +324,11 @@ export function SourceSection({ context }: { context: SettingsContext }) {
                             </div>
                         </SettingsCard>
                     )}
+                <PasswordCard
+                    serviceInstanceId={node.instanceId}
+                    environment={context.route[1]}
+                    service={node.id}
+                />
             </SettingsPage>
         );
     }

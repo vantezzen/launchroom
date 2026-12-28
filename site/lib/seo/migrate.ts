@@ -167,7 +167,7 @@ export const migratePages: SeoPage[] = [
                     'Edge Middleware on a static site',
                     'Private Blob files and Edge Config contents. Their variables are copied, so the app keeps reaching them on Vercel',
                     'Values for one Git branch, branch domains and values set only for Development',
-                    'Redirects, rewrites and headers for single paths, as launchroom has no rules per path',
+                    'Redirects, rewrites and headers for single paths, as launchroom has no redirects, rewrites or headers per path',
                     'Upstash Redis data. The database starts empty, like every Redis',
                 ],
             },

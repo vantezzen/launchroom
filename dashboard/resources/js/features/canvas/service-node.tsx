@@ -131,6 +131,8 @@ export const ServiceNode = memo(function ServiceNode({
     const degraded = data.placementIssue !== null;
     const fact =
         data.domain ?? data.privateAddress?.replace(/^https?:\/\//, '');
+    const backup =
+        data.kind === 'database' || data.volume !== null ? data.backup : null;
     const placement = placementLine(data);
     const schedule = data.kind === 'cron' ? scheduleLine(data.schedule) : null;
     const cpu = usage?.cpuCores ?? [];
@@ -352,20 +354,20 @@ export const ServiceNode = memo(function ServiceNode({
                             className="mt-1"
                         />
                     )}
-                    {(data.kind === 'database' || data.volume !== null) &&
-                    data.backup ? (
+                    {/* A database has one fact line, its backups. An app's address
+                        is what you look for, also when it has a volume. */}
+                    {fact && !(backup && data.kind === 'database') && (
+                        <span className="truncate type-mono-small text-muted-foreground">
+                            {fact}
+                        </span>
+                    )}
+                    {backup && (
                         <BackupFact
-                            health={data.backup}
+                            health={backup}
                             restoreTestedAt={data.restoreTestedAt}
                             backupsHref={actions?.backupsHref(data.id)}
                             storageHref={BACKUP_STORAGE_HREF}
                         />
-                    ) : (
-                        fact && (
-                            <span className="truncate type-mono-small text-muted-foreground">
-                                {fact}
-                            </span>
-                        )
                     )}
                 </div>
             </div>

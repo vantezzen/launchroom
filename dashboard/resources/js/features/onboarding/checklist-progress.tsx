@@ -1,16 +1,14 @@
 import { Link } from '@inertiajs/react';
-import { ArrowRight, Check, ChevronRight, Globe, UserPlus } from 'lucide-react';
+import { ChevronRight, Globe, TriangleAlert, UserPlus } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { PageHeader } from '@/components/patterns/page';
 import { serverStatus } from '@/components/status';
 import { DoneRing } from '@/components/steps/step-card';
-import { Button } from '@/components/ui/button';
 import services from '@/routes/projects/services';
 import { index as serversIndex, show as serverShow } from '@/routes/servers';
 import { edit as teamSettings } from '@/routes/team';
 
 type Progress = App.Data.Instance.OnboardingProgressData;
-type Step = App.Data.Instance.OnboardingStepData;
 type Server = App.Data.Servers.ServerData;
 
 /** "fra-2 and hel-1": up to three names joined in a sentence. */
@@ -21,9 +19,9 @@ function names(list: string[]): string {
 }
 
 /**
- * What the hero says when servers stopped reporting (U07): never "ready"
- * beside a down server. One server names itself and its state; several are
- * counted, with Open going to the server or the Servers page.
+ * What the page says when servers stopped reporting (U07). One server
+ * names itself and its state; several are counted, with Open going to the
+ * server or the Servers page.
  */
 export function downHeadline(
     servers: Server[],
@@ -60,49 +58,40 @@ export function downHeadline(
 /**
  * Get started's hero (direction §9.12, D109): the ring counts done steps
  * only, so the words and the ring agree. Three states: steps left, only
- * optional (skipped) steps left, complete; a down server replaces the words
- * in any of them (U07). A team owner's checklist talks about the team.
+ * optional (skipped) steps left, complete. The title stays about getting
+ * started; servers that are down get their own row (`DownServers`, D181).
  */
 export function OnboardingHero({
     progress,
     projectPending,
     untilFirstApp,
     serverName,
-    downServers = [],
-    downServerCount = 0,
 }: {
     progress: Progress;
     projectPending: boolean;
     /** Open steps up to and including the first app (default: all left). */
     untilFirstApp?: number;
     serverName?: string;
-    downServers?: Server[];
-    downServerCount?: number;
 }) {
     const left = progress.total - progress.done - progress.skipped;
     const toApp = untilFirstApp ?? left;
-    const down = downHeadline(downServers, downServerCount);
 
     return (
         <PageHeader
             variant="display"
             title={
-                down
-                    ? down.title
-                    : progress.complete || progress.settled
-                      ? 'Setup complete'
-                      : 'Get started'
+                progress.complete || progress.settled
+                    ? 'Setup complete'
+                    : 'Get started'
             }
             description={
-                down
-                    ? down.line
-                    : progress.complete
-                      ? undefined
-                      : progress.settled
-                        ? `${progress.done} of ${progress.total} done, ${progress.skipped} optional left.`
-                        : projectPending
-                          ? `${toApp} ${toApp === 1 ? 'step' : 'steps'} until your first app is live${serverName ? ` on ${serverName}` : ''}.`
-                          : `${left} ${left === 1 ? 'step' : 'steps'} left.`
+                progress.complete
+                    ? `launchroom takes care of ${serverName ?? 'your server'} and your apps from here.`
+                    : progress.settled
+                      ? `${progress.done} of ${progress.total} done, ${progress.skipped} optional left.`
+                      : projectPending
+                        ? `${toApp} ${toApp === 1 ? 'step' : 'steps'} until your first app is live${serverName ? ` on ${serverName}` : ''}.`
+                        : `Your first app is live. ${left} optional ${left === 1 ? 'step' : 'steps'} left.`
             }
             actions={
                 <DoneRing
@@ -112,52 +101,45 @@ export function OnboardingHero({
                 />
             }
             className="flex-row items-center justify-between"
-        >
-            {down && (
-                <div className="pt-2">
-                    <Button asChild variant="outline" size="sm">
-                        <Link href={down.href}>
-                            {down.action}
-                            <ArrowRight aria-hidden="true" />
-                        </Link>
-                    </Button>
-                </div>
-            )}
-        </PageHeader>
+        />
     );
 }
 
-const DONE_NAMES: Record<App.Enums.Instance.OnboardingStep, string> = {
-    server: 'server',
-    project: 'first app',
-    domain: 'your domain',
-    github: 'deploys on push',
-    backups: 'backups',
-};
+/** Servers that stopped reporting (U07), as one row under the hero. */
+export function DownServers({
+    servers,
+    count,
+}: {
+    servers: Server[];
+    count: number;
+}) {
+    const down = downHeadline(servers, count);
 
-/** "Server, first app and backups are set up": the done steps in one row. */
-export function DoneSummary({ steps }: { steps: Step[] }) {
-    const done = steps
-        .filter((step) => step.status === 'done')
-        .map((step) => DONE_NAMES[step.id]);
-
-    if (done.length === 0) {
-        return null;
-    }
-
-    const list = names(done);
-
-    return (
-        <li className="flex items-center gap-4 rounded-xl border bg-card px-5 py-4 shadow-card">
-            <Check
-                aria-hidden="true"
-                className="size-5 shrink-0 text-status-ok"
-            />
-            <span className="type-body">
-                {list.charAt(0).toUpperCase() + list.slice(1)}{' '}
-                {done.length === 1 ? 'is' : 'are'} set up.
+    return down === null ? null : (
+        <Link
+            href={down.href}
+            className="group flex items-center gap-4 rounded-xl border bg-card px-5 py-3.5 shadow-card transition-colors duration-fast hover:border-border-strong focus-visible:ring-2 focus-visible:ring-signal focus-visible:ring-offset-2 focus-visible:outline-none"
+        >
+            <span className="flex size-8 shrink-0 items-center justify-center">
+                <TriangleAlert
+                    aria-hidden="true"
+                    className="size-4 text-status-progress"
+                />
             </span>
-        </li>
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="type-body font-medium">{down.title}</span>
+                <span className="type-small text-muted-foreground">
+                    {down.line}
+                </span>
+            </span>
+            <span className="hidden shrink-0 type-small text-muted-foreground sm:block">
+                {down.action}
+            </span>
+            <ChevronRight
+                aria-hidden="true"
+                className="size-4 shrink-0 text-faint transition-transform duration-fast group-hover:translate-x-0.5"
+            />
+        </Link>
     );
 }
 

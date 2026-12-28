@@ -2,8 +2,12 @@
 
 declare(strict_types=1);
 
+use App\Actions\Audit\RecordAuditEvent;
 use App\Actions\Logs\PruneRuntimeLogs;
 use App\Actions\Servers\RenderNodeState;
+use App\Data\Audit\AuditActor;
+use App\Data\Audit\AuditEntryData;
+use App\Enums\AuditAction;
 use App\Enums\LogSourceKind;
 use App\Enums\TeamRole;
 use App\Models\AuditEvent;
@@ -50,8 +54,10 @@ test('runtime log retention is a project setting per environment', function (): 
         ->assertOk()
         ->assertInertia(fn ($page) => $page->component('projects/settings')
             ->where('logRetention.0.name', 'production')
-            // Production keeps a day of runtime logs from the start (OD4).
+            // Production keeps a week of runtime logs from the start (D178).
             ->where('logRetention.0.enabled', true)
+            ->where('logRetention.0.days', 7)
+            ->where('logRetention.0.maxMb', 256)
             ->where('logRetention.0.canUpdate', false)
             ->where('logRetentionOptions.days', [1, 3, 7, 14, 30]));
 
@@ -94,6 +100,8 @@ test('pruning keeps runtime logs for their period and size cap; tails for a day;
     $world = DeploymentUi::make();
     $now = CarbonImmutable::now();
 
+    $world->production->forceFill(['runtime_log_retention_days' => null])->save();
+
     // Retention off: tail-like runtime lines older than 24 h go, build lines stay.
     $oldTail = runtimeChunk($world, 1, $now->subHours(30));
     $recentTail = runtimeChunk($world, 2, $now->subHours(2));
@@ -114,4 +122,38 @@ test('pruning keeps runtime logs for their period and size cap; tails for a day;
         ->and($left)->not->toContain($tooOld->id, $overCap->id);
 
     expect(resolve(PruneRuntimeLogs::class)->handle($now))->toBe(0);
+});
+
+test('existing production environments move to a week unless someone chose their retention (D178)', function (): void {
+    $worlds = array_map(static fn (): DeploymentUi => DeploymentUi::make(), range(1, 5));
+    [$untouched, $chosen, $off, $bigger, $renamed] = $worlds;
+
+    foreach ([$untouched, $chosen, $off, $renamed] as $world) {
+        $world->production->forceFill(['runtime_log_retention_days' => 1, 'runtime_log_max_mb' => 256])->save();
+    }
+
+    // Chosen: changed to 3 days and back to 1.
+    foreach ([3, 1] as $days) {
+        $this->actingAs($chosen->member(TeamRole::Developer))
+            ->patch(route('projects.log-retention', $chosen->envArgs()), ['enabled' => true, 'days' => $days, 'maxMb' => 256])->assertRedirect();
+    }
+
+    $this->actingAs($off->member(TeamRole::Developer))
+        ->patch(route('projects.log-retention', $off->envArgs()), ['enabled' => false, 'days' => 1, 'maxMb' => 256])->assertRedirect();
+    $bigger->production->forceFill(['runtime_log_retention_days' => 1, 'runtime_log_max_mb' => 1024])->save();
+    // Another change of the environment is no choice of its retention.
+    resolve(RecordAuditEvent::class)->handle(new AuditEntryData(
+        action: AuditAction::EnvironmentUpdated, actor: AuditActor::system(), teamId: $renamed->team->id,
+        subjectType: 'environment', subjectId: $renamed->production->public_id, meta: ['name' => 'live'],
+    ));
+
+    $migration = require database_path('migrations/2027_06_28_100000_keep_production_logs_for_a_week.php');
+    $days = static fn (): array => array_map(static fn (DeploymentUi $world): ?int => $world->production->refresh()->runtime_log_retention_days, $worlds);
+
+    $migration->up();
+    expect($days())->toBe([7, 1, null, 1, 7])
+        ->and($untouched->production->runtime_log_max_mb)->toBe(256);
+
+    $migration->down();
+    expect($days())->toBe([1, 1, null, 1, 1]);
 });

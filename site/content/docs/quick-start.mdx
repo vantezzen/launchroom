@@ -1,6 +1,6 @@
 ---
 title: Quick Start
-description: The short path for people who have run a self-hosted platform before. Install command, first deploy, domains, databases, more servers and backups, each with a link to the details.
+description: The short path for people who have run a self-hosted platform before. Install command, first deploy, domains, databases, more servers, backups and alerts, each with a link to the details.
 ---
 
 The short version for people who have run a self-hosted platform before. For a guided path that explains each step and
@@ -23,8 +23,8 @@ record at the server first and pass it:
 curl -fsSL https://launchroom.vantezzen.io/install | sudo sh -s -- --domain dash.example.com
 ```
 
-The installer creates `./launchroom` where you run it and asks before each change outside that folder. For automation,
-see [What the installer may ask](/docs/getting-started/install#what-the-installer-may-ask) and the
+The installer creates `./launchroom` where you run it and asks before each change outside that folder; `--recommended` accepts them all. To install while the server is created, use
+the [start script](/docs/getting-started/get-a-server#start-script). For automation, see [What the installer may ask](/docs/getting-started/install#what-the-installer-may-ask) and the
 [installer options](/docs/reference/installer#installer-options).
 
 ## 2. Create the owner account
@@ -35,13 +35,13 @@ the owner account. Expired: run `sudo ./launchroom setup-token` in the install f
 ## 3. Connect GitHub
 
 **Settings → Git**, then **Create the app on GitHub** and **Install on GitHub**. launchroom creates the GitHub App
-through GitHub's manifest flow, so pushes deploy and pull requests get previews. GitLab, Gitea, Forgejo and plain git
+through GitHub's manifest flow, so pushes deploy and pull requests can get [previews](/docs/projects/previews). GitLab, Gitea, Forgejo and plain git
 servers: [Git providers](/docs/builds/git-providers).
 
 ## 4. Deploy a repository
 
-**Projects → New project**. Pick a repository from **Your repositories** or paste any public repository URL, check the
-detected build plan and click **Create and deploy**. A `Dockerfile` wins; otherwise launchroom builds with Railpack and
+**Projects → New project**. Search your repositories or paste any public repository URL. Check the build, add databases
+and paste your `.env`, then click **Create and deploy**. A `Dockerfile` wins; otherwise launchroom builds with Railpack and
 its framework presets. The app gets a free sslip.io address. [Deploy your first app](/docs/getting-started/first-deploy).
 
 ## 5. Add a database
@@ -71,11 +71,23 @@ curl -fsSL https://dash.example.com/install/server.sh | sudo env LR_JOIN_TOKEN=l
 Servers connect out, so a machine at home behind a router works. The private WireGuard network starts when the second
 server joins. [Add a server](/docs/servers/add-a-server).
 
-## 8. Set up backups
+## 8. Set up backups and updates
 
 **Settings → Backups → Add destination** with any S3-compatible bucket. Keep **Also protect launchroom itself** ticked,
 set the recovery passphrase and save the recovery kit. With the kit and the bucket, one command rebuilds launchroom on a
 new server. [Backups](/docs/databases/backups).
+
+With that backup in place, turn on **Install updates automatically** in Get started or under **Settings → Updates**.
+Releases then install at night, after a fresh backup. [Updates](/docs/operations/updates).
+
+## 9. Get alerts
+
+In Get started, open **Get alerts about problems** (later: **Settings → Notifications**), choose email, Slack, Discord or
+a webhook and click **Add and send a test**. For email, launchroom first asks for a provider or an SMTP server.
+[Alerts](/docs/observability/alerts).
+
+A single server can't report its own outage. Add the address Get started shows, `https://<dashboard>/up/ready`, to a free
+uptime monitor outside the server. [When the whole server is down](/docs/observability/alerts#when-the-whole-server-is-down).
 
 Moving from another platform: [Move apps from another platform](/docs/migrate/from-another-platform) covers apps,
 variables, data and DNS, one app at a time.

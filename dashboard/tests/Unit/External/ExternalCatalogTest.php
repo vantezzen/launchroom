@@ -122,6 +122,7 @@ test('every preset’s fields turn into rows and every style references them', f
             $preset->engine() instanceof DatabaseEngine => ExternalPresetVariables::schemes($preset->engine())[0].'://u:p@'.(($preset->detect->hosts[0]['suffix'] ?? null) !== null ? 'x.'.$preset->detect->hosts[0]['suffix'] : 'db.example.com').'/app',
             $preset->variable($field->key)?->pattern !== null => match ($preset->id) {
                 'sentry' => 'https://abc123@o1.ingest.sentry.io/42',
+                'glitchtip' => 'https://abc123@errors.example.com/1',
                 'slack-webhook' => 'https://hooks.slack.com/services/T000/B000/XXXX',
                 default => throw new LogicException("Give {$preset->id}.{$field->key} a sample."),
             },

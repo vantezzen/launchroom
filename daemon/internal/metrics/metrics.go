@@ -174,6 +174,8 @@ type hostAcc struct {
 
 type wlAcc struct {
 	cpu, mem avg
+	// connections is the most read in this minute, with its limit.
+	connections, maxConnections *int64
 }
 
 // avg is a running mean of the values seen.
@@ -231,8 +233,9 @@ func (c *Collector) rollLocked(now time.Time) bool {
 		slices.Sort(ids)
 		for _, id := range ids {
 			a := c.wlAcc[id]
-			s := state.WorkloadMetricSample{Workload: id, At: c.wlMinute, CPUCores: a.cpu.float(1000), MemMB: a.mem.int()}
-			if s.CPUCores != nil || s.MemMB != nil {
+			s := state.WorkloadMetricSample{Workload: id, At: c.wlMinute, CPUCores: a.cpu.float(1000), MemMB: a.mem.int(),
+				Connections: a.connections, MaxConnections: a.maxConnections}
+			if s.CPUCores != nil || s.MemMB != nil || s.Connections != nil {
 				c.workloads = append(c.workloads, s)
 				completed = true
 			}
@@ -316,6 +319,24 @@ func (c *Collector) addWorkloadsLocked(w workloadReadings) {
 	}
 	if len(c.lastMem) > 4*MaxWorkloadRows {
 		clear(c.lastMem)
+	}
+}
+
+// AddConnections adds a database's open connections and its limit to the
+// current minute (package dbconn).
+func (c *Collector) AddConnections(id state.WorkloadID, used, limit int64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.wlMinute.IsZero() {
+		c.wlMinute = c.o.Now().UTC().Truncate(time.Minute)
+	}
+	a := c.wlAcc[id]
+	if a == nil {
+		a = &wlAcc{}
+		c.wlAcc[id] = a
+	}
+	if a.connections == nil || used >= *a.connections {
+		a.connections, a.maxConnections = &used, &limit
 	}
 }
 

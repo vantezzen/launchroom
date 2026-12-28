@@ -2,12 +2,18 @@
 # the one-time setup link, where the keys are and the helper. Everything it
 # asks the dashboard comes first, while the last step still shows as
 # running; then the progress view ends and the summary follows. The setup
-# link is the only secret the installer prints, and it is never logged.
+# link is the only secret the installer prints, and it is never logged: on a
+# first boot, whose output is a log, it isn't printed (lib/install/first-boot.sh).
 
 finish() {
 	url="$(dashboard_address)"
 	helper="$SUDO$DIR/launchroom"
 	if token="$(artisan launchroom:setup-token --plain 2>/dev/null)"; then has_token=1; else has_token=0; fi
+	if [ "$FIRST_BOOT" = 1 ] && [ "$has_token" = 1 ]; then
+		finish_first_boot "$url"
+		return
+	fi
+	first_boot_clear
 	if [ "$SIDE_BY_SIDE" = 1 ]; then
 		finish_side_by_side
 		return

@@ -76,6 +76,8 @@ final class BackupDestination extends Model implements SealedRow
 
     public const string LOCATION_TAKEN = 'Another backup destination already uses this bucket and folder. Choose another folder: two destinations can’t share one backup repository.';
 
+    public const string NEEDS_HTTPS = 'Your servers refuse backup destinations over plain http. Enter an address that starts with https://.';
+
     /** @var array<string, mixed> */
     protected $attributes = [
         'kind' => 's3',
@@ -130,6 +132,25 @@ final class BackupDestination extends Model implements SealedRow
             ->latest('removed_at')
             ->get()
             ->first(static fn (self $old): bool => self::location($old->endpoint, $old->bucket, $old->prefix) === $location);
+    }
+
+    /**
+     * Servers refuse plain http (internal/backup/restic.go) except for the
+     * local development S3 server (`launchroom.backups.insecure_hosts`).
+     */
+    public static function needsHttps(string $endpoint): bool
+    {
+        return ! str_starts_with($endpoint, 'https://')
+            && ! in_array(mb_strtolower((string) parse_url($endpoint, PHP_URL_HOST)), config()->array('launchroom.backups.insecure_hosts'), true);
+    }
+
+    /**
+     * Saved over plain http before that was refused: no server backs up to
+     * it until its endpoint is corrected.
+     */
+    public function serversRefuse(): bool
+    {
+        return self::needsHttps($this->endpoint);
     }
 
     public function isInstanceDestination(): bool

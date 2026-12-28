@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -78,7 +79,16 @@ type PostgresRole struct {
 	Verifier string // ScramVerifier output
 	Until    time.Time
 	Writes   bool
+	// ViaToken: opened by `launchroom run` for an app and its pool.
+	ViaToken bool
 }
+
+// tokenRoleConnections is the most a role opened with a token may hold at
+// once (others: state.AccessRoleConnections). It gets only a share of what
+// the database allows, so its own apps keep connections (docs/09 R39): at
+// most a quarter, and once all temporary roles together have half, a
+// twentieth.
+const tokenRoleConnections = 25
 
 func (r PostgresRole) check() error {
 	switch {
@@ -115,7 +125,21 @@ func (r PostgresRole) CreateSQL() (string, error) {
 		writes = "true"
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "CREATE ROLE %s LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS INHERIT CONNECTION LIMIT 10 PASSWORD %s VALID UNTIL %s;\n", role, pw, until)
+	fmt.Fprintf(&b, "CREATE ROLE %s LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS INHERIT CONNECTION LIMIT %d PASSWORD %s VALID UNTIL %s;\n", role, state.AccessRoleConnections, pw, until)
+	if r.ViaToken {
+		fmt.Fprintf(&b, `DO $lr$
+DECLARE
+  r text := %s;
+  allowed int := current_setting('max_connections')::int;
+  given int;
+BEGIN
+  PERFORM pg_advisory_xact_lock(hashtext('launchroom temporary access'));
+  SELECT coalesce(sum(rolconnlimit), 0) INTO given FROM pg_roles WHERE rolname LIKE 'lr\_tmp\_%%' AND rolname <> r AND rolconnlimit > 0;
+  EXECUTE format('ALTER ROLE %%I CONNECTION LIMIT %%s', r, greatest(1, allowed / 20, least(%d, allowed / 4, allowed / 2 - given)));
+END
+$lr$;
+`, roleLit, tokenRoleConnections)
+	}
 	fmt.Fprintf(&b, "GRANT CONNECT ON DATABASE %s TO %s;\n", db, role)
 	if !r.Writes {
 		fmt.Fprintf(&b, "ALTER ROLE %s SET default_transaction_read_only = on;\n", role)
@@ -142,6 +166,7 @@ BEGIN
 END
 $lr$;
 `, roleLit, writes)
+	fmt.Fprintf(&b, "COPY (SELECT rolconnlimit FROM pg_roles WHERE rolname = %s) TO STDOUT;\n", roleLit)
 	return b.String(), nil
 }
 
@@ -239,11 +264,13 @@ type EnvRunner interface {
 type DatabaseInfo struct {
 	// Database is the Postgres database the role may connect to.
 	Database string
+	// Connections is how many the Postgres role may hold at once.
+	Connections int
 }
 
 // CreateRole creates the temporary role. The caller has written the
 // ledger entry first.
-func CreateRole(ctx context.Context, r EnvRunner, engine state.DatabaseEngine, env map[string]secret.Secret, role, password string, until time.Time, writes bool) (DatabaseInfo, error) {
+func CreateRole(ctx context.Context, r EnvRunner, engine state.DatabaseEngine, env map[string]secret.Secret, role, password string, until time.Time, writes, viaToken bool) (DatabaseInfo, error) {
 	switch engine {
 	case state.EnginePostgres:
 		t, err := postgresTarget(env)
@@ -258,14 +285,19 @@ func CreateRole(ctx context.Context, r EnvRunner, engine state.DatabaseEngine, e
 		if err != nil {
 			return DatabaseInfo{}, err
 		}
-		sql, err := PostgresRole{Role: role, Database: t.db, Owner: t.user, Verifier: v, Until: until, Writes: writes}.CreateSQL()
+		sql, err := PostgresRole{Role: role, Database: t.db, Owner: t.user, Verifier: v, Until: until, Writes: writes, ViaToken: viaToken}.CreateSQL()
 		if err != nil {
 			return DatabaseInfo{}, err
 		}
-		if err := runPsql(ctx, r, t, sql); err != nil {
+		out, err := runPsql(ctx, r, t, sql)
+		if err != nil {
 			return DatabaseInfo{}, err
 		}
-		return DatabaseInfo{Database: t.db}, nil
+		limit, err := strconv.Atoi(strings.TrimSpace(out))
+		if err != nil || limit < 1 {
+			return DatabaseInfo{}, errors.New("postgres: the temporary role has no connection limit")
+		}
+		return DatabaseInfo{Database: t.db, Connections: limit}, nil
 	case state.EngineRedis, state.EngineValkey:
 		args, err := RedisRole{User: role, Password: password, Writes: writes}.SetUserArgs()
 		if err != nil {
@@ -291,7 +323,8 @@ func DropRole(ctx context.Context, r EnvRunner, engine state.DatabaseEngine, env
 		if err != nil {
 			return err
 		}
-		return runPsql(ctx, r, t, sql)
+		_, err = runPsql(ctx, r, t, sql)
+		return err
 	case state.EngineRedis, state.EngineValkey:
 		cmds, err := RedisRole{User: role, Password: "-"}.DropArgs()
 		if err != nil {
@@ -304,18 +337,18 @@ func DropRole(ctx context.Context, r EnvRunner, engine state.DatabaseEngine, env
 	return fmt.Errorf("%s has no temporary access", engine)
 }
 
-func runPsql(ctx context.Context, r EnvRunner, t pgTarget, sql string) error {
+func runPsql(ctx context.Context, r EnvRunner, t pgTarget, sql string) (string, error) {
 	argv := []string{"psql", "-X", "-q", "-v", "ON_ERROR_STOP=1", "--host=127.0.0.1", "--username=" + t.user, "--dbname=" + t.db, "-f", "-"}
 	env := []string{"PGPASSWORD=" + t.password, "PGAPPNAME=launchroom-access", "PGOPTIONS=-c statement_timeout=15000"}
 	var out bytes.Buffer
 	code, stderr, err := r.RunEnv(ctx, argv, env, []byte(sql), &out)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if code != 0 {
-		return fmt.Errorf("postgres: %s", firstLine(stderr, t.password))
+		return "", fmt.Errorf("postgres: %s", firstLine(stderr, t.password))
 	}
-	return nil
+	return out.String(), nil
 }
 
 func runRedis(ctx context.Context, r EnvRunner, engine state.DatabaseEngine, env map[string]secret.Secret, args []string) error {

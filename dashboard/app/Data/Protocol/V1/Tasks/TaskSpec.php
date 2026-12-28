@@ -124,6 +124,7 @@ abstract class TaskSpec extends Data
             DaemonTaskType::HostInspection => HostInspectionSpec::class,
             DaemonTaskType::ServerTest => ServerTestSpec::class,
             DaemonTaskType::DbMaintenance => DbMaintenanceSpec::class,
+            DaemonTaskType::DbPassword => DbPasswordSpec::class,
             DaemonTaskType::Screenshot => ScreenshotSpec::class,
             DaemonTaskType::StorageSetup => StorageSetupSpec::class,
             DaemonTaskType::VolumeCopy => VolumeCopySpec::class,

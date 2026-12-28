@@ -1,4 +1,5 @@
 import { Check, Minus, X } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { Spinner } from '@/components/ui/spinner';
 
 export type StepMarkerStatus =
@@ -14,9 +15,12 @@ const circle = 'flex size-8 shrink-0 items-center justify-center rounded-full';
 export function StepMarker({
     status,
     number,
+    icon: Icon,
 }: {
     status: StepMarkerStatus;
     number: number;
+    /** Instead of the number, for steps without an order. */
+    icon?: LucideIcon;
 }) {
     switch (status) {
         case 'done':
@@ -56,7 +60,11 @@ export function StepMarker({
                 <span
                     className={`${circle} border type-label text-muted-foreground tabular-nums`}
                 >
-                    {number}
+                    {Icon ? (
+                        <Icon aria-hidden="true" className="size-4" />
+                    ) : (
+                        number
+                    )}
                     <span className="sr-only">To do</span>
                 </span>
             );

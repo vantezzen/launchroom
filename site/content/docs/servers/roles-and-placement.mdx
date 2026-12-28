@@ -71,9 +71,12 @@ Each service's **Scaling** settings, per environment, decide how many replicas r
 
 The scheduler only considers servers that are online, have **Run apps** and match the rules. The replica must also fit:
 
-- memory limits up to 1.5 times a server's memory
-- CPU limits up to 4 times its cores
-- minus a small reserve for the system, larger on the dashboard's server
+- its CPU limit is at most the server's cores, and its memory limit at most the server's memory
+- the server has enough free memory for what the replica is expected to use, after a small reserve for the system that
+  is larger on the dashboard's server
+
+The limits of all services on a server can add up to more than it has. See
+[Size of each replica](/docs/projects/scaling#size-of-each-replica).
 
 When no server fits, the message names each server's reason, for example
 "hel-1: missing label gpu=yes; fra-2: doesn't allow previews". You can't save rules that no server can satisfy.

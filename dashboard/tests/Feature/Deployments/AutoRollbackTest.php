@@ -77,7 +77,7 @@ test('a new production version is watched for 10 minutes after it went live', fu
         ->and($v1->probation_until)->toBeNull();
 });
 
-test('a crash loop in probation rolls back once, pauses auto-deploy and says why', function (): void {
+test('a crash loop in probation rolls back once and says why', function (): void {
     [$server, , $instance, $v1, $v2] = probationApp();
 
     crashLoop($server, $v2);
@@ -86,7 +86,7 @@ test('a crash loop in probation rolls back once, pauses auto-deploy and says why
     expect($rollback->trigger)->toBe(DeploymentTrigger::Rollback)
         ->and($rollback->rollback_of_id)->toBe($v1->id)
         ->and($rollback->rollback_reason)->toBe("{$v2->public_id} kept crashing (exited with code 1, restarted 4 times) after it went live, so launchroom rolled back to {$v1->public_id}.")
-        ->and($instance->environment->refresh()->auto_deploy_paused)->toBeTrue()
+        ->and($instance->environment->refresh()->auto_deploy_paused)->toBeFalse()
         ->and($instance->refresh()->last_auto_rollback_at)->not->toBeNull()
         ->and($v2->refresh()->inProbation())->toBeFalse()
         ->and(AuditEvent::query()->where('action', AuditAction::DeploymentRolledBack->value)->latest('id')->firstOrFail()->meta['automatic'] ?? null)->toBeTrue();

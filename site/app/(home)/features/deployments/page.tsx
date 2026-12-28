@@ -7,13 +7,13 @@ import { featureMetadata } from '@/lib/feature-metadata';
 export const metadata = featureMetadata(
     '/features/deployments',
     'Zero-downtime deployments and PR previews',
-    'Push to git and your app goes live on your own server without downtime. Automatic rollback and a preview with its own database for every pull request.',
+    'Push to git and your app goes live on your own server without downtime. Automatic rollback, and previews with their own database for pull requests.',
 );
 
 const faq: FeatureFaq[] = [
     {
         q: 'Is every deployment free of downtime?',
-        a: 'Apps without a volume are. A database or an app with a volume stops for a moment, because two copies can’t safely share the same files. For an app that can handle it, you can switch on two copies during a deploy.',
+        a: 'Apps without a volume are, also with one replica. A database or an app with a volume stops for a few seconds, because two copies can’t safely share the same files. For an app that can handle it, you can switch on two copies during a deploy.',
         more: { href: '/docs/projects/scaling#zero-downtime-deploys', text: 'Zero-downtime deploys' },
     },
     {
@@ -117,8 +117,8 @@ export default function Page() {
                     ]}
                     more={{ href: '/docs/projects/previews', text: 'Previews' }}
                 >
-                    Open a pull request and launchroom deploys it next to production. Services you didn’t change reuse
-                    their existing image.
+                    Switch previews on for a project, and launchroom deploys each pull request next to production.
+                    Services you didn’t change reuse their existing image.
                 </FeatureRow>
             </Section>
             <Section labelledBy="promote-title">

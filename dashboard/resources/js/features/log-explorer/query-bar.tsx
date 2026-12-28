@@ -5,8 +5,8 @@ import { parseLogQuery, serializeLogQuery } from './query';
 
 /**
  * Log query input (design-system §5.5): free text plus `service:`, `level:`,
- * `deployment:`, `server:`, `stream:` filters (prefix `-` to exclude, quote
- * phrases). Parsed filters show as removable chips under the field. `/`
+ * `deployment:`, `server:`, `stream:` filters (prefix `-` to exclude, also
+ * text; quote phrases). Parsed filters show as removable chips under the field. `/`
  * focuses it from anywhere on the page; Escape clears.
  */
 export function QueryBar({

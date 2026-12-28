@@ -22,10 +22,11 @@ import {
     StorageStepSection,
     useStorageStep,
 } from '@/features/storage/storage-step';
+import { ReplacementProgress } from '@/features/servers/replacement-progress';
 import {
-    ReplacementProgress,
-    snapshotAge,
-} from '@/features/servers/replacement-progress';
+    ReplacementSourceText,
+    sourceOf,
+} from '@/features/servers/replacement-source';
 
 type Props = {
     server: App.Data.Servers.ReplaceableServerData;
@@ -35,14 +36,16 @@ type Props = {
     blockedReason: string | null;
     canEnroll: boolean;
     devices?: Record<string, string>;
+    /** Candidates that can’t replay archived changes, and why. */
+    replayRefusals?: Record<string, string>;
     /** Names of the services the replacement left out. */
     leftOut?: string[];
 };
 
 /**
  * Servers → (dead server) → Replace server (docs/14 §5.3): pick a
- * replacement, choose which databases and volumes to restore from their
- * latest backups, follow the progress.
+ * replacement, choose which databases and volumes to restore, see what each
+ * loses, follow the progress.
  */
 export default function ReplaceServer({
     server,
@@ -52,18 +55,26 @@ export default function ReplaceServer({
     blockedReason,
     canEnroll,
     devices = {},
+    replayRefusals = {},
     leftOut = [],
 }: Props) {
     const [target, setTarget] = useState(candidates[0]?.id ?? '');
     const [restore, setRestore] = useState<string[]>(
         plan
-            .filter((item) => item.stateful && item.snapshot !== null)
+            .filter((item) => item.stateful && item.restore !== null)
             .map((item) => item.instanceId),
+    );
+    const refusal = replayRefusals[target];
+    const chosenRestore = restore.filter((id) =>
+        plan.some(
+            (item) =>
+                item.instanceId === id && sourceOf(item, refusal) !== null,
+        ),
     );
     const storage = useStorageStep({
         url: storageStep(server.id).url,
         target,
-        restore,
+        restore: chosenRestore,
         enabled: replacement === null && blockedReason === null,
     });
     const stateful = plan.filter((item) => item.stateful);
@@ -135,7 +146,7 @@ export default function ReplaceServer({
                         transform={(data) => ({
                             ...data,
                             replacement: target,
-                            restore,
+                            restore: chosenRestore,
                             ...storage.choices,
                         })}
                         className="flex flex-col gap-10"
@@ -205,7 +216,7 @@ export default function ReplaceServer({
 
                                 <Section
                                     title="2. Data"
-                                    description="Databases and volumes come back from their latest backup."
+                                    description="What each database and volume comes back with, and what is lost."
                                 >
                                     {stateful.length === 0 ? (
                                         <p className="type-body text-muted-foreground">
@@ -223,10 +234,12 @@ export default function ReplaceServer({
                                                         id={`restore-${item.instanceId}`}
                                                         className="mt-0.5"
                                                         disabled={
-                                                            item.snapshot ===
-                                                            null
+                                                            sourceOf(
+                                                                item,
+                                                                refusal,
+                                                            ) === null
                                                         }
-                                                        checked={restore.includes(
+                                                        checked={chosenRestore.includes(
                                                             item.instanceId,
                                                         )}
                                                         onCheckedChange={(
@@ -257,12 +270,16 @@ export default function ReplaceServer({
                                                         <span className="type-body font-medium">
                                                             {item.name}
                                                         </span>
-                                                        <span className="type-small text-muted-foreground">
-                                                            {item.snapshot !==
-                                                            null
-                                                                ? `Latest backup, ${snapshotAge(item.backupTakenAt)} (snapshot ${item.snapshot})`
-                                                                : (item.reason ??
-                                                                  'No backup: it starts empty.')}
+                                                        <span className="flex flex-col type-small text-muted-foreground">
+                                                            <ReplacementSourceText
+                                                                item={item}
+                                                                refusal={
+                                                                    refusal
+                                                                }
+                                                                lastSeenAt={
+                                                                    server.lastSeenAt
+                                                                }
+                                                            />
                                                         </span>
                                                     </Label>
                                                 </li>

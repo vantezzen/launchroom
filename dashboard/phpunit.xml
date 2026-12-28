@@ -24,7 +24,9 @@
         <!-- The full suite outgrew PHP's default 256M in one process; the arch
              tests keep ~1.7G of symbol data in the parallel worker that runs
              them (measured 2026-12-05, after the imports code), and every
-             later test there adds a few MB. -->
+             later test there adds a few MB. Parallel runs start each worker
+             afresh after 40 test files (max-batch-size in composer.json and
+             the Makefile), or it reaches this limit (2026-12-28). -->
         <ini name="memory_limit" value="3072M"/>
         <!--
             force="true" pins values that must never leak in from a dev shell

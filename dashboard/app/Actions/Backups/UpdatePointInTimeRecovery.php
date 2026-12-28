@@ -65,6 +65,10 @@ final readonly class UpdatePointInTimeRecovery
 
             $turningOn = $enabled && (! $archive->exists || ! $archive->enabled);
 
+            if ($turningOn && $destination?->serversRefuse()) {
+                throw DomainRuleViolation::on('destination', "The backup destination {$destination->name} uses plain http, which your servers refuse. Change its endpoint to https:// in Settings → Backups.");
+            }
+
             // Turned on again after its storage was removed: archive to the current storage.
             if ($turningOn && $destination instanceof BackupDestination && $archive->destination_id !== $destination->id) {
                 $archive->destination_id = $destination->id;

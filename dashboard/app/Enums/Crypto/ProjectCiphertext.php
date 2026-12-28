@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Enums\Crypto;
 
+use App\Models\Databases\DatabasePasswordRun;
 use App\Models\Deployment;
 use App\Models\Project;
 use App\Models\Security\SecurityInvestigation;
@@ -35,6 +36,9 @@ enum ProjectCiphertext: string
     /** An investigation's container inspections (docs/22 §8): `investigation|<team>|<project>|<ivg_ id>`. */
     case Inspections = 'investigation';
 
+    /** The passwords of a password change of a database (D180): `db_password|<team>|<project>|<dpw_ id>`. */
+    case DatabasePasswords = 'db_password';
+
     public function associatedData(Project $project, string $rowPublicId, int $rowVersion = 0): string
     {
         $associatedData = "{$this->value}|{$project->team_id}|{$project->id}|{$rowPublicId}";
@@ -49,6 +53,7 @@ enum ProjectCiphertext: string
             self::Snapshot => 'env_snapshot',
             self::Query => 'statement',
             self::Inspections => 'inspections',
+            self::DatabasePasswords => 'passwords',
         };
     }
 
@@ -64,6 +69,7 @@ enum ProjectCiphertext: string
             self::Snapshot => Deployment::query()->whereNotNull('env_snapshot')->whereHas('environment', $inProject),
             self::Query => DatabaseQuery::query()->whereHas('serviceInstance.environment', $inProject),
             self::Inspections => SecurityInvestigation::query()->where('project_id', $project->id)->whereNotNull('inspections'),
+            self::DatabasePasswords => DatabasePasswordRun::query()->whereNotNull('passwords')->whereHas('serviceInstance.environment', $inProject),
         };
     }
 

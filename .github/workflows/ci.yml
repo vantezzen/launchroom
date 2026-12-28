@@ -75,7 +75,7 @@ jobs:
           area daemon 'daemon/|protocol/|packages/next-adapter/|deploy/images/storage-tools/'
           # The CLI's models and enums are checked against the API's OpenAPI
           # document; its dotenv and config-file tests read shared vectors.
-          area cli 'cli/|dashboard/resources/api/openapi\.json$|protocol/fixtures/cli/'
+          area cli 'cli/|skills/|dashboard/resources/api/openapi\.json$|protocol/fixtures/cli/'
           # The trace module's tests read the shared trace fixtures.
           area caddy-module 'deploy/images/caddy/lrtrace/|deploy/images/caddy/lrwake/|deploy/images/caddy/lrratelimit/|deploy/images/caddy/lrbotcheck/|protocol/fixtures/v1/trace/'
           area next-adapter 'packages/next-adapter/|daemon/internal/build/nextadapter/'
@@ -382,7 +382,7 @@ jobs:
           cache-dependency-path: cli/go.sum
 
       - name: Test
-        run: go test -race ./...
+        run: go test -race -count=1 ./... # -count=1: the cache misses changes to fixtures and skills/ outside the module
 
       - name: Cross-compile release targets
         env:

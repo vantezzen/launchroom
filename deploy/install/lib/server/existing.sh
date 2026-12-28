@@ -44,7 +44,7 @@ check_existing() {
 			die "launchroomd already runs on this server (installed from ${wd:-another folder}). A server runs one launchroomd; nothing was changed."
 		fi
 		if [ "$pinned" = "$LR_CP_KEY" ]; then
-			die "this server is already connected to this launchroom${url:+ ($url)}, from ${wd:-another folder}. Adding it to another team comes in a later update. Nothing was changed."
+			die "this server is already connected to this launchroom${url:+ ($url)}, from ${wd:-another folder}. A server belongs to one team. Nothing was changed."
 		fi
 		die "this server is already connected to another launchroom${url:+ at $url}. To connect it here, move its apps away and remove the server in that dashboard, uninstall launchroomd (${wd:-its folder}), then run this command again. Nothing was changed."
 	done <<LAUNCHROOM_EXISTING_EOF

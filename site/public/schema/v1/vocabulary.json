@@ -111,6 +111,10 @@
     "fc00::/7"
   ],
   "limits": {
+    "accessConnections": 32,
+    "accessConnectionsPerMinute": 20,
+    "accessRoleConnections": 10,
+    "accessTokenConnectionsPerMinute": 300,
     "argLength": 8192,
     "argv": 256,
     "botCheckExcept": 16,
@@ -179,13 +183,14 @@
   },
   "constants": {
     "apiVersion": "launchroom.vantezzen.io/v1",
-    "buildRecipe": "r3 laravel3 symfony1 rails1 phoenix1 django5 python-web4 jvm1 dotnet1 laravel-rust1 laravel-go1 rocket1 php1 nextjs4 nuxt1 sveltekit1 astro1 react-router1 tanstack-start1 angular-ssr1 gatsby1 static-spa2 static-files1 node-server2",
+    "buildRecipe": "r4 laravel3 symfony1 rails1 phoenix1 django5 python-web4 jvm1 dotnet1 laravel-rust1 laravel-go1 rocket1 php1 nextjs4 nuxt1 sveltekit1 astro1 react-router1 tanstack-start1 angular-ssr1 gatsby1 static-spa2 static-files1 node-server2",
     "meshRange": "100.64.0.0/10",
     "networkPrefix": "lr-e_",
     "registryAddress": "127.0.0.1:5000",
     "volumePrefix": "lr-v_"
   },
   "features": [
+    "accessRate",
     "backupEndpointCheck",
     "botCheck",
     "bucketMirror",
@@ -206,7 +211,9 @@
     "cronTimeout",
     "dataSessions",
     "dataTransfer",
+    "dbConnections",
     "dbMaintenance",
+    "dbPassword",
     "dbUpgrade",
     "dnsProviders",
     "edgeAssets",
@@ -329,6 +336,8 @@
     "Report.metrics.host[].components": "systemUsage",
     "Report.metrics.host[].iowaitPct": "hostSteal",
     "Report.metrics.host[].stealPct": "hostSteal",
+    "Report.metrics.workloads[].connections": "dbConnections",
+    "Report.metrics.workloads[].maxConnections": "dbConnections",
     "Report.storage.found[].marker.server": "storageClaims",
     "Report.storage.storages[].address": "networkStorage",
     "Report.storage.storages[].addressSince": "networkStorage",
@@ -337,6 +346,8 @@
     "Report.storage.storages[].problem": "networkStorage",
     "Report.workloads[].failure.claimedBy": "storageClaims",
     "SessionCommand.skipCounts": "schemaCounts",
+    "Task(access).spec.connectionsPerMinute": "accessRate",
+    "Task(access).spec.viaToken": "accessRate",
     "Task(build).spec.builder.dockerfile": "generatedDockerfile",
     "Task(build).spec.builder.phpExtensions": "phpExtensions",
     "Task(build).spec.builder.target": "buildOptions",
@@ -382,7 +393,8 @@
     "Task(volume_import).spec.stream": "streamTransfer",
     "TaskCompletion.storageSetup.address": "networkStorage",
     "TaskCompletion.storageSetup.checks": "networkStorage",
-    "TaskCompletion.storageSetup.marker.server": "storageClaims"
+    "TaskCompletion.storageSetup.marker.server": "storageClaims",
+    "TaskHeartbeat.access.connectionLimit": "accessRate"
   },
   "taskFeatures": {
     "access:database": "remoteAccessDatabase",
@@ -394,6 +406,7 @@
     "db_export": "dataTransfer",
     "db_import": "dataTransfer",
     "db_maintenance": "dbMaintenance",
+    "db_password": "dbPassword",
     "hibernation": "hibernation",
     "host_inspection": "hostInspection",
     "inspect_container": "containerInspection",

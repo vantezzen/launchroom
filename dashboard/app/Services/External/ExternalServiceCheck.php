@@ -10,12 +10,16 @@ use App\Data\Services\ExternalSource;
 use App\Enums\DatabaseEngine;
 use App\Enums\External\ExternalCheckState;
 use App\Enums\External\SmtpProbeOutcome;
+use App\Enums\VariableType;
+use App\Models\User;
+use App\Models\Variable;
 use App\Services\Http\Exceptions\UnsafeUrl;
 use App\Services\Http\SafeHttpClient;
 use App\Services\Http\UrlGuard;
 use App\Support\External\ExternalCheckSpec;
 use App\Support\External\ExternalPresetDefinition;
 use App\Support\External\ExternalPresetVariables;
+use App\Support\Mail\SmtpPorts;
 use App\Support\S3\SigV4;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\Response;
@@ -28,12 +32,16 @@ use Throwable;
  * their preset files through SafeHttpClient (Postmark `GET /server`,
  * Stripe `GET /v1/balance`, …, D162) and SES `GetAccount`; an SMTP server by the host people entered, through the
  * address guard (public addresses only, docs/09 R5), with a login and
- * nothing sent. Databases and key/values aren't checked: a database login
+ * nothing sent. A stored login only goes out for someone who may reveal it:
+ * the host may be one they entered. Databases and key/values aren't checked: a database login
  * from the control plane would be a new path for its credentials, from a
  * place the app doesn't run. Messages never echo a value.
  */
 final readonly class ExternalServiceCheck
 {
+    /** The rows an SMTP login sends. */
+    public const array LOGIN = ['SMTP_USERNAME', 'SMTP_PASSWORD'];
+
     public function __construct(
         private SafeHttpClient $http,
         private UrlGuard $guard,
@@ -41,17 +49,30 @@ final readonly class ExternalServiceCheck
     ) {}
 
     /**
-     * @param  array<string, string>  $rows  the service's values in one environment, key => plaintext
+     * Whether this person may read every secret among $rows, so using them
+     * at a server of their choice gives nothing away.
+     *
+     * @param  array<array-key, Variable>  $rows
      */
-    public function check(ExternalSource $source, #[SensitiveParameter] array $rows): ExternalCheckData
+    public static function mayUse(?User $user, array $rows): bool
     {
-        $host = ExternalPresetVariables::host($source, $rows);
+        return array_all($rows, static fn (Variable $row): bool => $row->type !== VariableType::Secret || ($user instanceof User && $user->can('reveal', $row)));
+    }
+
+    /**
+     * @param  array<string, string>  $rows  the service's values in one environment, key => plaintext
+     * @param  bool  $mayLogIn  {@see mayUse()} of the stored rows among LOGIN
+     * @param  bool  $hostSecret  the host is stored as a secret: never named in the outcome
+     */
+    public function check(ExternalSource $source, #[SensitiveParameter] array $rows, bool $mayLogIn = true, bool $hostSecret = false): ExternalCheckData
+    {
+        $host = $hostSecret ? null : ExternalPresetVariables::host($source, $rows);
         $preset = $source->definition();
         $check = $preset->check;
 
         [$state, $message] = match (true) {
             $check?->builtin === 'ses' => $this->ses($rows['AWS_REGION'] ?? '', $rows['AWS_ACCESS_KEY_ID'] ?? '', $rows['AWS_SECRET_ACCESS_KEY'] ?? ''),
-            $check?->builtin === 'smtp' => $this->smtpServer($rows),
+            $check?->builtin === 'smtp' => $this->smtpServer($rows, $mayLogIn || ExternalPresetVariables::isOwnHost($source, $rows['SMTP_HOST'] ?? ''), $hostSecret),
             $check instanceof ExternalCheckSpec => $this->http($preset, $check, $rows),
             $preset->isValues() => [ExternalCheckState::NotChecked, 'Nothing to check for keys and values.'],
             $preset->engine() instanceof DatabaseEngine => [ExternalCheckState::NotChecked, 'Not checked: launchroom doesn’t log in to databases from the dashboard. Your apps connect at their next deploy.'],
@@ -129,28 +150,31 @@ final readonly class ExternalServiceCheck
      * @param  array<string, string>  $rows
      * @return array{ExternalCheckState, string}
      */
-    private function smtpServer(#[SensitiveParameter] array $rows): array
+    private function smtpServer(#[SensitiveParameter] array $rows, bool $mayLogIn, bool $hostSecret): array
     {
         $host = $rows['SMTP_HOST'] ?? '';
+        $name = $hostSecret ? 'The server' : $host;
         $port = (int) ($rows['SMTP_PORT'] ?? 0);
 
         try {
             // The guard speaks URLs: the scheme only carries the host and port here.
             $target = $this->guard->check("https://{$host}:{$port}");
         } catch (UnsafeUrl) {
-            return [ExternalCheckState::Failed, "{$host} isn’t allowed: it must be reachable on the public internet."];
+            return [ExternalCheckState::Failed, "{$name} isn’t allowed: it must be reachable on the public internet."];
         }
 
-        $outcome = $this->smtp->probe($target, $port === 465, $rows['SMTP_USERNAME'] ?? '', $rows['SMTP_PASSWORD'] ?? '');
+        $outcome = $this->smtp->probe($target, $port === 465, $mayLogIn ? $rows['SMTP_USERNAME'] ?? '' : '', $mayLogIn ? $rows['SMTP_PASSWORD'] ?? '' : '');
 
         return match ($outcome) {
-            SmtpProbeOutcome::Accepted => [ExternalCheckState::Passed, "{$host} accepted the login. Nothing was sent."],
-            SmtpProbeOutcome::Reachable => [ExternalCheckState::Passed, "{$host} answered over TLS. No login to check."],
-            SmtpProbeOutcome::Refused => [ExternalCheckState::Failed, "{$host} refused the username or password."],
-            SmtpProbeOutcome::Unreachable => [ExternalCheckState::Failed, "Could not reach {$host} on port {$port}."],
-            SmtpProbeOutcome::TlsFailed => [ExternalCheckState::Failed, "The TLS handshake with {$host} failed (certificate or protocol)."],
-            SmtpProbeOutcome::NoTls => [ExternalCheckState::Failed, "{$host} offers no TLS on port {$port}. Use 465, or a port with STARTTLS."],
-            SmtpProbeOutcome::NoAuth => [ExternalCheckState::Failed, "{$host} offers no login launchroom speaks (PLAIN or LOGIN)."],
+            SmtpProbeOutcome::Accepted => [ExternalCheckState::Passed, "{$name} accepted the login. Nothing was sent."],
+            SmtpProbeOutcome::Reachable => [ExternalCheckState::Passed, $mayLogIn
+                ? "{$name} answered over TLS. No login to check."
+                : "{$name} answered over TLS. The login wasn’t checked: enter the password again, or ask someone who may reveal secrets."],
+            SmtpProbeOutcome::Refused => [ExternalCheckState::Failed, "{$name} refused the username or password."],
+            SmtpProbeOutcome::Unreachable => [ExternalCheckState::Failed, SmtpPorts::unreachable($name, $port)],
+            SmtpProbeOutcome::TlsFailed => [ExternalCheckState::Failed, "The TLS handshake with {$name} failed (certificate or protocol)."],
+            SmtpProbeOutcome::NoTls => [ExternalCheckState::Failed, "{$name} offers no TLS on port {$port}. Use 465, or a port with STARTTLS."],
+            SmtpProbeOutcome::NoAuth => [ExternalCheckState::Failed, "{$name} offers no login launchroom speaks (PLAIN or LOGIN)."],
         };
     }
 

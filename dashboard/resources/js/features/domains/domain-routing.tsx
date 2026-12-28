@@ -290,7 +290,9 @@ export function RoutingRow({
                 <span className="type-body">Routing</span>
                 {facts.length === 0 ? (
                     <span className="type-small text-muted-foreground">
-                        Every request goes to this service on its main port.
+                        {options !== null && options.ports.length === 0
+                            ? 'Requests go to this service once its port is set.'
+                            : 'Every request goes to this service on its main port.'}
                     </span>
                 ) : (
                     <span className="flex flex-wrap gap-1.5">

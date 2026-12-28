@@ -1,6 +1,7 @@
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { LearnMore } from '@/components/patterns/learn-more';
 import { Section } from '@/components/patterns/section';
 import { SheetSection, SidePanel } from '@/components/patterns/sheet';
 import { cn } from '@/lib/utils';
@@ -59,9 +60,15 @@ export function WorthKnowing({
             className="scroll-mt-20"
             title="Other findings"
             description={
-                total > 0
-                    ? `${total.toLocaleString('en')} findings and facts that don’t need action now`
-                    : undefined
+                total > 0 ? (
+                    <>
+                        {total.toLocaleString('en')} findings and facts that
+                        don’t need action now. A critical one can be here, for
+                        example when it has no fix yet or the service isn’t
+                        public.{' '}
+                        <LearnMore page="security/alert-levels#worth-knowing" />
+                    </>
+                ) : undefined
             }
             actions={
                 groups.length > 0 ? (

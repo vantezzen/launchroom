@@ -12,6 +12,14 @@ namespace App\Support\Protocol;
  */
 final class Limits
 {
+    public const int ACCESS_CONNECTIONS = 32;
+
+    public const int ACCESS_CONNECTIONS_PER_MINUTE = 20;
+
+    public const int ACCESS_ROLE_CONNECTIONS = 10;
+
+    public const int ACCESS_TOKEN_CONNECTIONS_PER_MINUTE = 300;
+
     public const int ARG_LENGTH = 8192;
 
     public const int ARGV = 256;

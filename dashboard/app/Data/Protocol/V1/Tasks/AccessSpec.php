@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace App\Data\Protocol\V1\Tasks;
 
 use App\Data\Protocol\V1\Sealed;
+use App\Enums\DaemonFeature;
 use App\Enums\DaemonTaskType;
 
 /**
  * Temporary remote access to a container, a database or a volume (protocol
- * AccessSpec, docs/03 §12). `password` is sealed at lease time.
+ * AccessSpec, docs/03 §12). `password` is sealed at lease time. `viaToken`
+ * and `connectionsPerMinute` need the server's `accessRate` feature.
  */
 final class AccessSpec extends TaskSpec
 {
@@ -32,10 +34,17 @@ final class AccessSpec extends TaskSpec
         public ?string $volume = null,
         public ?string $image = null,
         public ?Sealed $password = null,
+        public ?bool $viaToken = null,
+        public ?int $connectionsPerMinute = null,
     ) {}
 
     public function type(): DaemonTaskType
     {
         return DaemonTaskType::Access;
+    }
+
+    public function requiredFeatures(): array
+    {
+        return $this->viaToken === true || $this->connectionsPerMinute !== null ? [DaemonFeature::AccessRate] : [];
     }
 }

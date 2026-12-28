@@ -5,10 +5,12 @@ declare(strict_types=1);
 use App\Actions\Alerts\RaiseAlert;
 use App\Data\Alerts\AlertSignal;
 use App\Data\Canvas\NodeStatusData;
+use App\Enums\Alerts\AlertChannelKind;
 use App\Enums\Alerts\AlertRule;
 use App\Enums\Alerts\AlertSeverity;
 use App\Enums\DeploymentStatus;
 use App\Enums\NodeStatusReason;
+use App\Enums\ServerRole;
 use App\Enums\ServerStatus;
 use App\Enums\StatusTone;
 use App\Enums\TeamRole;
@@ -16,10 +18,12 @@ use App\Models\Deployment;
 use App\Models\Project;
 use App\Models\Server;
 use App\Models\ServiceInstance;
+use App\Models\User;
 use App\Queries\ProjectSummaries;
 use App\Queries\TeamAttention;
 use App\Support\Canvas\ServiceProblems;
 use Inertia\Testing\AssertableInertia as Assert;
+use Tests\Support\Alerts;
 use Tests\Support\DeploymentUi;
 use Tests\Support\Projects;
 
@@ -116,6 +120,26 @@ test('servers that are down, staged changes and paused auto-deploy need attentio
         ->and(json_encode($items->all()))->not->toContain('debug');
 });
 
+test('an enabled channel whose last message failed needs attention from people who manage it (D175)', function (): void {
+    $world = DeploymentUi::make();
+    $admin = $world->member(TeamRole::Admin);
+    $broken = Alerts::channel($world->team, $admin);
+    $broken->recordDelivery(false, 'Slack answered 404.');
+    $this->travel(TeamAttention::MAX_AGE_DAYS + 1)->days();
+    $paused = Alerts::channel($world->team, $admin, AlertChannelKind::Discord);
+    $paused->recordDelivery(false, 'Gone.');
+    $paused->forceFill(['enabled' => false])->save();
+    $rows = static fn (User $user) => collect(resolve(TeamAttention::class)->for($world->team, $user, []))->where('kind', 'channel')->values();
+
+    expect($rows($admin))->toHaveCount(1)
+        ->and($rows($admin)[0]->title)->toBe("Notifications to {$broken->name} don’t arrive")
+        ->and($rows($admin)[0]->detail)->toBe('Slack answered 404.')
+        ->and($rows($world->member(TeamRole::Developer)))->toBeEmpty();
+
+    $broken->recordDelivery(true);
+    expect($rows($admin))->toBeEmpty();
+});
+
 test('failed and overdue backups need attention, launchroom\'s own included, and link to where they are fixed', function (): void {
     $world = DeploymentUi::make();
     $other = DeploymentUi::make();
@@ -144,4 +168,17 @@ test('failed and overdue backups need attention, launchroom\'s own included, and
         ->and($items[1]->context)->toBe('shop')
         ->and($items[1]->href)->toBe($href)
         ->and($items[1]->action)->toBe('See why');
+});
+
+test('an offline server that runs nothing and serves no traffic is a warning', function (): void {
+    $world = DeploymentUi::make();
+    [$empty] = Projects::server($world->team, [ServerRole::Runtime], ip: '203.0.113.9');
+    Server::query()->whereKey([$empty->id, $world->server->id])->update(['status' => ServerStatus::Unreachable->value]);
+
+    $items = collect(resolve(TeamAttention::class)->for($world->team, $world->member(TeamRole::Viewer), []))->where('kind', 'server')->values();
+
+    expect($items->pluck('title')->all())->toBe(["{$world->server->name} is offline", "{$empty->name} is offline"])
+        ->and($items[0]->state)->toBe(StatusTone::Failed)
+        ->and($items[1]->state)->toBe(StatusTone::Warning)
+        ->and($items[1]->detail)->toBe('Nothing runs there.');
 });

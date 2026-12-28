@@ -17,6 +17,7 @@ use App\Models\User;
 use App\Models\Variable;
 use App\Services\Variables\VariableStore;
 use App\Services\Variables\VariableTargets;
+use App\Support\Audit\AuditNames;
 
 /**
  * Creates a service variable, or a shared one when $service is null
@@ -50,7 +51,7 @@ final readonly class CreateVariable
                 teamId: $project->team_id,
                 subjectType: 'variable',
                 subjectId: $variable->public_id,
-                meta: ['key' => $variable->key, 'type' => $variable->type->value, 'service' => $service?->public_id],
+                meta: [...AuditNames::variable($project, $service), 'key' => $variable->key, 'type' => $variable->type->value],
             ));
             CanvasChanged::forProject($project);
 

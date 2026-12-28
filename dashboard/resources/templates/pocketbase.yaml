@@ -4,14 +4,19 @@ name: PocketBase
 tagline: 'A backend in one file: database, auth, files and an admin UI.'
 description: >-
     Realtime SQLite database, users, file storage and a dashboard for small
-    apps and prototypes. Open /_/ on your address to create the superuser.
-    Runs the community image by muchobien.
+    apps and prototypes. The first start prints a link in Logs that creates
+    the superuser: open it with your address in place of
+    http://0.0.0.0:8090. Runs the community image by muchobien.
 category: developer
 logo: pocketbase
 website: https://pocketbase.io
 license: MIT
 repositories:
     - https://github.com/pocketbase/pocketbase
+firstStep:
+    title: Create your superuser
+    text: The first start printed a link in the logs. Open it with your address in place of http://0.0.0.0:8090 and enter your email and a password.
+    open: logs
 inputs:
     - id: domain
       label: Domain

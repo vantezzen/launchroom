@@ -3,13 +3,18 @@
 declare(strict_types=1);
 
 use App\Actions\Alerts\EvaluateAlertConditions;
+use App\Actions\Connections\CreateConnection;
 use App\Actions\Deployments\DeployEnvironment;
 use App\Data\Audit\AuditActor;
 use App\Enums\Alerts\AlertRule;
 use App\Enums\Alerts\AlertSeverity;
 use App\Enums\Alerts\AlertStatus;
+use App\Enums\ConnectionMode;
+use App\Enums\ConnectionStyle;
 use App\Enums\DeploymentStatus;
+use App\Enums\RemoteAccess\RemoteAccessKind;
 use App\Enums\ServerStatus;
+use App\Enums\TaskBackedAccessStatus;
 use App\Enums\TeamRole;
 use App\Enums\WorkloadPhase;
 use App\Events\DeploymentStatusChanged;
@@ -19,8 +24,11 @@ use App\Models\Alerts\AlertRuleSetting;
 use App\Models\Deployment;
 use App\Models\Domain;
 use App\Models\Placement;
+use App\Models\RemoteAccess\RemoteAccess;
+use App\Models\Service;
 use App\Models\ServiceInstance;
 use App\Models\Team;
+use App\Models\User;
 use App\Support\PublicId;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Database\Query\Builder;
@@ -330,4 +338,48 @@ test('a hibernating service never alerts as down (D115)', function (): void {
     ($this->evaluate)();
 
     expect(firing(AlertRule::ServiceUnhealthy))->toBeNull();
+});
+
+test('a database that runs out of connections names who connects and how often (D180)', function (): void {
+    $database = Projects::postgres($this->project, 'db');
+    $web = Service::query()->where('project_id', $this->project->id)->where('slug', 'web')->sole();
+    resolve(CreateConnection::class)->handle($web, $database, ConnectionMode::Private, ConnectionStyle::Url, null, AuditActor::system());
+    Projects::report($this->server);
+    Projects::report($this->server);
+    resolve(DeployEnvironment::class)->handle($this->project->production()->sole(), null, AuditActor::system());
+    Projects::report($this->server);
+    Projects::report($this->server);
+    $db = ServiceInstance::query()->where('service_id', $database->id)->sole();
+    $place = (static fn (ServiceInstance $instance): Placement => Placement::query()->where('deployment_id', $instance->refresh()->active_deployment_id)->sole());
+    $dbPlacement = $place($db);
+    $second = $place($this->instance)->replicate(['public_id']);
+    $second->forceFill(['workload_id' => PublicId::generate('wl'), 'slot' => 1])->save();
+    $minutes = function (int $used) use ($dbPlacement, $db): void {
+        foreach (range(1, 3) as $m) {
+            DB::table('workload_metric_samples')->upsert([[
+                'workload_id' => $dbPlacement->workload_id, 'resolution' => 1, 'at' => CarbonImmutable::now()->startOfMinute()->subMinutes($m)->toIso8601String(),
+                'server_id' => $this->server->id, 'service_instance_id' => $db->id, 'project_id' => $this->project->id, 'replica' => 0, 'connections' => $used, 'max_connections' => 100,
+            ]], ['workload_id', 'resolution', 'at'], ['connections']);
+        }
+        ($this->evaluate)();
+    };
+
+    $minutes(79);
+    expect(firing(AlertRule::ConnectionsHigh))->toBeNull();
+    $minutes(84);
+    $alert = firing(AlertRule::ConnectionsHigh);
+    expect($alert?->title)->toBe('db is running out of connections in production')
+        ->and($alert?->summary)->toContain('84 of the 100 connections')->toContain('web (2 replicas) connects to it.')->toContain('Every replica opens its own pool')
+        ->and($alert?->severity)->toBe(AlertSeverity::Warning);
+    // People's own connections are named too (D182).
+    $access = new RemoteAccess(['team_id' => $db->team_id, 'project_id' => $this->project->id, 'environment_id' => $db->environment_id, 'service_instance_id' => $db->id, 'user_id' => User::factory()->create()->id,
+        'kind' => RemoteAccessKind::Database, 'workload_id' => $dbPlacement->workload_id, 'username' => 'lr_tmp_abcdef012345', 'allow_from' => ['203.0.113.7/32'], 'idle_seconds' => 900, 'max_seconds' => 7200, 'expires_at' => now()->addHour()]);
+    $access->forceFill(['status' => TaskBackedAccessStatus::Open, 'active_connections' => 25])->save();
+    $minutes(85);
+    expect(firing(AlertRule::ConnectionsHigh)?->summary)->toContain('25 of them come from a temporary access, opened in the dashboard or by launchroom run. web (2 replicas) connects to it.');
+    // A little less keeps it firing, clearly less resolves it.
+    $minutes(75);
+    expect(firing(AlertRule::ConnectionsHigh))->not->toBeNull();
+    $minutes(40);
+    expect(firing(AlertRule::ConnectionsHigh))->toBeNull();
 });

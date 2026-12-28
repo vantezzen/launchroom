@@ -30,6 +30,7 @@ use App\Services\Environments\EnvironmentRevisions;
 use App\Services\Variables\ProductionSecretPolicy;
 use App\Services\Variables\SpecVariableResolver;
 use App\Services\Variables\VariableStore;
+use App\Support\Audit\AuditNames;
 use App\Support\Variables\GeneratedValues;
 
 /**
@@ -154,7 +155,7 @@ final readonly class GenerateDeclaredSecrets
                     teamId: $project->team_id,
                     subjectType: 'variable',
                     subjectId: $variable->public_id,
-                    meta: ['key' => $variable->key, 'type' => $variable->type->value, 'service' => $service->public_id, 'generated' => true, 'deployment' => $deployment->public_id],
+                    meta: [...AuditNames::service($service), 'key' => $variable->key, 'type' => $variable->type->value, 'generated' => true, 'deployment' => $deployment->public_id],
                 ));
             }
 
@@ -214,7 +215,7 @@ final readonly class GenerateDeclaredSecrets
             teamId: $project->team_id,
             subjectType: 'variable',
             subjectId: $variable->public_id,
-            meta: ['key' => $variable->key, 'type' => $variable->type->value, 'service' => $service->public_id, 'generated' => true, 'deployment' => $deployment->public_id, 'scope' => 'build', 'shared' => $secret->shared ?? 'environment'],
+            meta: [...AuditNames::service($service), 'key' => $variable->key, 'type' => $variable->type->value, 'generated' => true, 'deployment' => $deployment->public_id, 'scope' => 'build', 'shared' => $secret->shared ?? 'environment'],
         ));
 
         CanvasChanged::forProject($project);

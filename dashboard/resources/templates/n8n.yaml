@@ -12,6 +12,10 @@ website: https://n8n.io
 license: Sustainable Use License
 repositories:
     - https://github.com/n8n-io/n8n
+firstStep:
+    title: Create the owner account
+    text: n8n shows the sign-up form on the first visit. That account owns the instance.
+    open: /
 inputs:
     - id: domain
       label: Domain

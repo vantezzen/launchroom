@@ -140,6 +140,12 @@
           "pattern": "^[^\\x00-\\x1f\\x7f\"`]{1,63}$",
           "description": "Database is the database a Postgres role connects to (for the connection URL)."
         },
+        "connectionLimit": {
+          "type": "integer",
+          "maximum": 32,
+          "minimum": 1,
+          "description": "ConnectionLimit is how many connections the Postgres role of an access\nopened with a token may hold at once."
+        },
         "behindNat": {
           "type": "boolean",
           "description": "BehindNat: the detected public IPv4 is on no interface of this server."

@@ -41,5 +41,7 @@ final class PublicRepositoryData extends Data
         public string $pushes = 'polling',
         /** The connection it comes through ("your GitHub app", "gitlab.com (ada)"). */
         public ?string $via = null,
+        /** What would show a private repository: `connect-github`, `github-access` (the team's app, on more repositories) or `connect-provider`. */
+        public ?string $access = null,
     ) {}
 }

@@ -15,8 +15,8 @@ cover the first install and day-to-day use.
   to a database and the app receives the credentials. Nobody copies a connection string.
 - **Every push deploys.** launchroom detects the framework, shows the build plan and builds an image. The new version
   starts next to the old one and takes traffic once it answers. Rollback switches back to a previous image.
-- **A preview for every pull request.** Each pull request gets its own URL, its own database and a comment on the
-  pull request. Staging is a copy of production, and **compare & promote** moves tested changes over.
+- **Previews for pull requests.** Switch them on for a project, and each pull request gets its own URL, its own
+  database and a comment on the pull request. Staging is a copy of production, and **compare & promote** moves tested changes over.
 - **Variables in one place.** Variables are encrypted at rest and set per environment. References like
   `${{postgres.DATABASE_URL}}` point at other services. launchroom works out which variables the build needs.
 - **More servers with one command.** Start with one VPS. Add the machine at home as a build server, or another VPS

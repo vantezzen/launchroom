@@ -189,6 +189,51 @@ export function failedStepErrors(
     return { section, first, lines: errors };
 }
 
+/** Steps in which the new version's containers run. */
+const APP_SECTIONS = new Set<LogSection>([
+    'rollout',
+    'health',
+    'route',
+    'runtime',
+]);
+const STACK_FRAME = /^\s+at\s|^\s*\^+\s*$/;
+
+/**
+ * The last lines the app itself printed (docs/08 §3.5): its stdout and
+ * stderr from whichever step they were stored under, without launchroom's
+ * own lines (`system`), blank lines and stack frames, which would push the
+ * message out. A container that keeps restarting prints the same again: each
+ * text is quoted once.
+ */
+export function lastAppOutput(lines: LogLine[], limit: number): LogLine[] {
+    const seen = new Set<string>();
+
+    return lines
+        .filter((line) => {
+            const text = plain(line);
+
+            if (
+                line.stream === 'system' ||
+                !APP_SECTIONS.has(sectionOf(line)) ||
+                text.trim() === '' ||
+                STACK_FRAME.test(text) ||
+                seen.has(text)
+            ) {
+                return false;
+            }
+
+            seen.add(text);
+
+            return true;
+        })
+        .slice(-limit);
+}
+
+/** The line of `lines` to point at: the last that reads like an error, else the last. */
+export function errorAmong(lines: LogLine[]): number | null {
+    return (lines.findLast(looksLikeError) ?? lines.at(-1))?.number ?? null;
+}
+
 const WARNING_PATTERN = /(\bwarn(ing)?\b|\bWARN\b|\bdeprecated\b)/i;
 
 /**

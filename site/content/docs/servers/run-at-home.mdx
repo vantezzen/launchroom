@@ -24,9 +24,29 @@ over launchroom's private network. Your apps, databases and builds stay at home.
 - Behind Cloudflare, the public server trusts Cloudflare's visitor address like any server that serves traffic. See
   [Cloudflare in front](/docs/projects/using-cloudflare).
 
+## Where should the dashboard live?
+
+Put the dashboard on the public server if you are starting new. The public server has to be reachable anyway, the
+dashboard stays up when your home connection fails, and nothing has to be forwarded on your router. This also works
+behind carrier-grade NAT.
+
+1. Rent a server and [install launchroom](/docs/getting-started/install) on it. With the dashboard it needs at least
+   1 GB of memory, see [server sizes](/docs/getting-started/get-a-server#server-sizes).
+2. Go to **Servers → Add server**, choose **Machine at home** and turn on **Run apps** and **Build**. Run the command on
+   the machine at home.
+3. Before you deploy anything, open the public server's settings and turn off **Run apps** and **Build** under
+   **Roles**.
+4. Deploy. Apps, databases and builds run at home. The public server serves the traffic.
+
+If you run one app that must stay up when your home connection fails, leave **Run apps** on for the public server and
+place that app and its database there.
+
+If launchroom already runs on your machine at home, keep it there and add a public server as described below.
+
 ## What to rent
 
-The public server only serves traffic, so the smallest plan of any provider works:
+When the public server only serves traffic, the smallest plan of any provider works. With the dashboard on it, see
+[server sizes](/docs/getting-started/get-a-server#server-sizes).
 
 | | Enough |
 |---|---|
@@ -39,7 +59,9 @@ The public server only serves traffic, so the smallest plan of any provider work
 Pick a region close to your visitors, or close to home if they are spread out. Some providers have a firewall in their
 console: allow ports 80 and 443 there.
 
-## Set it up
+## Add a public server in front
+
+These steps are for a launchroom that already runs at home.
 
 1. In the dashboard, go to **Servers → Add server** and choose **Public server in front**. It only gets **Serve
    traffic**: no apps, no builds.

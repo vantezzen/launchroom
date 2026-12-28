@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Data\LiveMoment;
 
 use App\Data\SitePreviews\SitePreviewData;
+use App\Data\Templates\TemplateFirstStepData;
 use Carbon\CarbonInterface;
 use Spatie\LaravelData\Data;
 use Spatie\TypeScriptTransformer\Attributes\LiteralTypeScriptType;
@@ -31,7 +32,7 @@ final class LiveMomentData extends Data
         /** Why it is a moment: the project's first site, a template's or an import's. */
         #[LiteralTypeScriptType("'project' | 'template' | 'import'")]
         public string $reason,
-        /** The address: the first custom domain, else the generated one. */
+        /** The address: a custom domain whose DNS reaches the servers, else the generated one. */
         public string $host,
         public CarbonInterface $wentLiveAt,
         /** From the start of the deploy to traffic switching. */
@@ -46,5 +47,9 @@ final class LiveMomentData extends Data
         /** Built from a public URL: pushes aren't observed, so "Deploy on every push" is offered. */
         public bool $suggestGit = false,
         public bool $hasBackupStorage = false,
+        /** False: the only address is a custom domain without a working DNS record, so there is no Visit yet. */
+        public bool $reachable = true,
+        /** What the template asks for once it runs, such as creating the admin account (D185). */
+        public ?TemplateFirstStepData $firstStep = null,
     ) {}
 }

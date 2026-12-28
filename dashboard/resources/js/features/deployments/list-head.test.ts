@@ -37,6 +37,8 @@ function summary(overrides: Partial<Summary> = {}): Summary {
         title: null,
         rolledBackBecause: null,
         preview: null,
+        note: null,
+        canCompare: false,
         ...overrides,
     };
 }

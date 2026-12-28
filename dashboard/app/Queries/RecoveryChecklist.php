@@ -7,7 +7,6 @@ namespace App\Queries;
 use App\Data\Instance\RecoveryChecklistData;
 use App\Data\Instance\RecoveryStateData;
 use App\Data\Servers\ReplaceableServerData;
-use App\Data\Servers\ReplacementPlanItemData;
 use App\Data\Servers\ServerReplacementData;
 use App\Enums\ServerReplacementStatus;
 use App\Enums\ServerStatus;
@@ -49,14 +48,7 @@ final readonly class RecoveryChecklist
         $replacement = $replacementId !== null ? ServerReplacement::query()->whereKey($replacementId)->with(['oldServer', 'newServer'])->first() : null;
         $startedAt = $state instanceof RecoveryStateData ? CarbonImmutable::parse($state->startedAt) : null;
 
-        $plan = $previous instanceof Server && $previous->status !== ServerStatus::Revoked ? array_map(static fn (array $entry): ReplacementPlanItemData => new ReplacementPlanItemData(
-            $entry['instance']->public_id,
-            "{$entry['instance']->service->name} ({$entry['instance']->environment->project->name} / {$entry['instance']->environment->name})",
-            $entry['stateful'],
-            $entry['restore'] === null ? null : substr($entry['restore']['snapshot'], 0, 8),
-            $entry['restore']['takenAt'] ?? null,
-            $entry['reason'],
-        ), $this->plan->for($previous)) : [];
+        $plan = $previous instanceof Server && $previous->status !== ServerStatus::Revoked ? ServerReplacementPlan::items($this->plan->for($previous, $current)) : [];
 
         $expected = $current instanceof Server ? $this->edges->addresses($current->team_id) : [];
         $dashboardHost = parse_url(config()->string('app.url'), PHP_URL_HOST);

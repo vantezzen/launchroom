@@ -15,13 +15,16 @@ use App\Exceptions\DomainRuleViolation;
 use App\Models\Membership;
 use App\Models\TeamInvitation;
 use App\Models\User;
+use App\Support\Crypto\OpaqueToken;
 use Illuminate\Support\Facades\DB;
 use SensitiveParameter;
 
 /**
  * Accepts an invitation, either for the signed-in user (whose verified
  * e-mail must match) or by creating the invitee's account: registration is
- * invite-only (docs/09 R10). The token is single use.
+ * invite-only (docs/09 R10). Accepting is single use. A new account's address
+ * is proven only by the mailed token; through the copied link, which the
+ * inviter saw, it is vouched for and works in this team.
  *
  * The invitation only carries the inviter's authority while they still have
  * it: the inviter must still be a member who may grant the invited role
@@ -60,7 +63,7 @@ final readonly class AcceptInvitation
 
                 // The address must be proven, not just typed into a profile.
                 if (! $user->hasVerifiedEmail()) {
-                    throw DomainRuleViolation::on('token', 'Verify your email address first, then open the invitation again.');
+                    throw DomainRuleViolation::on('token', 'Confirm your email address first, then open the invitation again.');
                 }
             } else {
                 if (User::query()->withEmail($invitation->email)->exists()) {
@@ -76,8 +79,8 @@ final readonly class AcceptInvitation
                     'email' => $invitation->email,
                     'password' => $account->password,
                 ]);
-                // The invitation link proves control of the address.
-                $user->forceFill(['email_verified_at' => now()])->save();
+                $mailed = OpaqueToken::matches($token, $invitation->token_hash);
+                $user->forceFill([$mailed ? 'email_verified_at' : 'email_vouched_at' => now()])->save();
             }
 
             if (! $user->belongsToTeam($invitation->team_id)) {

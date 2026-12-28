@@ -193,7 +193,7 @@ const KINDS: TimeRangeOption<ActivityKindFilter>[] = [
  * underneath, and the age right. Only failures and running deploys carry a
  * status mark, so the page stays calm. Identical events close together
  * collapse into one row with a count, and a person's run of changes in
- * one project shares one heading (`groupActivity`). Filters: kind (and project on the
+ * one project shares one heading (`groupActivity`). Filters: kind and person (and project on the
  * team page); changing one is a GET visit, so the URL is shareable.
  */
 export function ActivityFeed({
@@ -201,6 +201,7 @@ export function ActivityFeed({
     url,
     filters,
     projects,
+    people = [],
     teamKinds = true,
     openAlerts,
     hasMore = false,
@@ -211,6 +212,8 @@ export function ActivityFeed({
     filters: Filters;
     /** Team page: the project filter's options (also shows the project per item). */
     projects?: App.Data.Canvas.ProjectLinkData[];
+    /** The team's members, for the person filter. */
+    people?: App.Data.Activity.ActivityPersonData[];
     teamKinds?: boolean;
     /** Alerts still firing, pinned above the feed. */
     openAlerts?: App.Data.Activity.ActivityOpenAlertsData;
@@ -270,14 +273,23 @@ export function ActivityFeed({
     };
     const limit = filters.limit ?? PAGE;
     const pinned =
-        openAlerts && filters.state !== 'open' ? openAlerts : undefined;
+        openAlerts && filters.state !== 'open' && !filters.person
+            ? openAlerts
+            : undefined;
 
     return (
         <div className="flex flex-col gap-8">
             <div className="flex flex-wrap items-center gap-3">
                 <TimeRangeSelect<ActivityKindFilter>
                     value={(filters.kind as ActivityKindFilter | null) ?? 'all'}
-                    onChange={(kind) => visit({ kind })}
+                    onChange={(kind) =>
+                        visit({
+                            kind,
+                            ...(kind === 'alerts' || kind === 'recoveries'
+                                ? { person: null }
+                                : {}),
+                        })
+                    }
                     options={
                         teamKinds
                             ? KINDS
@@ -299,30 +311,32 @@ export function ActivityFeed({
                     </Toggle>
                 )}
                 {projects && projects.length > 1 && (
-                    <Select
-                        value={filters.project ?? 'all'}
-                        onValueChange={(project) =>
+                    <FeedSelect
+                        label="Project"
+                        all="All projects"
+                        value={filters.project}
+                        options={projects}
+                        onChange={(project) => visit({ project })}
+                    />
+                )}
+                {people.length > 1 && (
+                    <FeedSelect
+                        label="Person"
+                        all="Everyone"
+                        value={filters.person ?? null}
+                        options={people}
+                        onChange={(person) =>
                             visit({
-                                project: project === 'all' ? null : project,
+                                person,
+                                // Nobody does these: they'd always be empty.
+                                ...(person &&
+                                (filters.kind === 'alerts' ||
+                                    filters.kind === 'recoveries')
+                                    ? { kind: null }
+                                    : {}),
                             })
                         }
-                    >
-                        <SelectTrigger
-                            size="sm"
-                            className="h-9 w-auto min-w-40 gap-2"
-                            aria-label="Project"
-                        >
-                            <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="all">All projects</SelectItem>
-                            {projects.map((project) => (
-                                <SelectItem key={project.id} value={project.id}>
-                                    {project.name}
-                                </SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
+                    />
                 )}
             </div>
 
@@ -340,7 +354,7 @@ export function ActivityFeed({
                         ? 'No open alerts.'
                         : filters.kind === 'recoveries' && !filters.project
                           ? 'Automatic restarts and rollbacks appear here.'
-                          : filters.kind || filters.project
+                          : filters.kind || filters.project || filters.person
                             ? 'No matching activity yet.'
                             : 'Deploys, promotions and changes will show up here.'}
                 </EmptyState>
@@ -408,6 +422,44 @@ export function ActivityFeed({
                 </Button>
             )}
         </div>
+    );
+}
+
+/** One of the feed's drop-down filters; "all" clears it. */
+function FeedSelect({
+    label,
+    all,
+    value,
+    options,
+    onChange,
+}: {
+    label: string;
+    all: string;
+    value: string | null;
+    options: { id: string; name: string }[];
+    onChange: (value: string | null) => void;
+}) {
+    return (
+        <Select
+            value={value ?? 'all'}
+            onValueChange={(next) => onChange(next === 'all' ? null : next)}
+        >
+            <SelectTrigger
+                size="sm"
+                className="h-9 w-auto min-w-40 gap-2"
+                aria-label={label}
+            >
+                <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+                <SelectItem value="all">{all}</SelectItem>
+                {options.map((option) => (
+                    <SelectItem key={option.id} value={option.id}>
+                        {option.name}
+                    </SelectItem>
+                ))}
+            </SelectContent>
+        </Select>
     );
 }
 

@@ -38,5 +38,7 @@ final class LogEntryData extends Data
         public ?string $serverId = null,
         /** Printed by the web server inside the app's image, not the app (WebServerLine, D125). */
         public bool $webServer = false,
+        /** The request log of launchroom's own health check (HealthCheckLine, D178). */
+        public bool $healthCheck = false,
     ) {}
 }

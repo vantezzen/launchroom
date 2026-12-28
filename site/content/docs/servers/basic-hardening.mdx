@@ -42,6 +42,7 @@ flag to turn it on:
 | `--harden` | `LR_HARDEN=1` | Turn on both without asking |
 | `--harden=updates` | `LR_HARDEN=updates` | Only automatic security updates |
 | `--harden=fail2ban` | `LR_HARDEN=fail2ban` | Only fail2ban for SSH |
+| `--recommended` | `LR_RECOMMENDED=1` | Both, with every other recommended change to the server |
 | `--no-harden` | `LR_HARDEN=0` | Never offer it, not even on a terminal |
 
 ```sh title="On the server"
@@ -71,7 +72,8 @@ The fail2ban file turns on the `sshd` jail and reads SSH's log from the systemd 
 write `/var/log/auth.log`, where fail2ban looks by default.
 
 The installer doesn't offer SSH key-only login or a host firewall. Both can lock you out of a server you can't reach
-any other way. launchroom isolates your apps from each other on its own.
+any other way. A fresh server where you log in with a password stays reachable with that password. fail2ban's default
+blocks an address for 10 minutes after 5 failed logins; if that hits you, wait or use the provider's console. launchroom isolates your apps from each other on its own.
 
 ## Add it later
 

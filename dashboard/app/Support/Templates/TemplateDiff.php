@@ -50,6 +50,10 @@ final class TemplateDiff
             $changes[] = new TemplateChangeData('changed', 'First sign-in');
         }
 
+        if ($old->firstStep?->toArray() !== $new->firstStep?->toArray()) {
+            $changes[] = new TemplateChangeData('changed', 'First step after going live');
+        }
+
         $oldInputs = array_column(array_map(static fn (TemplateInputData $input): array => $input->toArray(), $old->inputs), null, 'id');
         $newInputs = array_column(array_map(static fn (TemplateInputData $input): array => $input->toArray(), $new->inputs), null, 'id');
 

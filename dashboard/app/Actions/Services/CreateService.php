@@ -29,6 +29,7 @@ use App\Models\Service;
 use App\Models\ServiceInstance;
 use App\Models\User;
 use App\Services\Projects\ServiceProvisioner;
+use App\Support\Audit\AuditNames;
 use App\Support\Databases\FlavourAvailability;
 use App\Support\Slug;
 use Illuminate\Support\Facades\DB;
@@ -110,7 +111,7 @@ final readonly class CreateService
                 teamId: $project->team_id,
                 subjectType: 'service',
                 subjectId: $service->public_id,
-                meta: ['project' => $project->public_id, 'kind' => $service->kind->value],
+                meta: [...AuditNames::service($service), 'kind' => $service->kind->value],
             ));
 
             return $service;

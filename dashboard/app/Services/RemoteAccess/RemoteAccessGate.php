@@ -12,7 +12,8 @@ use Illuminate\Support\Facades\Gate;
 
 /**
  * Re-authorizes open accesses on every heartbeat (docs/09 R39): the
- * instance switch, the opener's membership and permission, the replica
+ * instance switch, the opener's membership and permission, the API token
+ * that opened it (D182), the replica
  * still placed on that server (and, for a volume, the volume still there)
  * and the hard cap. Any "no" ends it.
  */
@@ -44,6 +45,11 @@ final readonly class RemoteAccessGate
         $user->forgetTeamRoles();
 
         if (Gate::forUser($user)->denies('useCredentials', $access)) {
+            return false;
+        }
+
+        // Opened through the API: a revoked token closes it.
+        if ($access->api_token_id !== null && Gate::forUser($user)->denies('keepWithToken', $access)) {
             return false;
         }
 

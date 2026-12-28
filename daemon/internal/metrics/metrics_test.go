@@ -373,3 +373,22 @@ func TestSystemComponents(t *testing.T) {
 		}
 	}
 }
+
+func TestConnectionsJoinTheMinute(t *testing.T) {
+	p := newFakeProc(t)
+	clk := &clock{time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)}
+	c := New(Options{ProcRoot: p.dir, Now: clk.now})
+	const id = state.WorkloadID("wl_01J9Z8X7W6V5T4S3R2Q1P0N9MA")
+	c.AddConnections(id, 80, 100)
+	c.AddConnections(id, 12, 100)
+	clk.t = clk.t.Add(time.Minute)
+	c.Sample(context.Background())
+	m := c.Pending()
+	if m == nil || len(m.Workloads) != 1 || *m.Workloads[0].Connections != 80 || *m.Workloads[0].MaxConnections != 100 {
+		t.Fatalf("pending %+v", m)
+	}
+	rep := state.Report{TypeMeta: state.NewTypeMeta(state.KindReport), ServerID: testServer, ObservedAt: clk.t, Seq: 1, Workloads: []state.WorkloadStatus{}, Metrics: m}
+	if err := rep.Validate(); err != nil {
+		t.Fatal(err)
+	}
+}

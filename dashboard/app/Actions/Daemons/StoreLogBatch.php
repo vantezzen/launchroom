@@ -21,6 +21,7 @@ use App\Models\Placement;
 use App\Models\Server;
 use App\Services\Deployments\DeploymentLogMasker;
 use App\Services\Deployments\RetiredWorkloads;
+use App\Services\Logs\StoredLogLines;
 use App\Support\Deployments\LogSections;
 use App\Support\Logs\LogChunkRow;
 use Illuminate\Support\Facades\DB;
@@ -41,6 +42,10 @@ use Illuminate\Support\Facades\Log;
  * belong to a deployment are masked against its secret values before they
  * are stored (DeploymentLogMasker, review M2).
  *
+ * Container output that is stored already is left out (StoredLogLines): a
+ * live tail next to continuous shipping, a second viewer's tail, a batch
+ * sent again under another seq.
+ *
  * Every chunk is stored with its scope for search (project, environment and
  * service of its deployment), whether it is runtime output (workload chunks
  * and live tails), its counts and each line's guessed level (docs/08 §12).
@@ -59,9 +64,25 @@ final readonly class StoreLogBatch
 
     public function __construct(
         private DeploymentLogMasker $masker,
+        private StoredLogLines $storedLines,
     ) {}
 
     public function handle(Server $server, LogBatch $batch): void
+    {
+        $stored = DB::transaction(fn (): array => $this->store($server, $batch));
+
+        if ($stored !== []) {
+            event(new LogChunksStored($server->team_id, $server->id, array_map(
+                static fn (LogChunkData $chunk): array => ['kind' => $chunk->source->kind, 'id' => $chunk->source->id],
+                $stored,
+            )));
+        }
+    }
+
+    /**
+     * @return list<LogChunkData> the chunks that were stored
+     */
+    private function store(Server $server, LogBatch $batch): array
     {
         $rows = [];
         $stored = [];
@@ -117,6 +138,18 @@ final readonly class StoreLogBatch
                 continue;
             }
 
+            $scope = $deploymentId === null ? null : ($scopes[$deploymentId] ??= $this->scope($deploymentId));
+
+            if ($scope instanceof LogChunkRow && ($tail || $chunk->source->kind === LogSourceKind::Workload)) {
+                $this->storedLines->hold($server->id, $scope->deploymentId);
+                $known = $this->storedLines->known($server->id, $scope, $lines);
+                $lines = array_values(array_filter($lines, static fn (int $index): bool => ! $known[$index], ARRAY_FILTER_USE_KEY));
+
+                if ($lines === []) {
+                    continue;
+                }
+            }
+
             $runtime = $tail || ($chunk->source->kind === LogSourceKind::Workload && $section === null);
             $row = LogChunkRow::build(
                 $server->team_id,
@@ -126,7 +159,7 @@ final readonly class StoreLogBatch
                 $chunk->seq,
                 $lines,
                 $runtime,
-                $deploymentId === null ? null : ($scopes[$deploymentId] ??= $this->scope($deploymentId)),
+                $scope,
                 $taskId,
             );
 
@@ -157,12 +190,7 @@ final readonly class StoreLogBatch
             LogChunk::query()->insertOrIgnore($rows);
         }
 
-        if ($stored !== []) {
-            event(new LogChunksStored($server->team_id, $server->id, array_map(
-                static fn (LogChunkData $chunk): array => ['kind' => $chunk->source->kind, 'id' => $chunk->source->id],
-                $stored,
-            )));
-        }
+        return $stored;
     }
 
     /**

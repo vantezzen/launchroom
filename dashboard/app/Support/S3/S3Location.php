@@ -37,6 +37,15 @@ final readonly class S3Location
     ) {}
 
     /**
+     * Whether both endpoints are the same server: moving to https keeps the
+     * stored keys, another host or port asks for them again.
+     */
+    public static function sameServer(string $a, string $b): bool
+    {
+        return parse_url($a, PHP_URL_HOST) === parse_url($b, PHP_URL_HOST) && parse_url($a, PHP_URL_PORT) === parse_url($b, PHP_URL_PORT);
+    }
+
+    /**
      * Normalises (endpoint lowercase without a trailing slash, region
      * lowercase or null, prefix without outer slashes) and checks the
      * grammar.

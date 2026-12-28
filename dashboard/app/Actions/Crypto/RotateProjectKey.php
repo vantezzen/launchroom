@@ -11,6 +11,7 @@ use App\Models\EnvironmentRevision;
 use App\Models\Project;
 use App\Models\ProjectKey;
 use App\Services\Crypto\ProjectKeyring;
+use App\Services\Variables\ProductionSecretMarks;
 use Illuminate\Contracts\Database\Query\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -33,21 +34,26 @@ final readonly class RotateProjectKey
         'Snapshot' => 'snapshots',
         'Query' => 'queries',
         'Inspections' => 'inspections',
+        'DatabasePasswords' => 'databasePasswords',
     ];
 
     public function __construct(
         private ProjectKeyring $keyring,
+        private ProductionSecretMarks $marks,
     ) {}
 
     /**
-     * @return array{version: int, variables: int, snapshots: int, revisions: int, queries: int, inspections: int, pruned: int}
+     * @return array{version: int, variables: int, snapshots: int, revisions: int, queries: int, inspections: int, databasePasswords: int, pruned: int}
      */
     public function handle(Project $project, bool $prune = false): array
     {
         return DB::transaction(function () use ($project, $prune): array {
             $project = Project::query()->whereKey($project->id)->lockForUpdate()->firstOrFail();
+            // Their MACs are keyed: read before the key changes, written after.
+            $marked = $this->marks->stored($project);
             $version = $this->keyring->rotate($project)->version;
-            $counts = ['version' => $version, 'variables' => 0, 'snapshots' => 0, 'revisions' => 0, 'queries' => 0, 'inspections' => 0, 'pruned' => 0];
+            $this->marks->replace($project, $marked);
+            $counts = ['version' => $version, 'variables' => 0, 'snapshots' => 0, 'revisions' => 0, 'queries' => 0, 'inspections' => 0, 'databasePasswords' => 0, 'pruned' => 0];
 
             foreach (ProjectCiphertext::cases() as $kind) {
                 foreach ($kind->rows($project)->orderBy('id')->lockForUpdate()->get() as $row) {

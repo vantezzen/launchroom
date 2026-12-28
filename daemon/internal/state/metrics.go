@@ -191,6 +191,11 @@ type WorkloadMetricSample struct {
 	CPUCores *float64 `json:"cpuCores,omitzero" jsonschema:"nullable,minimum=0,maximum=4096"`
 	// MemMB is the average memory used (Docker's usage minus inactive file cache).
 	MemMB *int64 `json:"memMb,omitzero" jsonschema:"nullable,minimum=0"`
+	// Connections are the client connections open on a managed Postgres,
+	// MySQL or MariaDB, without launchroomd's own, and MaxConnections how
+	// many the database allows. Read once a minute; both or neither (D180).
+	Connections    *int64 `json:"connections,omitzero" jsonschema:"nullable,minimum=0" lr:"feature=dbConnections"`
+	MaxConnections *int64 `json:"maxConnections,omitzero" jsonschema:"nullable,minimum=1" lr:"feature=dbConnections"`
 }
 
 func checkMinute(e *errs, p string, at time.Time) {
@@ -259,7 +264,10 @@ func (m *ReportMetrics) validate(e *errs, p string) {
 		e.check(q+".workload", s.Workload)
 		checkMinute(e, q+".at", s.At)
 		checkFloat(e, q+".cpuCores", s.CPUCores, 4096)
-		checkNonNegative(e, q, map[string]*int64{"memMb": s.MemMB})
+		checkNonNegative(e, q, map[string]*int64{"memMb": s.MemMB, "connections": s.Connections})
+		if (s.Connections == nil) != (s.MaxConnections == nil) || (s.MaxConnections != nil && *s.MaxConnections < 1) {
+			e.addf(q+".maxConnections", "must be >= 1 and set together with connections")
+		}
 		keys = append(keys, key{s.Workload, s.At.Unix()})
 	}
 	unique(e, p+".workloads[].(workload,at)", keys)

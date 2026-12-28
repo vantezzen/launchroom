@@ -48,12 +48,14 @@ function Divider() {
  */
 export function CanvasToolbar({
     onAdd,
+    onFit,
     onTidy,
     map,
     staged,
     className,
 }: {
     onAdd?: () => void;
+    onFit: () => void;
     onTidy?: () => void;
     /** The overview map: whether it shows, and the button that flips it (wide screens). */
     map?: { shown: boolean; onToggle: () => void };
@@ -90,12 +92,7 @@ export function CanvasToolbar({
                     <Divider />
                 </>
             )}
-            <ToolButton
-                label="Fit to screen"
-                onClick={() =>
-                    void flow.fitView({ padding: 0.25, maxZoom: 1, duration })
-                }
-            >
+            <ToolButton label="Fit to screen" onClick={onFit}>
                 <Maximize aria-hidden="true" className="size-4" />
             </ToolButton>
             {onTidy && (

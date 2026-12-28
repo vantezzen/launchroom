@@ -125,23 +125,6 @@ describe('badge', () => {
     });
 });
 
-describe('phoneNav counts (U41)', () => {
-    it('shows the open alerts on More, not the other counts', () => {
-        expect(phoneNav(teamNavItems(signals())).moreCount).toBeUndefined();
-        expect(
-            phoneNav(teamNavItems(signals({ securityActionNeeded: 4 })))
-                .moreCount,
-        ).toBeUndefined();
-        expect(
-            phoneNav(
-                teamNavItems(
-                    signals({ openAlertCount: 51, securityActionNeeded: 4 }),
-                ),
-            ).moreCount,
-        ).toBe('51');
-    });
-});
-
 describe('teamNavItems: a running import (D134)', () => {
     it('shows a running import under Search with its count, and a dot while it needs attention', () => {
         const running = {

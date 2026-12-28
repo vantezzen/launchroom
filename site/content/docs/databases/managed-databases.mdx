@@ -42,7 +42,7 @@ The database is created on the next deploy. It starts empty. To start with data,
 
 ## Generated credentials
 
-launchroom generates the credentials when the database is created: a 32-character password and an application user and database. Credentials reach the container only through its sealed environment. They don't appear in a command line, a log or the dashboard's pages unless you reveal a secret variable. Each environment gets its own database instance and credentials, and previews get a new, empty one by default (see [previews](/docs/projects/previews) for cloning).
+launchroom generates the credentials when the database is created: a 32-character password and an application user and database. Credentials reach the container only through its sealed environment. They don't appear in a command line, a log or the dashboard's pages unless you reveal a secret variable. Each environment gets its own database instance and credentials, and previews get a new, empty one by default (see [previews](/docs/projects/previews) for cloning). **Settings → Source → Change password** replaces a password and restarts the services that use it, see [Rotate a leaked secret](/docs/security/rotate-a-leaked-secret#database-passwords).
 
 ClickHouse has no separate application database. Apps use the `default` database or create their own (Plausible does).
 
@@ -91,6 +91,19 @@ Databases stop the way their engines expect, so a redeploy doesn't leave them in
 ## Health
 
 launchroomd checks that each database accepts connections on its port, plus an engine-specific readiness check, before the deployment counts as healthy. Meilisearch is checked on `/health`.
+
+## Connection limit
+
+A database accepts a limited number of connections at the same time: 100 for PostgreSQL, 151 for MySQL and MariaDB. At the limit, apps get an error instead of a connection. The project's **Analytics → Resources** shows how many each of these databases used and how many it allows, and an [alert](/docs/observability/alerts) opens at 80 %.
+
+Most apps open a pool of connections per replica. Three replicas with a pool of 20 can take 60. When you get close to the limit:
+
+- Make the pool smaller, for example with `connection_limit` in a Prisma URL or `max` in node-postgres.
+- Run fewer replicas, or share one pool between the workers of a replica.
+- Look for code that opens a connection per request and never closes it.
+- End [temporary accesses](/docs/observability/temporary-access) nobody needs. The alert says how many connections come from them.
+
+The limit can't be changed. In PostgreSQL, a higher one would break [point-in-time recovery](/docs/databases/point-in-time-recovery).
 
 ## The Data tab
 

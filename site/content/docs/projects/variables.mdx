@@ -15,8 +15,8 @@ encrypted.
 Every variable has a type:
 
 - **Config**: readable by everyone who can see the service. Use it for settings like `LOG_LEVEL` or `APP_URL`.
-- **Secret**: write-only after saving and masked in logs. You can replace it but not read it back. If your role may
-  reveal secrets, **Reveal** shows the value and records the reveal in the audit log.
+- **Secret**: write-only after saving and masked in logs. You can replace it but not read it back. If you may
+  read secrets, **Reveal** shows the value and records the reveal in the audit log.
 
 When you import variables, keys that usually hold secrets (`*_KEY`, `*_SECRET`, `*_TOKEN`, `*PASSWORD*`, `*_DSN`) and
 values that look like private keys, live API keys or URLs with passwords are suggested as secrets.
@@ -142,7 +142,10 @@ Set a value once on the app, and its queue and scheduler use it too. Don't copy 
 
 Shared variables belong to the project instead of one service, with the same targeting. They are not added to every
 service automatically. A service either references one as `${{shared.KEY}}` or switches it on in the **Shared
-variables** section on its Variables page, which adds it under its own key. A Compose import creates shared variables for
+variables** section on its Variables page, which adds it under its own key.
+
+To create one, open the **Variables** tab of any service in the project and choose **Add shared variable**. It applies
+to that service right away unless you turn off **Use in**. A Compose import also creates shared variables for
 values several services use.
 
 ## Settings your code reads
@@ -237,7 +240,8 @@ launchroom run -- npm run dev
 ```
 
 `env pull` and `run` resolve references on the server from the last deployed configuration. Secret values need a token
-with the `secrets:read` ability and a role that may reveal them. Each read is audited. `--no-secrets` leaves them out.
+with the `secrets:read` ability and a person who may read them. Each read is audited. `--no-secrets` leaves them out.
+Values in `.env.local` win over launchroom's in `run`. See [Work on it locally](/docs/projects/work-locally).
 
 ## Next steps
 

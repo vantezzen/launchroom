@@ -62,6 +62,23 @@ func PostgresTargetFromEnv(env map[string]secret.Secret) (PostgresTarget, error)
 	return PostgresTarget{User: user, Password: secret.Secret(pw), Database: db}, nil
 }
 
+// archiveError means the archive itself can't be used for this restore: a
+// repeated attempt would end the same way, unlike after a network error, a
+// full disk or a restart. The dashboard only falls back to a dump for these.
+type archiveError struct{ err error }
+
+func (a *archiveError) Error() string { return a.err.Error() }
+func (a *archiveError) Unwrap() error { return a.err }
+
+// Failure classifies the error for the task completion.
+func (a *archiveError) Failure() *state.TaskFailure {
+	return &state.TaskFailure{Class: state.FailureArchive, Step: "restore"}
+}
+
+func unusable(format string, args ...any) error {
+	return &archiveError{fmt.Errorf(format, args...)}
+}
+
 // RestorePointInTime replaces the data volume of a Postgres service with a
 // base backup replayed to spec.PointInTime (or as far as the archive goes).
 // The dashboard holds the database (and its dependents) out of the
@@ -181,14 +198,14 @@ func (e *Engine) replaySnapshots(ctx context.Context, r *repo, snapshot state.Sn
 		return resticSnapshot{}, nil, err
 	}
 	if len(snaps) != 1 {
-		return resticSnapshot{}, nil, fmt.Errorf("backup: snapshot %s was not found in the repository", snapshot)
+		return resticSnapshot{}, nil, unusable("backup: snapshot %s was not found in the repository", snapshot)
 	}
 	base := snaps[0]
 	if !slices.Equal(base.Paths, []string{"/" + BaseBackupFile}) {
-		return resticSnapshot{}, nil, fmt.Errorf("backup: snapshot %s is not a Postgres base backup", snapshot)
+		return resticSnapshot{}, nil, unusable("backup: snapshot %s is not a Postgres base backup", snapshot)
 	}
 	if target != nil && target.Before(base.Time) {
-		return resticSnapshot{}, nil, fmt.Errorf("backup: %s is before base backup %s was taken", target.UTC().Format(time.RFC3339), short(base.ID))
+		return resticSnapshot{}, nil, unusable("backup: %s is before base backup %s was taken", target.UTC().Format(time.RFC3339), short(base.ID))
 	}
 	if len(walTags) == 0 {
 		return base, nil, nil
@@ -376,7 +393,7 @@ func (l *baseLayout) base(src io.Reader) error {
 		}
 		name, ok := cleanBaseName(hdr.Name)
 		if !ok {
-			return fmt.Errorf("%w: %q is outside the data directory", errUnsafeArchive, hdr.Name)
+			return unusable("%w: %q is outside the data directory", errUnsafeArchive, hdr.Name)
 		}
 		if name == "" || skipBaseEntry(name) {
 			continue
@@ -397,13 +414,13 @@ func (l *baseLayout) base(src io.Reader) error {
 			l.dirs[l.name(name)] = true
 		case tar.TypeSymlink:
 			if hdr.Linkname == "" {
-				return fmt.Errorf("%w: empty symlink %q", errUnsafeArchive, hdr.Name)
+				return unusable("%w: empty symlink %q", errUnsafeArchive, hdr.Name)
 			}
 			out.Linkname = hdr.Linkname
 		case tar.TypeFifo, tar.TypeXGlobalHeader:
 			continue
 		default:
-			return fmt.Errorf("%w: %q has type %q", errUnsafeArchive, hdr.Name, string(hdr.Typeflag))
+			return unusable("%w: %q has type %q", errUnsafeArchive, hdr.Name, string(hdr.Typeflag))
 		}
 		if err := l.tw.WriteHeader(out); err != nil {
 			return fmt.Errorf("backup: writing the data directory: %w", err)
@@ -417,7 +434,7 @@ func (l *baseLayout) base(src io.Reader) error {
 		}
 	}
 	if !l.owned {
-		return errors.New("backup: the base backup is empty")
+		return unusable("backup: the base backup is empty")
 	}
 	_, _ = io.Copy(io.Discard, src)
 	return nil
@@ -504,7 +521,7 @@ func (e *Engine) replay(ctx context.Context, id, user string, target *time.Time,
 	promoted := false
 	for {
 		if err := e.running(ctx, id, "the database"); err != nil {
-			return nil, err
+			return nil, e.replayStopped(ctx, id, err)
 		}
 		out, err := e.psql(ctx, id, user, nil, status)
 		if err == nil {
@@ -534,6 +551,17 @@ func (e *Engine) replay(ctx context.Context, id, user string, target *time.Time,
 		case <-time.After(e.o.PollEvery):
 		}
 	}
+}
+
+// replayStopped classifies a replay whose Postgres stopped by itself. It
+// exits with 1 when it can't use the data or the WAL; memory, a full disk
+// and a stopped container (other codes) say nothing about the archive.
+func (e *Engine) replayStopped(ctx context.Context, id string, stopped error) error {
+	c, err := e.o.Runtime.InspectContainer(ctx, id)
+	if err != nil || c.ExitCode != 1 || c.OOMKilled || strings.Contains(e.logTail(ctx, id, 50), "No space left on device") {
+		return stopped
+	}
+	return &archiveError{stopped}
 }
 
 func parseReplayTime(s string) *time.Time {
@@ -567,7 +595,7 @@ func (e *Engine) adoptCredentials(ctx context.Context, id string, t PostgresTarg
 		return err
 	}
 	if out != "1" {
-		return fmt.Errorf("backup: the restored data has no database %s", t.Database)
+		return unusable("backup: the restored data has no database %s", t.Database)
 	}
 	return nil
 }

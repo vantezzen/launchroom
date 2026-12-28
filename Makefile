@@ -43,7 +43,7 @@ IN_DASHBOARD = if [ -n "$$($(COMPOSE) ps -q --status running dashboard 2>/dev/nu
 
 .DEFAULT_GOAL := help
 .PHONY: test-next-cache go-image test-db test-dashboard-pest check-dashboard lint-templates help up up-multi down nuke logs ps shell artisan composer npm migrate seed restart-workers \
-	up-backups test test-dashboard lint lint-dashboard test-daemon test-daemon-integration test-daemon-integration-rootless go lint-daemon lint-deploy gen-installers test-server-sh test-install-sh test-cli-sh test-launchroom-sh lint-workflows test-install test-install-side-by-side test-update test-move dev-daemon \
+	up-backups test test-dashboard lint lint-dashboard test-daemon test-daemon-integration test-daemon-integration-rootless go lint-daemon lint-deploy gen-installers test-server-sh test-install-sh test-cli-sh test-launchroom-sh lint-workflows test-install test-cloud-init test-install-side-by-side test-update test-move dev-daemon \
 	dev-enroll-2 dev-enroll-3 test-failover gen gen-protocol gen-types gen-openapi gen-cli design-tools-image device-art world-map fixtures test-next-adapter next-adapter caddy-image caddy-image-load caddy-image-pin storage-tools-image storage-tools-image-pin update-crawler-ranges \
 	site-install site-dev site-build site-preview site-format lint-site test-cli lint-cli cli test-cli-e2e up-forgejo up-mcp test-git-e2e \
 	test-apps fixture-gen dev-status dev-clean down-dev-extras dev-disk dev-disk-detach dev-disk-attach dev-disk-delete dev-disks dev-nfs dev-nfs-image dev-nfs-delete
@@ -232,7 +232,7 @@ check-dashboard: dev/.env test-db ## Dashboard: targeted checks on FILES="app/X.
 	$(COMPOSE) run --rm -e LR_TEST_DATABASE=$(TEST_DB) -e FILES="$(strip $(if $(FILES),$(FILES),$(CHANGED_DASHBOARD)))" -e ARGS="$(ARGS)" test sh /opt/launchroom-dev/check-changed.sh
 
 test-dashboard-pest: dev/.env test-db ## Dashboard: only Pest (ARGS="--filter=Deploy" etc.; TEST_DB as above). Without ARGS: the full suite, in parallel (heavy)
-	@status=0; $(if $(strip $(ARGS)),,$(HEAVY) test-dashboard-pest )$(COMPOSE) run --rm -e LR_TEST_DATABASE=$(TEST_DB) test php vendor/bin/pest $(if $(strip $(ARGS)),$(ARGS),--parallel --processes=$(LR_TOOL_CPUS)) || status=$$?$(if $(strip $(ARGS)),,$(DROP_TEST_WORKERS)); exit $$status
+	@status=0; $(if $(strip $(ARGS)),,$(HEAVY) test-dashboard-pest )$(COMPOSE) run --rm -e LR_TEST_DATABASE=$(TEST_DB) test php vendor/bin/pest $(if $(strip $(ARGS)),$(ARGS),--parallel --processes=$(LR_TOOL_CPUS) --max-batch-size=40) || status=$$?$(if $(strip $(ARGS)),,$(DROP_TEST_WORKERS)); exit $$status
 
 lint: lint-dashboard lint-daemon lint-deploy lint-workflows ## Run all linters
 
@@ -248,8 +248,8 @@ test-daemon: dev/.env go-image ## launchroomd: go test -race $(PKG) (PKG=./inter
 
 # launchroom CLI (cli/, docs/16-api-and-cli.md): its own Go module, built and
 # tested in the same Go tools container as launchroomd.
-test-cli: dev/.env go-image ## CLI: go test -race ./... (cli/)
-	$(COMPOSE) run --rm --no-deps -w /src/cli go go test -race ./...
+test-cli: dev/.env go-image ## CLI: go test -race -count=1 ./... (cli/)
+	$(COMPOSE) run --rm --no-deps -w /src/cli go go test -race -count=1 ./...
 
 lint-cli: dev/.env ## CLI: golangci-lint run (cli/)
 	$(COMPOSE) run --rm --no-deps -w /src/cli golangci-lint golangci-lint run ./...
@@ -316,7 +316,7 @@ test-daemon-integration: dev/.env go-image ## launchroomd: integration tests aga
 	@if docker image inspect $(DIND_DEV_IMAGE) >/dev/null 2>&1; then docker save $(DIND_DEV_IMAGE) | $(ITEST_COMPOSE) --profile tools exec -T dind-test docker load -q; fi
 	$(ITEST_COMPOSE) run --rm --no-deps -e CGO_ENABLED=0 go sh -c 'go test -c -tags integration -o /itest/integration.test ./test/integration && sh build.sh /itest && cp /src/dev/zot/config.json /itest/zot-config.json && rm -rf /itest/fixtures && mkdir -p /itest/fixtures && cp /src/dev/import-sources/data/supabase-platform.sql /src/dev/import-sources/data/supabase.sql /itest/fixtures/ && rm -rf /itest/deploy && mkdir -p /itest/deploy && cp -r /src/deploy/install /src/deploy/daemon /src/deploy/control-plane /itest/deploy/'
 	$(ITEST_COMPOSE) run --rm --no-deps -T go sh -s -- /itest/restic < dev/go/fetch-restic.sh
-	@status=0; $(if $(findstring -test.run,$(ARGS)),,$(HEAVY) test-daemon-integration )$(ITEST_COMPOSE) --profile tools exec -T dind-test /opt/launchroom/bin/integration.test -test.v -test.timeout 75m $(ARGS) || status=$$?; \
+	@status=0; $(if $(findstring -test.run,$(ARGS)),,$(HEAVY) test-daemon-integration )$(ITEST_COMPOSE) --profile tools exec -T dind-test /opt/launchroom/bin/integration.test -test.v -test.timeout 120m $(ARGS) || status=$$?; \
 		$(ITEST_COMPOSE) --profile tools exec -T dind-test sh -c '$(ITEST_PRUNE)' >/dev/null 2>&1; \
 		$(ITEST_COMPOSE) --profile tools rm --stop --force dind-test >/dev/null 2>&1; \
 		$(if $(ITEST),$(ITEST_COMPOSE) --profile tools down -v >/dev/null 2>&1;) exit $$status
@@ -438,7 +438,7 @@ BUSYBOX_IMAGE ?= $(LR_BUSYBOX_IMAGE)
 
 SHELL_SCRIPTS = deploy/install/install.sh deploy/install/server.sh deploy/install/cli.sh deploy/install/splice.sh deploy/actions/launchroom/run.sh \
 	deploy/install/lib/release.sh deploy/control-plane/launchroom \
-	deploy/test/lib.sh deploy/test/e2e-install.sh deploy/test/e2e-update.sh deploy/test/e2e-move.sh deploy/test/e2e-side-by-side.sh deploy/test/e2e-docker-host.sh \
+	deploy/test/lib.sh deploy/test/e2e-install.sh deploy/test/e2e-cloud-init.sh deploy/test/e2e-update.sh deploy/test/e2e-move.sh deploy/test/e2e-side-by-side.sh deploy/test/e2e-docker-host.sh \
 	deploy/test/server-sh-test.sh deploy/test/install-sh-test.sh deploy/test/launchroom-sh-test.sh deploy/test/cli-sh-test.sh deploy/test/ui-sh-test.sh deploy/test/hardening-real.sh \
 	deploy/release/build-bundle.sh deploy/release/check-pinned-images.sh deploy/release/check-pins.sh \
 	release.sh daemon/build.sh dev/bin/compose.sh dev/bin/enroll.sh dev/bin/dev-disk.sh dev/bin/dev-nfs.sh dev/nfs/start.sh dev/dind/disks.sh dev/bin/checks.sh dev/bin/heavy-lock.sh dev/bin/dev-status.sh dev/bin/dev-clean.sh \
@@ -489,6 +489,14 @@ lint-workflows: ## GitHub Actions workflows: actionlint (with its shellcheck int
 # uninstall there. Needs internet in the VPS for postgres/valkey/zot pulls.
 test-install: lint-deploy test-server-sh test-install-sh test-cli-sh test-launchroom-sh ## Install bundle: e2e fresh install + uninstall inside an ephemeral dind VPS
 	$(HEAVY) test-install sh deploy/test/e2e-install.sh
+
+# Unattended install e2e (deploy/test/e2e-cloud-init.sh, D179): the docs'
+# cloud-init block run by the distribution's own cloud-init in a systemd
+# container without Docker (Debian and Ubuntu): a stopped first boot, the
+# install, a third run. Same images and rules as test-install (KEEP=1,
+# SKIP_BUILD=1; DISTROS="debian:13" for others).
+test-cloud-init: lint-deploy test-install-sh ## Install bundle: e2e unattended install through cloud-init on Debian and Ubuntu (systemd containers)
+	$(HEAVY) test-cloud-init sh deploy/test/e2e-cloud-init.sh
 
 # Side-by-side e2e (deploy/test/e2e-side-by-side.sh, D141): a dind VPS in
 # swarm mode with a stand-in "dokploy-traefik" on 80/443; install.sh

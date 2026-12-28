@@ -62,6 +62,10 @@ Route::middleware(['web', 'auth', 'verified'])
         Route::get('projects/-/plan-preview', [ImportController::class, 'planPreview'])
             ->middleware('throttle:60,1')
             ->name('projects.import.plan-preview');
+        // The free addresses New project shows before anything exists.
+        Route::get('projects/-/address', [ImportController::class, 'address'])
+            ->middleware('throttle:60,1')
+            ->name('projects.import.address');
         Route::post('projects/import', [ImportController::class, 'store'])->name('projects.import.store');
         // "Paste a Git URL": check a public repository, then continue with it (docs/19 §4.3).
         Route::get('projects/-/public-repository', [ImportController::class, 'checkUrl'])
@@ -159,6 +163,13 @@ Route::middleware(['web', 'auth', 'verified'])
         Route::post('p/{project}/{environment}/-/live-moment/dismiss', [LiveMomentController::class, 'dismiss'])
             ->middleware('throttle:60,1')
             ->name('projects.live-moment.dismiss');
+        // Cancels what the first deployment's card shows (D185).
+        Route::post('p/{project}/{environment}/-/first-deployment/cancel', [LiveMomentController::class, 'cancel'])
+            ->middleware('throttle:60,1')
+            ->name('projects.first-deployment.cancel');
+        Route::post('p/{project}/{environment}/-/first-deployment/retry', [LiveMomentController::class, 'retry'])
+            ->middleware('throttle:20,1')
+            ->name('projects.first-deployment.retry');
 
         Route::post('p/{project}/{environment}/services', [ServiceController::class, 'store'])->name('projects.services.store');
         Route::get('p/{project}/{environment}/s/{service}/{tab}', [CanvasController::class, 'movedTab'])

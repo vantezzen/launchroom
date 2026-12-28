@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Actions\Services;
 
+use App\Actions\AppUpdates\NotifyAvailableUpdates;
 use App\Actions\Audit\RecordAuditEvent;
 use App\Actions\Backups\RequestFinalBackups;
 use App\Data\Audit\AuditActor;
@@ -14,6 +15,7 @@ use App\Events\CanvasChanged;
 use App\Models\Backups\DeletionRequest;
 use App\Models\ServiceInstance;
 use App\Models\User;
+use App\Support\Audit\AuditNames;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -31,6 +33,7 @@ final readonly class RemoveService
     public function __construct(
         private RecordAuditEvent $audit,
         private RequestFinalBackups $requestFinalBackups,
+        private NotifyAvailableUpdates $updates,
     ) {}
 
     public function handle(ServiceInstance $instance, AuditActor $actor): void
@@ -50,7 +53,7 @@ final readonly class RemoveService
                 teamId: $instance->team_id,
                 subjectType: 'service',
                 subjectId: $instance->service->public_id,
-                meta: ['instance' => $instance->public_id],
+                meta: [...AuditNames::instance($instance), 'instance' => $instance->public_id],
             ));
             CanvasChanged::forInstance($instance);
 
@@ -60,6 +63,9 @@ final readonly class RemoveService
         // Final backup before the service goes away (docs/14 §9.13); none
         // when it holds no data, has no backups configured or never ran.
         if ($removed) {
+            // The updates alert may list it.
+            $this->updates->handle($instance->team_id);
+
             DB::transaction(function () use ($instance, $actor): void {
                 $instance = ServiceInstance::query()->whereKey($instance->id)->with(['service', 'volumes'])->lockForUpdate()->firstOrFail();
                 $user = $actor->type === ActorType::User && $actor->id !== null ? User::query()->find($actor->id) : null;

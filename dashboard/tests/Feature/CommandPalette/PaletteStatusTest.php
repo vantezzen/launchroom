@@ -36,10 +36,12 @@ test('palette services carry the status, live address and logo of production', f
         // Viewers can't open the Data tab or deploy.
         ->and($data['canData'])->toBeFalse()
         ->and($data['canDeploy'])->toBeFalse()
+        ->and($data['canManageProjects'])->toBeFalse()
         // Variable values never reach the palette.
         ->and(json_encode($data))->not->toContain('sk_live_never_shown');
 
-    expect($this->actingAs($world->member(TeamRole::Owner))->getJson(route('palette.index'))->json('canData'))->toBeTrue();
+    expect($this->actingAs($world->member(TeamRole::Owner))->getJson(route('palette.index'))->json('canData'))->toBeTrue()
+        ->and($this->actingAs($world->member(TeamRole::Developer))->getJson(route('palette.index'))->json('canManageProjects'))->toBeTrue();
 });
 
 test('the open environment reports its own statuses and lists only its services', function (): void {

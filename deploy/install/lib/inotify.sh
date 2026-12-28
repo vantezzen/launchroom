@@ -11,20 +11,23 @@ INOTIFY_MIN_INSTANCES=256
 INOTIFY_WATCHES=524288
 INOTIFY_INSTANCES=512
 
+# inotify_low: true when a limit is below the minimum (sets watches and instances).
+inotify_low() {
+	proc="$HOST_ROOT/proc/sys/fs/inotify"
+	watches="$(cat "$proc/max_user_watches" 2>/dev/null || true)"
+	instances="$(cat "$proc/max_user_instances" 2>/dev/null || true)"
+	case "$watches" in "" | *[!0-9]*) return 1 ;; esac
+	case "$instances" in "" | *[!0-9]*) return 1 ;; esac
+	[ "$watches" -lt "$INOTIFY_MIN_WATCHES" ] || [ "$instances" -lt "$INOTIFY_MIN_INSTANCES" ]
+}
+
 # check_inotify: when the limits are low, raises them after asking (or with
 # --raise-inotify), else prints the commands. Writes INOTIFY_FILE outside
 # the install folder. Never during an update (LR_BUNDLE_VERIFIED=1: the
 # installer runs in a helper container then, and the host was checked at install).
 check_inotify() {
 	[ "${LR_BUNDLE_VERIFIED:-}" != 1 ] || return 0
-	proc="$HOST_ROOT/proc/sys/fs/inotify"
-	watches="$(cat "$proc/max_user_watches" 2>/dev/null || true)"
-	instances="$(cat "$proc/max_user_instances" 2>/dev/null || true)"
-	case "$watches" in "" | *[!0-9]*) return 0 ;; esac
-	case "$instances" in "" | *[!0-9]*) return 0 ;; esac
-	if [ "$watches" -ge "$INOTIFY_MIN_WATCHES" ] && [ "$instances" -ge "$INOTIFY_MIN_INSTANCES" ]; then
-		return 0
-	fi
+	inotify_low || return 0
 
 	# Only the keys below the raised value; a higher value stays as it is.
 	conf="" assign="" want="" undo=""

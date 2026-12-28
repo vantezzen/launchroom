@@ -321,7 +321,7 @@ func TestEndpointAdmission(t *testing.T) {
 	}
 	ep.release()
 	a := netip.MustParseAddr("203.0.113.9")
-	for i := range ConnectionsPerMinute {
+	for i := range state.AccessConnectionsPerMinute {
 		if !ep.admit(a) {
 			t.Fatalf("connection %d refused", i)
 		}

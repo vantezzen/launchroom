@@ -10,6 +10,7 @@ use App\Data\Audit\AuditEntryData;
 use App\Enums\AuditAction;
 use App\Models\Domain;
 use App\Models\ServiceInstance;
+use App\Support\Audit\AuditNames;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -38,7 +39,7 @@ final readonly class RemoveDomain
                 teamId: $domain->team_id,
                 subjectType: 'domain',
                 subjectId: $domain->public_id,
-                meta: ['hostname' => $domain->hostname],
+                meta: [...AuditNames::domain($domain), 'hostname' => $domain->hostname],
             ));
 
             $instance = ServiceInstance::query()->find($domain->service_instance_id);

@@ -250,8 +250,9 @@ test('the settings of a service on a crowded disk stay within the panel’s quer
     crowd($this);
 
     // The suggestion is asked for on its own. The 11 more are the page's built-in disk warnings, which name what takes the space (D169).
+    // 116 since the sidebar's Get started progress asks whether alerts arrive (D181).
     expect($count())->toBeLessThanOrEqual($roomy + 11)
-        ->and($roomy)->toBeLessThanOrEqual(115)
+        ->and($roomy)->toBeLessThanOrEqual(116)
         ->and(array_filter(array_column(DB::getQueryLog(), 'query'), static fn (string $sql): bool => str_contains($sql, 'storage_suggestion_dismissals')))->toBe([]);
 });
 
@@ -386,8 +387,8 @@ test('the storage page stays within its queries, also with a suggestion', functi
     place($this, 'fast-disk', 2000, 1800, measuredSpeed());
     crowd($this);
     $one = $queries($suggest);
-    // The page itself doesn't wait for the plan.
-    expect($one)->toBeLessThanOrEqual(56)->and($queries($page))->toBeLessThanOrEqual(54);
+    // The page itself doesn't wait for the plan. 56 since the sidebar's Get started progress asks whether alerts arrive (D181: mail settings, channels).
+    expect($one)->toBeLessThanOrEqual(56)->and($queries($page))->toBeLessThanOrEqual(56);
 
     // A place to go costs the two queries of its plan.
     place($this, 'faster', 2000, 1800, measuredSpeed(90_000, 0.2));

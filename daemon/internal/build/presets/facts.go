@@ -53,7 +53,8 @@ type Facts struct {
 	BuildEnv []string
 	// JS are facts from JavaScript framework config files and lockfiles.
 	JS JSFacts
-	// PHP, Ruby, Elixir, JVM, DotNet, Rust and Go are the server ecosystems' facts.
+	// PHP, Ruby, Elixir, JVM, DotNet, Rust and Go are the server ecosystems'
+	// facts; Static is what a static site leaves out.
 	PHP    PHPFacts
 	Ruby   RubyFacts
 	Elixir ElixirFacts
@@ -61,6 +62,7 @@ type Facts struct {
 	DotNet DotNetFacts
 	Rust   RustFacts
 	Go     GoFacts
+	Static StaticFacts
 	// DockerfileWorkdir is the last WORKDIR of the app's Dockerfile, if any.
 	DockerfileWorkdir string
 }
@@ -131,6 +133,7 @@ func Gather(fsys fs.FS, buildEnv []string) Facts {
 	}
 	f.PythonApps = findPythonApps(fsys)
 	gatherServerFacts(fsys, &f)
+	f.Static.Functions = gatherFunctions(fsys)
 	scanSources(fsys, &f)
 	return f
 }

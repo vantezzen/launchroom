@@ -37,7 +37,7 @@ final class ServiceGlyph
         'metabase', 's3', 'clickhouse', 'mariadb', 'rails', 'ruby', 'php', 'celery', 'sidekiq', 'minio',
         'wordpress', 'grafana', 'nextcloud', 'mongodb', 'supabase', 'listmonk',
         'appwrite', 'appsmith', 'elasticsearch', 'kibana', 'keycloak', 'odoo', 'prometheus',
-        'rabbitmq', 'langfuse', 'anubis',
+        'rabbitmq', 'langfuse', 'anubis', 'glitchtip',
         // External services (D159).
         'postmark', 'resend', 'ses', 'email', 'cloud',
         // Parts of a stack without a mark of their own (Supabase, D65).
@@ -82,6 +82,7 @@ final class ServiceGlyph
         'langfuse' => 'langfuse',
         'langfuse-worker' => 'langfuse',
         'anubis' => 'anubis',
+        'glitchtip' => 'glitchtip',
         'postgresql' => 'postgres',
         'php' => 'php',
         'ruby' => 'ruby',

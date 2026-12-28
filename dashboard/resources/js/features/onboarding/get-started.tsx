@@ -1,5 +1,15 @@
 import { Link, router } from '@inertiajs/react';
-import { ArrowUpRight, Check } from 'lucide-react';
+import {
+    ArrowUpRight,
+    Bell,
+    CircleArrowUp,
+    DatabaseBackup,
+    GitBranch,
+    Globe,
+    Rocket,
+    Server,
+} from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import type { FormEvent, ReactNode } from 'react';
 import { useState } from 'react';
 import { Elapsed } from '@/components/elapsed';
@@ -18,9 +28,14 @@ import { GitHubSetupSteps } from '@/features/git/github-setup-steps';
 import { ManifestRedirect } from '@/features/git/manifest-redirect';
 import { WebhookReachabilityNote } from '@/features/git/webhook-reachability-note';
 import { ServerDevice, serverFacts } from './server-summary';
-import { StepCard } from '@/components/steps/step-card';
+import { StepCard, StepGroup } from '@/components/steps/step-card';
 import type { GuidedStepStatus } from '@/components/steps/step-card';
-import { DoneSummary, OnboardingHero, WhatsNext } from './checklist-progress';
+import { OutsideMonitor } from '@/features/alerts/outage-coverage';
+import { AutoUpdateRow } from '@/features/updates/update-preferences';
+import { AlertsStep } from './alerts-step';
+import { backupsLine, backupsReady, BackupsStep } from './backups-step';
+import { DownServers, OnboardingHero, WhatsNext } from './checklist-progress';
+import { RunningAutomatically } from './running-automatically';
 import { TwoFactorRecommendation } from './two-factor-recommendation';
 import {
     needsServer,
@@ -30,8 +45,6 @@ import {
 import { ImportEntryRow } from '@/features/imports/import-entry';
 import { show as ingressSettings } from '@/routes/servers/ingress';
 import { SmallServerHint } from '@/features/servers/small-server-hint';
-import { cn } from '@/lib/utils';
-import { index as backupSettings } from '@/routes/backups';
 import { edit as gitSettings } from '@/routes/git';
 import { store as startManifest } from '@/routes/git/github/manifest';
 import onboardingRoutes from '@/routes/onboarding';
@@ -45,6 +58,7 @@ import { plural } from '@/lib/format';
 
 type Onboarding = App.Data.Instance.OnboardingData;
 type Step = App.Data.Instance.OnboardingStepData;
+type StepId = App.Enums.Instance.OnboardingStep;
 
 function update(data: Record<string, string | boolean>) {
     router.patch(onboardingRoutes.update().url, data, {
@@ -288,7 +302,7 @@ function githubView(
                 ? 'Pushes aren’t deployed yet. Connect GitHub any time.'
                 : installOnly
                   ? 'Install the GitHub App on the repositories to deploy.'
-                  : 'Connect GitHub so each push deploys and pull requests get a preview.',
+                  : 'Connect GitHub so each push deploys right away.',
         aside: <Logo kind="github" size={32} decorative />,
         body: (
             <>
@@ -578,119 +592,71 @@ function projectView(data: Onboarding, step: Step): StepView {
     };
 }
 
-function backupsView(data: Onboarding, step: Step): StepView {
-    const kit = data.recoveryKit;
-    const instance = data.scope === 'instance';
-    // One setup connects the storage for your data and, for the instance
-    // owner, for launchroom itself.
-    const items: [boolean, string][] = instance
-        ? [
-              [
-                  data.teamBackupsConfigured && kit.destinationConfigured,
-                  'Backup destination',
-              ],
-              [kit.passphraseSet, 'Recovery passphrase'],
-              [kit.kitConfirmedAt !== null, 'Recovery kit saved'],
-          ]
-        : [];
-    const optional = (
-        <span className="rounded-full border px-2 py-0.5 type-small text-muted-foreground">
-            Optional
-        </span>
-    );
-
+function backupsView(
+    data: Onboarding,
+    step: Step,
+    onContinue: () => void,
+): StepView {
     return {
-        title: instance
-            ? 'Keep a backup off this server'
-            : 'Keep backups off your servers',
-        line:
-            step.status === 'done'
-                ? instance
-                    ? 'Backup destination added and recovery kit saved.'
-                    : 'Backup destination added.'
-                : step.status === 'skipped'
-                  ? 'Your data has no copy off your servers yet.'
-                  : instance
-                    ? 'S3-compatible storage you own, and a recovery kit.'
-                    : 'S3-compatible storage you own. Databases are backed up every day.',
-        aside: step.status === 'pending' ? optional : undefined,
+        title:
+            data.updates === null
+                ? 'Set up backups'
+                : 'Set up backups and updates',
+        line: backupsLine(data, step.status),
         body: (
             <>
-                {items.length > 0 && (
-                    <ul className="grid gap-2 sm:grid-cols-2">
-                        {items.map(([done, label]) => (
-                            <li
-                                key={label}
-                                className="flex items-center gap-2 type-body"
-                            >
-                                {done ? (
-                                    <Check
-                                        aria-hidden="true"
-                                        className="size-4 text-status-ok"
-                                    />
-                                ) : (
-                                    <span
-                                        aria-hidden="true"
-                                        className="size-4 rounded-full border border-dashed border-border-strong"
-                                    />
-                                )}
-                                <span
-                                    className={cn(
-                                        !done && 'text-muted-foreground',
-                                    )}
-                                >
-                                    {label}
-                                </span>
-                                <span className="sr-only">
-                                    {done ? 'done' : 'not done'}
-                                </span>
-                            </li>
-                        ))}
-                    </ul>
+                <BackupsStep data={data} onContinue={onContinue} />
+                {!backupsReady(data) && (
+                    <SkipLink step={step} label="Not now" />
                 )}
-                {step.status !== 'done' && (
-                    <div>
-                        <Button asChild variant="outline">
-                            <Link href={`${backupSettings().url}#setup`}>
-                                Add destination
-                            </Link>
-                        </Button>
-                    </div>
-                )}
+            </>
+        ),
+    };
+}
+
+function alertsView(
+    data: Onboarding,
+    step: Step,
+    onContinue: () => void,
+): StepView {
+    const channels = data.alerts.channels.filter((channel) => channel.enabled);
+    const more = channels.length - 1;
+
+    return {
+        title: 'Get alerts about problems',
+        line:
+            step.status === 'done'
+                ? `Sent to ${channels[0]?.name ?? 'your channel'}${more > 0 ? ` and ${more} more` : ''}.`
+                : step.status === 'skipped'
+                  ? 'Problems only show in the dashboard for now.'
+                  : 'Failed deploys, full disks and offline servers, by email or in your chat.',
+        body: (
+            <>
+                <AlertsStep
+                    alerts={data.alerts}
+                    done={step.status === 'done'}
+                    onContinue={onContinue}
+                />
                 <SkipLink step={step} label="Not now" />
             </>
         ),
     };
 }
 
-function OnboardingStep({
-    step,
-    number,
-    view,
-    open,
-    onOpen,
-}: {
-    step: Step;
-    number: number;
-    view: StepView;
-    open: boolean;
-    onOpen: () => void;
-}) {
-    return (
-        <StepCard
-            id={step.id}
-            status={step.status as GuidedStepStatus}
-            number={number}
-            title={view.title}
-            line={view.line}
-            aside={view.aside}
-            open={open}
-            onOpen={onOpen}
-        >
-            {view.body}
-        </StepCard>
-    );
-}
+const ICONS: Record<StepId, LucideIcon> = {
+    server: Server,
+    project: Rocket,
+    domain: Globe,
+    github: GitBranch,
+    backups: DatabaseBackup,
+    alerts: Bell,
+};
+
+/** The first app comes first; the rest is one group that can wait (D181). */
+const FIRST: StepId[] = ['server', 'project'];
+
+/** Steps with something to read once they are done: Continue closes them. */
+const STAY_OPEN: StepId[] = ['backups', 'alerts'];
 
 type GetStartedProps = {
     onboarding: Onboarding;
@@ -700,13 +666,16 @@ type GetStartedProps = {
 };
 
 /**
- * Get started (flows §1, direction §9.12, U07): the hero with a progress
- * ring and the steps as cards in the order server, first app, your own
- * domain, deploys on every push, backups; only the current one open. Rows
+ * Get started (flows §1, direction §9.12, U07, D181): the hero with a
+ * progress ring, the server and the first app as cards, then the optional
+ * steps as rows of one card (your own domain, deploys on every push,
+ * backups with automatic updates, alerts); only the current one open. Rows
  * are titled by the action, their line says where it stands. The ring
- * counts done steps only; skipped ones stay optional (D109). A team owner's
- * checklist (U06) leaves out the platform domain. The page adds the live
- * refresh and the top bar; the design gallery renders this with samples.
+ * counts done steps only; skipped ones stay optional (D109). With nothing
+ * left, the page says what launchroom does by itself from now on. A team
+ * owner's checklist (U06) leaves out the platform domain and updates. The
+ * page adds the live refresh and the top bar; the design gallery renders
+ * this with samples.
  */
 export function GetStarted({
     onboarding,
@@ -714,25 +683,44 @@ export function GetStarted({
     githubWebhookUrl = '',
     githubWebhookReachable = true,
 }: GetStartedProps) {
-    const { progress, steps } = onboarding;
+    const { progress, steps, alerts, updates } = onboarding;
     const current = steps.find((step) => step.status === 'pending')?.id ?? null;
-    const [openId, setOpenId] = useState<string | null>(
+    const [openId, setOpenId] = useState<StepId | null>(
         githubManifest !== null ? 'github' : current,
     );
     // When a step completes, the next one opens. Saving the domain doesn't
     // complete its step (Continue after the DNS check does), so the records
     // and the check stay in view.
     const [seenCurrent, setSeenCurrent] = useState(current);
+    const [startedSettled] = useState(progress.settled);
+    const status = (id: StepId) =>
+        steps.find((step) => step.id === id)?.status ?? null;
+    const reading =
+        openId !== null &&
+        STAY_OPEN.includes(openId) &&
+        status(openId) === 'done';
 
     if (current !== seenCurrent) {
         setSeenCurrent(current);
-        setOpenId(current);
+
+        if (!reading) {
+            setOpenId(current);
+        }
     }
 
-    const views: Record<
-        App.Enums.Instance.OnboardingStep,
-        (step: Step) => StepView
-    > = {
+    // The last step's result stays readable before the end state replaces it.
+    const settled = progress.settled && (startedSettled || !reading);
+    const advance = () => setOpenId(current);
+    const continueBackups = () => {
+        if (updates && !updates.autoUpdate && status('backups') !== 'done') {
+            update({ manualUpdates: true });
+        }
+
+        // Still the current step until the answer arrives: it then advances.
+        setOpenId(current === 'backups' ? null : current);
+    };
+
+    const views: Record<StepId, (step: Step) => StepView> = {
         server: (step) => serverView(onboarding, step),
         project: (step) => projectView(onboarding, step),
         domain: (step) => domainView(onboarding, step),
@@ -743,61 +731,138 @@ export function GetStarted({
                 githubManifest,
                 githubWebhookReachable ? null : githubWebhookUrl,
             ),
-        backups: (step) => backupsView(onboarding, step),
+        backups: (step) => backupsView(onboarding, step, continueBackups),
+        alerts: (step) => alertsView(onboarding, step, advance),
     };
 
-    const projectPending = steps.some(
-        (step) => step.id === 'project' && step.status === 'pending',
+    const card = (step: Step, grouped: boolean) => {
+        const view = views[step.id](step);
+
+        return (
+            <StepCard
+                key={step.id}
+                id={step.id}
+                status={step.status as GuidedStepStatus}
+                number={steps.indexOf(step) + 1}
+                icon={ICONS[step.id]}
+                grouped={grouped}
+                title={view.title}
+                line={view.line}
+                aside={view.aside}
+                open={openId === step.id}
+                onOpen={() => setOpenId(step.id)}
+                onClose={grouped ? () => setOpenId(null) : undefined}
+            >
+                {view.body}
+            </StepCard>
+        );
+    };
+
+    const first = steps.filter((step) => FIRST.includes(step.id));
+    const firstDone = first.every((step) => step.status === 'done');
+    // Settled: what is done moves into the end state, what was skipped
+    // stays as rows with its action (PRJ-7).
+    const optional = steps.filter(
+        (step) =>
+            !FIRST.includes(step.id) &&
+            (!settled || step.status === 'skipped' || step.id === openId),
     );
-    // The steps still open up to and including the first app (U07: the
-    // hero counts what stands before something runs, not the extras).
-    const untilFirstApp = steps
-        .slice(0, steps.findIndex((step) => step.id === 'project') + 1)
-        .filter((step) => step.status === 'pending').length;
+    const showTwoFactor = firstDone && onboarding.recommendTwoFactor;
+    const showUpdates =
+        settled &&
+        updates !== null &&
+        updates.canAutoUpdate &&
+        !updates.autoUpdate &&
+        openId !== 'backups' &&
+        status('backups') === 'done';
+    const showMonitor =
+        settled &&
+        openId !== 'alerts' &&
+        alerts.outage !== null &&
+        alerts.outage.outsideServerName === null;
 
     return (
         <>
             <OnboardingHero
                 progress={progress}
-                projectPending={projectPending}
-                untilFirstApp={untilFirstApp}
+                projectPending={status('project') === 'pending'}
+                // What stands before something runs, not the extras (U07).
+                untilFirstApp={
+                    first.filter((step) => step.status === 'pending').length
+                }
                 serverName={onboarding.server?.name}
-                downServers={onboarding.downServers}
-                downServerCount={onboarding.downServerCount}
             />
 
-            <ol className="flex flex-col gap-3">
-                {progress.settled && <DoneSummary steps={steps} />}
-                {steps.map(
-                    (step, index) =>
-                        // Settled: the done steps are one line, what was
-                        // skipped stays as rows with its action (PRJ-7).
-                        (!progress.settled || step.status === 'skipped') && (
-                            <OnboardingStep
-                                key={step.id}
-                                step={step}
-                                number={index + 1}
-                                view={views[step.id](step)}
-                                open={openId === step.id}
-                                onOpen={() => setOpenId(step.id)}
-                            />
-                        ),
-                )}
-            </ol>
+            <DownServers
+                servers={onboarding.downServers}
+                count={onboarding.downServerCount}
+            />
 
-            {progress.settled && (
+            {settled ? (
+                <RunningAutomatically data={onboarding} />
+            ) : firstDone ? (
+                <StepGroup>{first.map((step) => card(step, true))}</StepGroup>
+            ) : (
+                <ol className="flex flex-col gap-3">
+                    {first.map((step) => card(step, false))}
+                </ol>
+            )}
+
+            {!settled && onboarding.smallServerHint && (
+                <SmallServerHint hint={onboarding.smallServerHint} />
+            )}
+
+            {(optional.length > 0 ||
+                showTwoFactor ||
+                showUpdates ||
+                showMonitor) && (
+                <StepGroup
+                    title={
+                        onboarding.besideProxy && status('domain') !== 'done'
+                            ? 'Next setup'
+                            : 'Optional setup'
+                    }
+                    description={
+                        settled
+                            ? undefined
+                            : firstDone
+                              ? 'Skip what you don’t need. All of it is also in Settings.'
+                              : 'All of this can wait until your first app is live.'
+                    }
+                >
+                    {optional.map((step) => card(step, true))}
+                    {showUpdates && (
+                        <li>
+                            <AutoUpdateRow
+                                preferences={updates}
+                                className="[&>div:first-child]:gap-4"
+                                media={
+                                    <span className="flex size-8 items-center justify-center rounded-full border text-muted-foreground">
+                                        <CircleArrowUp
+                                            aria-hidden="true"
+                                            className="size-4"
+                                        />
+                                    </span>
+                                }
+                            />
+                        </li>
+                    )}
+                    {showMonitor && alerts.outage && (
+                        <li>
+                            <OutsideMonitor outage={alerts.outage} grouped />
+                        </li>
+                    )}
+                    {showTwoFactor && (
+                        <TwoFactorRecommendation scope={onboarding.scope} />
+                    )}
+                </StepGroup>
+            )}
+
+            {settled && (
                 <WhatsNext
                     next={onboarding.whatsNext}
                     firstApp={onboarding.firstApp}
                 />
-            )}
-
-            {onboarding.smallServerHint && (
-                <SmallServerHint hint={onboarding.smallServerHint} />
-            )}
-
-            {onboarding.recommendTwoFactor && (
-                <TwoFactorRecommendation scope={onboarding.scope} />
             )}
         </>
     );

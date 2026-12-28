@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Data\Deployments;
 
 use App\Data\Protocol\V1\BuildSummary;
+use App\Data\Protocol\V1\BuildWarning;
 use App\Enums\Builds\ChosenBuilder;
 use Spatie\LaravelData\Data;
 
@@ -35,6 +36,25 @@ final class DeploymentPlanData extends Data
         $copy->reusedFrom = $sourcePublicId;
 
         return $copy;
+    }
+
+    /** Warnings that part of the app is missing from what was deployed. */
+    private const array MISSING_PARTS = ['functions-not-run'];
+
+    /**
+     * What the deployment page repeats from the build's warnings (D185): the
+     * rest is advice for Settings → Build.
+     *
+     * @return list<string>
+     */
+    public function missingParts(): array
+    {
+        $warnings = array_filter(
+            $this->summary->warnings ?? [],
+            static fn (BuildWarning $warning): bool => in_array($warning->code, self::MISSING_PARTS, true),
+        );
+
+        return array_values(array_map(static fn (BuildWarning $warning): string => $warning->message, $warnings));
     }
 
     /**

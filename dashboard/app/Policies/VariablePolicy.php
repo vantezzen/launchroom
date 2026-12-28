@@ -4,15 +4,22 @@ declare(strict_types=1);
 
 namespace App\Policies;
 
+use App\Enums\EnvironmentKind;
 use App\Enums\Permission;
 use App\Enums\VariableType;
+use App\Models\Environment;
 use App\Models\Project;
 use App\Models\Team;
 use App\Models\User;
 use App\Models\Variable;
+use App\Services\Variables\ProductionSecretMarks;
 
-final class VariablePolicy
+final readonly class VariablePolicy
 {
+    public function __construct(
+        private ProductionSecretMarks $production,
+    ) {}
+
     public function view(User $user, Variable $variable): bool
     {
         return $user->hasTeamPermission($variable->team_id, Permission::View);
@@ -63,21 +70,34 @@ final class VariablePolicy
 
     /**
      * Config values are readable by anyone who can see the service; secrets
-     * need their own permission (docs/06 §3.1, docs/09 R9).
+     * need their own permission (docs/06 §3.1, docs/09 R9), and the one for
+     * secrets outside production stops at values production uses or used (D182).
      */
     public function reveal(User $user, Variable $variable): bool
     {
-        return $variable->type === VariableType::Secret
-            ? $user->hasTeamPermission($variable->team_id, Permission::RevealSecrets)
-            : $user->hasTeamPermission($variable->team_id, Permission::View);
+        if ($variable->type !== VariableType::Secret) {
+            return $user->hasTeamPermission($variable->team_id, Permission::View);
+        }
+
+        return $user->hasTeamPermission($variable->team_id, Permission::RevealSecrets)
+            || ($user->hasTeamPermission($variable->team_id, Permission::RevealNonProductionSecrets) && $this->production->outsideProduction($variable));
     }
 
     /**
-     * Secret values of a project at once (resolved env export, the editor's
-     * reveal buttons).
+     * Every secret value of a project (resolved env export).
      */
     public function revealSecrets(User $user, Project $project): bool
     {
         return $user->hasTeamPermission($project->team_id, Permission::RevealSecrets);
+    }
+
+    /**
+     * An environment's secret values, except those production uses or used:
+     * the caller leaves them out (ExportEnvironment). Never production.
+     */
+    public function revealOutsideProduction(User $user, Environment $environment): bool
+    {
+        return $environment->kind !== EnvironmentKind::Production
+            && $user->hasTeamPermission($environment->team_id, Permission::RevealNonProductionSecrets);
     }
 }

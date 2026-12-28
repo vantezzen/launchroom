@@ -11,6 +11,7 @@ use App\Data\Services\RenameServiceData;
 use App\Enums\AuditAction;
 use App\Events\CanvasChanged;
 use App\Models\Service;
+use App\Support\Audit\AuditNames;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -43,7 +44,7 @@ final readonly class RenameService
                 teamId: $service->team_id,
                 subjectType: 'service',
                 subjectId: $service->public_id,
-                meta: ['from' => $before, 'to' => $name],
+                meta: [...AuditNames::service($service), 'from' => $before, 'to' => $name],
             ));
             CanvasChanged::forService($service);
 

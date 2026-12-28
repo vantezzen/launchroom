@@ -183,3 +183,20 @@ test('URLs with a password in their userinfo look secret, also with an empty use
     ['https://api.example.com/v1', false],
     ['postgres://:@db/app', false],
 ]);
+
+// New project parses a pasted .env in the browser (features/variables/env-file.ts), so its values never leave the page before the project exists.
+test('the shared vectors parse as the browser parses them', function (): void {
+    /** @var list<array{name: string, content: string, entries: list<array{key: string, value: string, line: int, secret: bool}>, errors: list<mixed>, warnings: list<mixed>}> $vectors */
+    $vectors = json_decode((string) file_get_contents(__DIR__.'/../../../Fixtures/env-file-vectors.json'), true, flags: JSON_THROW_ON_ERROR);
+
+    foreach ($vectors as $vector) {
+        $result = EnvFileParser::parse($vector['content']);
+        $entries = array_map(static fn (EnvFileEntry $entry): array => [
+            'key' => $entry->key, 'value' => $entry->value, 'line' => $entry->line, 'secret' => $entry->suggestedType === VariableType::Secret,
+        ], $result->entries);
+
+        expect($entries)->toBe($vector['entries'], $vector['name'])
+            ->and($result->errors)->toBe($vector['errors'], $vector['name'])
+            ->and($result->warnings)->toBe($vector['warnings'], $vector['name']);
+    }
+});

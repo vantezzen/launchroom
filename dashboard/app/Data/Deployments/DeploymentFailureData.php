@@ -30,7 +30,7 @@ final class DeploymentFailureData extends Data
             DeploymentFailureClass::BuildTimeout => ['Build timed out', 'The build didn’t finish in time. Time spent waiting for a free build slot counts too, so check whether other builds kept the build servers busy.'],
             DeploymentFailureClass::Transient => ['Registry or network trouble', 'This is usually temporary. Redeploy to try again.'],
             DeploymentFailureClass::ReleaseError => ['Release command failed', 'The release command exited with an error, so the new version was not rolled out. Check the command in the service settings.'],
-            DeploymentFailureClass::RuntimeError => ['The app exited', 'The container stopped while starting. The last runtime log lines usually say why.'],
+            DeploymentFailureClass::RuntimeError => ['The app exited', 'The container stopped while starting. Its last output usually says why.'],
             DeploymentFailureClass::PortMismatch => ['The app listens on another port', 'Update the port in the service settings to the one the app listens on.'],
             DeploymentFailureClass::HealthTimeout => ['Health check timed out', 'The app did not answer its health check in time. Check the health check path and start period in the service settings.'],
             DeploymentFailureClass::ConfigError => ['Configuration error', 'Change what the message names, then deploy again.'],

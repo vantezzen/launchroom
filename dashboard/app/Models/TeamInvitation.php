@@ -18,7 +18,8 @@ use Illuminate\Support\Carbon;
  * @property string $public_id
  * @property string $email
  * @property TeamRole $role
- * @property string $token_hash
+ * @property string $token_hash the mailed token; proves the address
+ * @property string|null $link_token_hash the token of the link the inviter copies; proves nothing (docs/09 R10)
  * @property int|null $invited_by
  * @property Carbon $expires_at
  * @property Carbon|null $accepted_at
@@ -26,8 +27,8 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $updated_at
  * @property-read User|null $inviter
  */
-#[Fillable(['team_id', 'email', 'role', 'token_hash', 'invited_by', 'expires_at'])]
-#[Hidden(['token_hash'])]
+#[Fillable(['team_id', 'email', 'role', 'token_hash', 'link_token_hash', 'invited_by', 'expires_at'])]
+#[Hidden(['token_hash', 'link_token_hash'])]
 final class TeamInvitation extends Model
 {
     public const string TOKEN_PREFIX = 'lr_inv_';

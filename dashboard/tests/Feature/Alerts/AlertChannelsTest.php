@@ -186,7 +186,19 @@ test('Slack and Discord get their own formats, without mentions', function (): v
     });
 });
 
+test('an email channel says when email isn’t set up instead of counting as delivered (D175)', function (): void {
+    Notification::fake();
+    $channel = Alerts::channel($this->team, $this->admin, AlertChannelKind::Email);
+
+    $this->actingAs($this->admin)->post(route('notifications.channels.test', $channel));
+
+    expect($channel->refresh()->last_delivery_ok)->toBeFalse()
+        ->and($channel->last_error)->toBe('Email isn’t set up on this launchroom.');
+    Notification::assertNothingSent();
+});
+
 test('email channels send one calm message per address', function (): void {
+    config(['mail.default' => 'smtp']);
     Notification::fake();
     Alerts::channel($this->team, $this->admin, AlertChannelKind::Email, recipients: ['ops@example.com', 'mara@example.com']);
 

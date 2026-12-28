@@ -67,7 +67,7 @@ To restore a backup outside launchroom, or into another launchroom, [download it
 
 ## When a server other than the main one dies
 
-Go to **Servers**, open the unreachable server and choose **Replace server**. Pick a replacement: an existing server or a new one you add. launchroom moves the failed server's roles and labels to it, restores each database and volume that lived there from its latest backup, then places the remaining services. Stateless services have usually moved on their own by then. See [replace a server](/docs/servers/replace-a-server).
+Go to **Servers**, open the unreachable server and choose **Replace server**. Pick a replacement: an existing server or a new one you add. launchroom moves the failed server's roles and labels to it, restores each database and volume that lived there, then places the remaining services. A PostgreSQL database with [point-in-time recovery](/docs/databases/point-in-time-recovery) comes back to its newest archived change, usually about a minute before the server failed. Everything else comes back from its latest backup. The page shows what each one loses before you confirm. Stateless services have usually moved on their own by then. See [replace a server](/docs/servers/replace-a-server).
 
 A Bucket service that keeps a [copy on another server](/docs/databases/buckets#a-copy-on-another-server) doesn't need a restore: choose **Use the copy** on its settings page before replacing the server, and only the files of the last minute or so may be missing.
 
@@ -115,7 +115,7 @@ If the dashboard has a domain, update its A/AAAA records and those of your app d
 Sign in as an instance owner. The dashboard opens in **recovery mode** at `/recovery` and shows a banner on every page until you finish:
 
 1. **Pick the current data.** You only see this when a service's data is found in two places, for example because it moved to another disk after this backup was made. The service waits until you pick one. The other one stays as an old copy.
-2. **Replace the previous server with this one.** The new server takes over the old one's roles and labels, the old one is revoked, and every database and volume that lived there is restored from its latest backup. If a server had more than its built-in disk, you choose where each service's data goes.
+2. **Replace the previous server with this one.** The new server takes over the old one's roles and labels, the old one is revoked, and every database and volume that lived there is restored: PostgreSQL with point-in-time recovery to its newest archived change, everything else from its latest backup. The step shows what each one loses before you start it. If a server had more than its built-in disk, you choose where each service's data goes.
 3. **DNS.** Live checks that the dashboard host and your app domains point at your edge servers.
 4. **Restores.** Progress of each database and volume restore. Services that depend on them start afterwards.
 5. **Images.** If the registry's storage was on the old server's disk, active deployments whose image is gone are listed. **Rebuild lost images** builds each one again from its recorded commit.
@@ -134,11 +134,18 @@ If the dashboard's address changed, other servers need one change each: set `LR_
 | Teams, users, projects, services, environments, variables, domains, deployment history, settings | The control-plane database backup |
 | Secrets, launchroom's keys, the signing key servers trust | The key bundle, opened with your passphrase |
 | Private network, with every server's address | The network state in the key bundle; servers reconnect without re-joining |
-| Databases and volumes | Their own latest backups, restored by the checklist |
+| Databases and volumes | Their latest backups, or the newest archived change with point-in-time recovery, restored by the checklist |
 | Images | From the registry on S3 if you set that up, otherwise rebuilt from their commits |
 | Certificates | Issued again |
 
 You can lose changes to the dashboard since its last backup (at most 6 hours by default) and database writes since each database's last backup (about a minute with point-in-time recovery, otherwise up to the schedule).
+
+If you changed a database password after launchroom's last backup, the restored launchroom has the old one. Databases it restores get that password. A database on a server that kept running still uses the new one, so its apps and backups can't sign in:
+
+- **PostgreSQL**: open the database's **Settings → Source** and choose **Change password** again.
+- **MySQL and MariaDB**: open the database's **Console** tab and sign in as `root`, whose password doesn't change: `mysql -u root -p"$MYSQL_ROOT_PASSWORD"`, or `mariadb -u root -p"$MARIADB_ROOT_PASSWORD"`. Then set the password in the database's **Variables** with `ALTER USER 'app'@'%' IDENTIFIED BY 'password';`. Replace `app` with your user if you changed it.
+- **Redis, Valkey and ClickHouse**: restart the database. It reads the password when it starts.
+- **MongoDB**: set `MONGO_INITDB_ROOT_PASSWORD` in the database's **Variables** to the password you changed it to.
 
 ## Next steps
 

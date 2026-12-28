@@ -32,5 +32,9 @@ final class ImportRepositoryData extends Data
         #[Max(6)]
         public array $databases = [],
         public bool $deploy = true,
+        /** Deploy every push to the branch; off: only when someone deploys. */
+        public bool $deployOnPush = true,
+        /** A preview for every pull request, with the default preview settings (docs/06 §5). Off unless asked for (D184). */
+        public bool $previews = false,
     ) {}
 }

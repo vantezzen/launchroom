@@ -32,6 +32,7 @@ compose)
 		[ -n "${STUB_FOUND:-}" ] || { echo "No running service or container is called that." >&2; exit 1; }
 		printf '%b\n' "$STUB_FOUND"
 		;;
+	*launchroom:setup-token*) exit "${STUB_SETUP_FAIL:-0}" ;;
 	*launchroom:containers*) sed 's/^/stdin: /' ;;
 	esac
 	;;
@@ -123,6 +124,15 @@ done
 export STUB_FOUND="$CONTAINER\t-"
 STUB_GONE=1 run 1 console web
 said "isn't running right now"
+
+# setup-token: the login message of an unattended install goes once the
+# link was printed, and stays when it could not be.
+mkdir -p /etc/profile.d
+: >/etc/profile.d/launchroom-setup.sh
+STUB_SETUP_FAIL=1 run 1 setup-token
+[ -e /etc/profile.d/launchroom-setup.sh ] || fail "a failed setup-token removed the login message"
+run 0 setup-token
+[ ! -e /etc/profile.d/launchroom-setup.sh ] || fail "setup-token kept the login message"
 
 [ "$FAILED" -eq 0 ] || exit 1
 echo "launchroom ps and console: all tests passed"

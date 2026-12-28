@@ -1559,6 +1559,27 @@
       ],
       "description": "DbMaintenanceResult is TaskCompletion.dbMaintenance: the database's sizes after the action."
     },
+    "DbPasswordResult": {
+      "properties": {
+        "otherValid": {
+          "type": "boolean",
+          "description": "OtherValid: the other password signs in as well."
+        },
+        "refusal": {
+          "type": "string",
+          "enum": [
+            "login_refused",
+            "root_refused"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "otherValid"
+      ],
+      "description": "DbPasswordResult is TaskCompletion.dbPassword, also set for a failed task with a refusal."
+    },
     "DbTableStat": {
       "properties": {
         "schema": {
@@ -4045,7 +4066,8 @@
             "clone_error",
             "config_error",
             "timeout",
-            "internal_error"
+            "internal_error",
+            "archive_unusable"
           ]
         },
         "step": {
@@ -4089,7 +4111,7 @@
         "class",
         "retryable"
       ],
-      "description": "TaskFailure classifies a failed build or plan task."
+      "description": "TaskFailure classifies a failed build, plan or point-in-time restore task."
     },
     "URLColumn": {
       "properties": {
@@ -4664,6 +4686,17 @@
         {
           "$ref": "#/$defs/DbMaintenanceResult",
           "description": "DbMaintenance is set for succeeded db_maintenance tasks and for\nrefused ones (D169)."
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "dbPassword": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/DbPasswordResult",
+          "description": "DbPassword is set for succeeded and refused db_password tasks (D180)."
         },
         {
           "type": "null"

@@ -36,7 +36,14 @@ func TestAccessSpecValidate(t *testing.T) {
 	if err := db().Validate(); err != nil {
 		t.Fatalf("db: %v", err)
 	}
+	fast := db()
+	fast.ViaToken, fast.ConnectionsPerMinute = true, MaxAccessConnectionsPerMinute
+	if err := fast.Validate(); err != nil {
+		t.Fatalf("db opened with a token: %v", err)
+	}
 	bad := map[string]func(*AccessSpec){
+		"ssh with a token's rate":     func(s *AccessSpec) { s.ViaToken, s.ConnectionsPerMinute = true, 300 },
+		"ssh opened with a token":     func(s *AccessSpec) { s.ViaToken = true },
 		"ssh with keys and password":  func(s *AccessSpec) { s.Password = sealed },
 		"ssh without credentials":     func(s *AccessSpec) { s.AuthorizedKeys = nil },
 		"ssh with a database role":    func(s *AccessSpec) { s.User = "lr_tmp_abcdef012345" },
@@ -67,11 +74,14 @@ func TestAccessSpecValidate(t *testing.T) {
 		}
 	}
 	for name, mut := range map[string]func(*AccessSpec){
-		"mysql":         func(s *AccessSpec) { s.Engine = EngineMySQL },
-		"no password":   func(s *AccessSpec) { s.Password = nil },
-		"keys for a db": func(s *AccessSpec) { s.AuthorizedKeys = []SSHPublicKey{ed} },
-		"ssh user":      func(s *AccessSpec) { s.User = "lr-abcdef0123" },
-		"no engine":     func(s *AccessSpec) { s.Engine = "" },
+		"mysql":                  func(s *AccessSpec) { s.Engine = EngineMySQL },
+		"no password":            func(s *AccessSpec) { s.Password = nil },
+		"keys for a db":          func(s *AccessSpec) { s.AuthorizedKeys = []SSHPublicKey{ed} },
+		"ssh user":               func(s *AccessSpec) { s.User = "lr-abcdef0123" },
+		"no engine":              func(s *AccessSpec) { s.Engine = "" },
+		"rate above the maximum": func(s *AccessSpec) { s.ViaToken, s.ConnectionsPerMinute = true, MaxAccessConnectionsPerMinute+1 },
+		"negative rate":          func(s *AccessSpec) { s.ViaToken, s.ConnectionsPerMinute = true, -1 },
+		"rate without a token":   func(s *AccessSpec) { s.ConnectionsPerMinute = 300 },
 	} {
 		s := db()
 		mut(s)

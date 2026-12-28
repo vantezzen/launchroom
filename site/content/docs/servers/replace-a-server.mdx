@@ -7,13 +7,13 @@ A disk can die, a provider can delete a machine, or a home machine may not come 
 of these cases. You pick a server that takes over, and launchroom:
 
 1. gives it the dead server's roles and labels,
-2. restores the dead server's databases and volumes from their latest backups,
+2. restores the dead server's databases and volumes,
 3. starts the remaining services after them,
 4. locks the old server out permanently.
 
 
 <Callout title="Replace or move?">
-Replace a server that is gone: its data comes from the latest backups, so writes after them are lost. If the server still runs, [move it](/docs/migrate/move-to-a-new-server#move-a-server-without-the-dashboard) instead (**Move to another server** on its page): each database and volume is copied live, nothing is lost, and no backup destination is needed.
+Replace a server that is gone: its data comes from backups, so the newest writes are lost. If the server still runs, [move it](/docs/migrate/move-to-a-new-server#move-a-server-without-the-dashboard) instead (**Move to another server** on its page): each database and volume is copied live, nothing is lost, and no backup destination is needed.
 </Callout>
 
 ## What launchroom already did by itself
@@ -46,11 +46,25 @@ Placement rules that named the dead server, its zone or its labels keep working.
 <Step>
 ### 2. Data
 
-Every database and volume that lived there is listed with its latest backup and the backup's age. Each one is restored
-from that backup on the replacement. A service without a backup is marked **No backup: it starts empty**. A service whose volume backups are turned off starts empty too, and the page says so.
+Every database and volume that lived there is listed with what it goes back to and how much is lost.
 
-Anything written after the latest backup is lost, so keep backup schedules short for busy databases. See
-[Backups](/docs/databases/backups).
+- **PostgreSQL with [point-in-time recovery](/docs/databases/point-in-time-recovery)** goes back to its newest archived
+  change. The page shows when that was and how much is lost, usually about the last minute.
+- **Everything else** goes back to its latest backup.
+
+When the archived changes can't be used, the latest backup is restored instead and the page says why. That happens when
+the replacement has a different processor type (arm64 instead of amd64) or archiving had stopped.
+
+If restoring the archived changes is interrupted, for example because the backup storage can't be reached, launchroom
+tries again for up to 24 hours. You can choose **Restore the backup from …** on the page instead of waiting. What was
+restored so far stays on the server as an old copy until you delete it.
+
+Scheduled backups of a database or volume pause until its data is back.
+
+ A service without a backup is marked **No backup: it starts empty**. A service whose volume backups are turned off starts empty too, and the page says so.
+
+Without point-in-time recovery, anything written after the latest backup is lost. Turn it on for busy PostgreSQL
+databases and keep [backup schedules](/docs/databases/backups) short for the others.
 </Step>
 <Step>
 ### 3. Storage
@@ -93,7 +107,7 @@ on its disk until you remove it. To clean up the machine, see
 | What | Where it ends up |
 |---|---|
 | Roles and labels | On the replacement, combined with its own |
-| Databases (all engines) | Restored on the replacement from their latest backup, or started empty without one |
+| Databases (all engines) | Restored on the replacement from the newest archived change or their latest backup, or started empty without one |
 | Volumes of other services | Restored on the replacement from their latest snapshot, or created empty |
 | Apps, workers, crons | Re-placed by the scheduler after the data is back, unless they already run elsewhere |
 | Images | Pulled from launchroom's registry; nothing is rebuilt |

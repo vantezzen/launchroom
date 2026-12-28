@@ -31,6 +31,8 @@ final class AlertChannelInput extends Data
         #[Max(2048), SensitiveParameter]
         public ?string $secretUrl = null,
         public AlertSeverity $minSeverity = AlertSeverity::Warning,
+        /** Send a test right after adding it (Get started, D181). */
+        public bool $sendTest = false,
     ) {}
 
     /**

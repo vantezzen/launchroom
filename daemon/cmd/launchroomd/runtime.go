@@ -32,7 +32,9 @@ import (
 	"github.com/vantezzen/launchroom/daemon/internal/clientcert"
 	"github.com/vantezzen/launchroom/daemon/internal/config"
 	"github.com/vantezzen/launchroom/daemon/internal/controlplane"
+	"github.com/vantezzen/launchroom/daemon/internal/dbconn"
 	"github.com/vantezzen/launchroom/daemon/internal/dbmaint"
+	"github.com/vantezzen/launchroom/daemon/internal/dbpasswd"
 	"github.com/vantezzen/launchroom/daemon/internal/docker"
 	"github.com/vantezzen/launchroom/daemon/internal/firewall"
 	"github.com/vantezzen/launchroom/daemon/internal/health"
@@ -737,6 +739,12 @@ func (rt *daemonRuntime) run(ctx context.Context, syncState func(context.Context
 	start(func() { rt.nudges(ctx, runners...) })
 	start(func() { rt.healthLoop(ctx) })
 	start(func() { rt.metrics.Run(ctx) })
+	if d, ok := rt.docker.(dbconn.Docker); ok {
+		connections := dbconn.New(dbconn.Options{
+			Docker: d, State: rt.verifiedState, Env: rt.workloadEnv, Record: rt.metrics.AddConnections, Log: rt.log.With("component", "dbconn"),
+		})
+		start(func() { connections.Run(ctx) })
+	}
 	start(func() { rt.traffic.Run(ctx) })
 	start(func() {
 		// Request metrics are optional: without the listener Caddy drops
@@ -1425,6 +1433,11 @@ func (rt *daemonRuntime) handlers() map[state.TaskType]tasks.Handler {
 	if d, ok := rt.docker.(dbmaint.Docker); ok {
 		h[state.TaskDbMaintenance] = dbmaint.Handler(dbmaint.Options{
 			Docker: d, Env: rt.workloadEnv, HostFree: rt.databaseFree, Now: rt.now, Log: rt.log.With("component", "dbmaint"),
+		})
+	}
+	if d, ok := rt.docker.(dbpasswd.Docker); ok {
+		h[state.TaskDbPassword] = dbpasswd.Handler(dbpasswd.Options{
+			ServerID: rt.serverID, SealingKey: rt.sealingKey, Docker: d, Env: rt.workloadEnv, Log: rt.log.With("component", "dbpasswd"),
 		})
 	}
 	if d, ok := rt.docker.(inspect.Docker); ok {

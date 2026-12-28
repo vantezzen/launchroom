@@ -13,6 +13,7 @@ use App\Enums\EnvironmentKind;
 use App\Events\NodeStateInvalidated;
 use App\Exceptions\DomainRuleViolation;
 use App\Models\Environment;
+use App\Support\Audit\AuditNames;
 use App\Support\Ingress\RouteRules;
 use Illuminate\Support\Facades\DB;
 
@@ -56,7 +57,7 @@ final readonly class SetEnvironmentProtection
                 teamId: $environment->team_id,
                 subjectType: 'environment',
                 subjectId: $environment->public_id,
-                meta: ['enabled' => $protection->enabled, 'exceptions' => $protection->exceptions],
+                meta: [...AuditNames::environment($environment), 'enabled' => $protection->enabled, 'exceptions' => $protection->exceptions],
             ));
 
             NodeStateInvalidated::edges($environment->team_id);

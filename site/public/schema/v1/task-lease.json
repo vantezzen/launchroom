@@ -99,6 +99,16 @@
           "type": "string",
           "pattern": "^[1-9][0-9]{0,5}(?:ms|s|m|h)$",
           "description": "IdleTimeout ends the access after this long without a connection or traffic."
+        },
+        "viaToken": {
+          "type": "boolean",
+          "description": "ViaToken marks a database opened with an API token (`launchroom run`)."
+        },
+        "connectionsPerMinute": {
+          "type": "integer",
+          "maximum": 300,
+          "minimum": 1,
+          "description": "ConnectionsPerMinute replaces AccessConnectionsPerMinute (viaToken only)."
         }
       },
       "additionalProperties": false,
@@ -819,6 +829,48 @@
         "action"
       ],
       "description": "DbMaintenanceSpec asks launchroomd for one maintenance action on a managed database (daemon feature \"dbMaintenance\")."
+    },
+    "DbPasswordSpec": {
+      "properties": {
+        "workload": {
+          "type": "string",
+          "pattern": "^wl_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+        },
+        "engine": {
+          "type": "string",
+          "enum": [
+            "postgres",
+            "mysql",
+            "mariadb",
+            "redis",
+            "mongodb",
+            "valkey",
+            "clickhouse",
+            "meilisearch"
+          ]
+        },
+        "password": {
+          "$ref": "#/$defs/Sealed",
+          "description": "Password is the sealed TaskToken (purpose \"db_password\") of the\npassword that is valid afterwards."
+        },
+        "other": {
+          "$ref": "#/$defs/Sealed",
+          "description": "Other is the sealed TaskToken (purpose \"db_password_other\") of the other\npassword that may be valid now. It is used to sign in."
+        },
+        "keepOther": {
+          "type": "boolean",
+          "description": "KeepOther keeps the other password valid too, on engines that know two\n(MySQL, MariaDB, Redis, Valkey), so apps go on connecting until they\nrestarted. Without it only password is valid afterwards."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "workload",
+        "engine",
+        "password",
+        "other"
+      ],
+      "description": "DbPasswordSpec makes a password the one the service's own login signs in with (daemon feature \"dbPassword\")."
     },
     "FileOwner": {
       "properties": {
@@ -2645,6 +2697,25 @@
           "if": {
             "properties": {
               "type": {
+                "const": "db_password"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "spec": {
+                "$ref": "#/$defs/DbPasswordSpec"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
                 "const": "hibernation"
               }
             },
@@ -3019,6 +3090,7 @@
             "server_test",
             "screenshot",
             "db_maintenance",
+            "db_password",
             "storage_setup",
             "volume_copy"
           ]

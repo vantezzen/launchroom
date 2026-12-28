@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import { AuthFrame } from '@/features/auth/auth-frame';
 import { UnusableInvitation } from '@/features/auth/auth-notices';
+import { ConfirmAddress } from '@/features/account/confirm-address';
 import { login } from '@/routes';
 import { accept } from '@/routes/invitations';
 import { initials } from '@/lib/format';
@@ -18,6 +19,9 @@ type OpenProps = {
     token: string;
     invitation: App.Data.Teams.InvitationPreviewData;
     signedInAs: string | null;
+    /** Signed in with an address nobody has proven yet. */
+    mustConfirmAddress: boolean;
+    mailConfigured: boolean;
     passwordRules: string;
     /** The password rule in one line ("At least 12 characters…"). */
     passwordHint: string;
@@ -49,6 +53,8 @@ function OpenInvitation({
     token,
     invitation,
     signedInAs,
+    mustConfirmAddress,
+    mailConfigured,
     passwordRules,
     passwordHint,
 }: OpenProps) {
@@ -107,7 +113,20 @@ function OpenInvitation({
                 </p>
             )}
 
-            {!needsLogin && !wrongAccount && (
+            {!needsLogin && !wrongAccount && mustConfirmAddress && (
+                <div className="flex flex-col gap-2 type-body text-muted-foreground">
+                    <p className="text-foreground">
+                        Confirm your email address first. Then open this
+                        invitation again.
+                    </p>
+                    <ConfirmAddress
+                        email={invitation.email}
+                        mailConfigured={mailConfigured}
+                    />
+                </div>
+            )}
+
+            {!needsLogin && !wrongAccount && !mustConfirmAddress && (
                 <Form
                     {...accept.form(token)}
                     resetOnError={['password', 'password_confirmation']}

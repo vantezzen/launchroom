@@ -12,6 +12,7 @@ use App\Events\Git\GitPushReceived;
 use App\Models\AuditEvent;
 use App\Models\Git\GitConnection;
 use App\Models\Git\GitRepository;
+use App\Models\Project;
 use App\Models\Team;
 use App\Services\Git\PublicGitRemote;
 use Illuminate\Http\Client\Request;
@@ -112,7 +113,8 @@ test('a missing or private repository is a calm problem, not an error', function
         ->getJson(route('projects.import.check-url', ['url' => 'github.com/acme/secret']))
         ->assertOk()
         ->assertJsonPath('branches', [])
-        ->assertJsonPath('problem', 'github.com doesn’t show acme/secret publicly. If it’s private, connect GitHub in Settings → Git.');
+        ->assertJsonPath('problem', 'No public repository at this address. Private ones need a GitHub connection.')
+        ->assertJsonPath('access', 'connect-github');
 });
 
 test('a host that asks to slow down is left alone for a while', function (): void {
@@ -154,6 +156,18 @@ test('private networks stay out of reach', function (): void {
         ->assertJson(fn ($json) => $json->where('problem', fn (string $problem): bool => str_contains($problem, 'not reachable'))->etc());
 
     Http::assertNothingSent();
+});
+
+test('previews are refused for a repository added by URL', function (): void {
+    Http::fake(['https://github.com/acme/shop.git/git-upload-pack' => Http::response(...prLsRefs(['main' => $this->a]))]);
+
+    $id = $this->actingAs($this->developer)->postJson(route('projects.import.add-url'), ['url' => 'github.com/acme/shop'])->assertOk()->json('id');
+
+    $this->actingAs($this->developer)
+        ->post(route('projects.import.store'), ['name' => 'Shop', 'repository' => $id, 'branch' => 'main', 'deploy' => false, 'previews' => true, 'apps' => [['name' => 'web', 'port' => 3000]]])
+        ->assertSessionHasErrors('previews');
+
+    expect(Project::query()->count())->toBe(0);
 });
 
 test('continuing adds the repository once per team, for anyone who creates projects', function (): void {
@@ -311,7 +325,7 @@ test('a repository the app doesn’t cover is read publicly and polled', functio
         ->assertJson(['repository' => null, 'pushes' => 'polling', 'problem' => null]);
 });
 
-test('a private repository nothing covers says how to get access', function (bool $hasApp, string $fix): void {
+test('a private repository nothing covers says how to get access', function (bool $hasApp, string $fix, string $access): void {
     if ($hasApp) {
         prGitHub($this->team);
     }
@@ -324,10 +338,11 @@ test('a private repository nothing covers says how to get access', function (boo
     $this->actingAs($this->developer)
         ->getJson(route('projects.import.check-url', ['url' => 'github.com/acme/secret']))
         ->assertOk()
-        ->assertJsonPath('problem', "github.com doesn’t show acme/secret publicly. {$fix}");
+        ->assertJsonPath('problem', "No public repository at this address. {$fix}")
+        ->assertJsonPath('access', $access);
 })->with([
-    'with the app' => [true, 'If it’s private, install your GitHub app on acme or give it access to this repository.'],
-    'without' => [false, 'If it’s private, connect GitHub in Settings → Git.'],
+    'with the app' => [true, 'If it’s private, give your GitHub app access to it.', 'github-access'],
+    'without' => [false, 'Private ones need a GitHub connection.', 'connect-github'],
 ]);
 
 test('another team’s connections are never used', function (): void {
@@ -342,7 +357,8 @@ test('another team’s connections are never used', function (): void {
         ->getJson(route('projects.import.check-url', ['url' => 'github.com/octo-org/Shop']))
         ->assertOk()
         ->assertJsonPath('repository', null)
-        ->assertJson(fn ($json) => $json->where('problem', fn (string $problem): bool => str_contains($problem, 'connect GitHub'))->etc());
+        ->assertJsonPath('problem', 'No public repository at this address. Private ones need a GitHub connection.')
+        ->assertJsonPath('access', 'connect-github');
 });
 
 test('reading a remote’s refs gives up after the configured 10 seconds, not the client default', function (): void {

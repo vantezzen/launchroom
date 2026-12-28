@@ -7,6 +7,7 @@ namespace App\Drivers\DatabaseEngines;
 use App\Data\Services\HealthcheckSettings;
 use App\Enums\ConnectionStyle;
 use App\Enums\DatabaseEngine;
+use App\Enums\Databases\PasswordChangeMode;
 use App\Enums\RemoteAccess\RemoteAccessProtocol;
 use App\Enums\VariableType;
 use App\Support\Images\ImageReference;
@@ -172,6 +173,11 @@ final readonly class Postgres implements DatabaseEngineDriver
     public function client(): string
     {
         return 'psql';
+    }
+
+    public function passwordChange(): PasswordChange
+    {
+        return new PasswordChange('POSTGRES_PASSWORD', PasswordChangeMode::Single);
     }
 
     public function phpExtension(): string

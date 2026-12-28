@@ -26,9 +26,9 @@ final class DeploymentUpdatedData extends Data
         public ?string $projectId = null,
         public ?string $serviceName = null,
         public ?string $commitSha = null,
-        /** On going live: the site's address, for the toast's Visit (D166); null: private. */
+        /** On going live: the site's address, for the toast's Visit (D166); null: private, or its domain has no DNS record yet. */
         public ?string $url = null,
-        /** On going live: its canvas shows "Site is live" instead of the toast (D166). */
+        /** Its canvas shows it on the first deployment card or as "Site is live" instead of a toast (D166, D185). */
         public bool $liveMoment = false,
     ) {}
 }

@@ -29,7 +29,7 @@ final class McpServerController extends Controller
     {
         Gate::authorize('viewAny', ApiToken::class);
 
-        $teams = $options->teams($user);
+        $teams = $options->teams($user, ApiTokenClient::Mcp);
 
         return Inertia::render('mcp-server', [
             'mcpUrl' => $endpoints->mcpUrl(),

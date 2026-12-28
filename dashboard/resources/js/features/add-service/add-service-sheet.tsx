@@ -6,7 +6,8 @@ import { Logo } from '@/components/logo';
 import { FormErrors } from '@/components/patterns/form-errors';
 import { SidePanel } from '@/components/patterns/sheet';
 import { Button } from '@/components/ui/button';
-import { NODE_HEIGHT, NODE_WIDTH } from '@/features/canvas/auto-layout';
+import { freeSpot } from '@/features/canvas/free-spot';
+import type { Consumer } from './connect-to';
 import { closeAddService, useAddService } from './store';
 import services from '@/routes/projects/services';
 import { CatalogPicker } from '@/features/templates/catalog-picker';
@@ -14,6 +15,7 @@ import { GitHubForm } from './github-form';
 import { BucketForm } from './bucket-form';
 import { ExternalForm } from './external-form';
 import { DatabaseForm, ImageForm, ProcessForm } from './simple-forms';
+import type { ProcessParent } from './simple-forms';
 import type { AddChoice as Choice } from './store';
 import type { AddServicePayload } from './types';
 
@@ -34,9 +36,9 @@ export const choices: {
     },
     {
         id: 'catalog',
-        heading: 'Add from the catalog',
+        heading: 'Add from a template',
         logo: 'app',
-        title: 'From the catalog',
+        title: 'From a template',
         description: 'Apps and stacks, ready to run.',
     },
     {
@@ -77,7 +79,7 @@ export const choices: {
     },
     {
         id: 'cron',
-        heading: 'Add a cron',
+        heading: 'Add a cron job',
         logo: 'cron',
         title: 'Cron',
         description: 'Runs a command of an app or image on a schedule.',
@@ -89,15 +91,15 @@ const SHOWN_ERRORS: Record<Choice, string[]> = {
     github: ['repository', 'branch', 'rootDirectory', 'name'],
     catalog: [],
     database: ['version', 'source', 'name', 'storage', 'connectTo*'],
-    bucket: ['name', 'storage', 'buckets*'],
+    bucket: ['name', 'storage', 'buckets*', 'connectTo*'],
     external: ['name', 'keys', 'values*', 'connectTo*'],
     image: ['image', 'reference', 'source', 'name', 'port'],
     worker: ['parentServiceId', 'name', 'startCommand'],
-    cron: ['parentServiceId', 'name', 'startCommand'],
+    cron: ['parentServiceId', 'name', 'startCommand', 'schedule*'],
 };
 
 /**
- * "Add a service" (docs/08 §1, U30): a Git repository, the catalog, a
+ * "Add a service" (docs/08 §1, U30): a Git repository, a template, a
  * database, a bucket, an external service, an image, a worker or a cron as two columns of equal rows
  * (icon, title, one line). The new service is staged and placed in the
  * middle of the visible canvas.
@@ -115,9 +117,9 @@ export function AddServiceSheet({
     engines: App.Data.Canvas.DatabaseEngineOptionData[];
     /** Add a service → External service (D159); without them the choice is hidden. */
     externalPresets?: App.Data.External.ExternalPresetOptionData[];
-    parents: { id: string; name: string; kind: 'app' | 'image' }[];
-    /** Services a new database can connect to right away. */
-    consumers?: { id: string; name: string; logo: string }[];
+    parents: ProcessParent[];
+    /** Services a new database, bucket or external service can connect to right away. */
+    consumers?: Consumer[];
 }) {
     const {
         open,
@@ -150,23 +152,8 @@ export function AddServiceSheet({
                   y: rect.top + rect.height / 2,
               })
             : { x: 0, y: 0 };
-        // Nudge off existing nodes at the same spot.
-        const taken = flow
-            .getNodes()
-            .some(
-                (node) =>
-                    Math.abs(node.position.x - (center.x - NODE_WIDTH / 2)) <
-                        NODE_WIDTH &&
-                    Math.abs(node.position.y - (center.y - NODE_HEIGHT / 2)) <
-                        NODE_HEIGHT,
-            );
 
-        return {
-            x: Math.round(
-                center.x - NODE_WIDTH / 2 + (taken ? NODE_WIDTH + 48 : 0),
-            ),
-            y: Math.round(center.y - NODE_HEIGHT / 2),
-        };
+        return freeSpot(center, flow.getNodes());
     };
 
     const submit = (payload: AddServicePayload) => {
@@ -261,7 +248,9 @@ export function AddServiceSheet({
                         onDone={() => closeAddService()}
                     />
                 )}
-                {choice === 'image' && <ImageForm {...formProps} />}
+                {choice === 'image' && (
+                    <ImageForm project={project} {...formProps} />
+                )}
                 {choice === 'database' && (
                     <DatabaseForm
                         engines={engines}
@@ -269,7 +258,9 @@ export function AddServiceSheet({
                         {...formProps}
                     />
                 )}
-                {choice === 'bucket' && <BucketForm {...formProps} />}
+                {choice === 'bucket' && (
+                    <BucketForm consumers={consumers} {...formProps} />
+                )}
                 {choice === 'external' && (
                     <ExternalForm
                         presets={externalPresets ?? []}

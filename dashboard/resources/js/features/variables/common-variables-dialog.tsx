@@ -11,16 +11,16 @@ import {
     DialogFooter,
     DialogTitle,
 } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
-import { suggestSecret } from '@/features/new-project/env-example';
 import { stagedChangesKey } from '@/features/staged-changes/use-staged-changes';
 import { requestJson } from '@/lib/http';
 import { plural } from '@/lib/format';
 import { store } from '@/routes/variables';
 import type { ServiceRoute } from './links';
 import { serviceVariablesKey } from './links';
+import { suggestSecret } from './secrets';
 import { commonDrafts } from './unset-summary';
+import { VariableInput, VariableLine } from './variable-input';
 
 /**
  * "Add the common ones" (U20): one field per common setting the code reads,
@@ -110,24 +110,18 @@ export function CommonVariablesDialog({
                         void submit();
                     }}
                 >
-                    <div className="-mx-1 flex max-h-[55vh] flex-col gap-3 overflow-y-auto px-1 py-0.5">
+                    <div className="@container -mx-1 flex max-h-[55vh] flex-col gap-3 overflow-y-auto px-1 py-0.5">
                         {common.map((item) => {
                             const secret = suggestSecret(item.key);
                             const id = `common-${item.key}`;
 
                             return (
-                                <div
+                                <VariableLine
                                     key={item.key}
-                                    className="grid gap-1.5 sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)] sm:items-center sm:gap-3"
-                                >
-                                    <label
-                                        htmlFor={id}
-                                        className="flex min-w-0 items-center gap-1.5"
-                                    >
-                                        <span className="truncate type-mono">
-                                            {item.key}
-                                        </span>
-                                        {secret && (
+                                    name={item.key}
+                                    htmlFor={id}
+                                    tag={
+                                        secret && (
                                             <span className="inline-flex shrink-0 items-center gap-1 type-small text-muted-foreground">
                                                 <Lock
                                                     aria-hidden="true"
@@ -135,28 +129,27 @@ export function CommonVariablesDialog({
                                                 />
                                                 Secret
                                             </span>
-                                        )}
-                                    </label>
-                                    <Input
+                                        )
+                                    }
+                                >
+                                    <VariableInput
                                         id={id}
+                                        name={item.key}
                                         value={values[item.key] ?? ''}
-                                        type={secret ? 'password' : 'text'}
-                                        autoComplete="off"
-                                        spellCheck={false}
+                                        secret={secret}
                                         placeholder={
                                             item.hasDefault
                                                 ? 'Default from your code'
-                                                : 'Not set'
+                                                : undefined
                                         }
-                                        className="type-mono"
-                                        onChange={(event) =>
+                                        onChange={(value) =>
                                             setValues((current) => ({
                                                 ...current,
-                                                [item.key]: event.target.value,
+                                                [item.key]: value,
                                             }))
                                         }
                                     />
-                                </div>
+                                </VariableLine>
                             );
                         })}
                     </div>

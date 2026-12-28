@@ -72,6 +72,9 @@ final class BackupDestinationData extends Data
 
     public static function fromDestination(BackupDestination $destination, int $scheduleCount, bool $canManage): self
     {
+        // launchroom's own backup runs on the control plane, which accepts it.
+        $refused = $destination->team_id !== null && $destination->serversRefuse();
+
         return new self(
             $destination->public_id,
             $destination->name,
@@ -82,12 +85,16 @@ final class BackupDestinationData extends Data
             $destination->prefix,
             $destination->allow_private_network,
             $destination->is_default,
-            $destination->status,
+            $refused ? DestinationStatus::Failing : $destination->status,
             $destination->last_checked_at,
-            $destination->last_error,
+            $refused ? null : $destination->last_error,
             $scheduleCount,
             $canManage,
-            $destination->status === DestinationStatus::Failing ? ($destination->error_kind ?? DestinationErrorKind::classify($destination->last_error) ?? DestinationErrorKind::Other) : null,
+            match (true) {
+                $refused => DestinationErrorKind::NeedsHttps,
+                $destination->status === DestinationStatus::Failing => $destination->error_kind ?? DestinationErrorKind::classify($destination->last_error) ?? DestinationErrorKind::Other,
+                default => null,
+            },
         );
     }
 }

@@ -261,3 +261,12 @@ test('a form posted to an unknown path is a 404, not a 405', function (): void {
     $this->post('/nowhere/at/all', ['x' => 1])->assertNotFound();
     $this->delete('/settings/nowhere')->assertNotFound();
 });
+
+test('an instance page tells a team admin that only an instance owner opens it', function (): void {
+    $this->actingAs(memberOf($this->team, TeamRole::Admin))
+        ->get(route('updates.edit'))
+        ->assertForbidden()
+        ->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page->component('errors/show')
+            ->where('error.kind', 'forbidden')
+            ->where('error.instanceOwnerOnly', true));
+});

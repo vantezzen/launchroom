@@ -1,5 +1,7 @@
+import { Link } from '@inertiajs/react';
 import { Globe, Plus } from 'lucide-react';
 import { useState } from 'react';
+import { Callout } from '@/components/patterns/callout';
 import { EmptyState } from '@/components/patterns/empty-state';
 import { LearnMore } from '@/components/patterns/learn-more';
 import { DeviceImage } from '@/components/devices';
@@ -14,6 +16,7 @@ import { deviceKind, deviceStatus } from '@/features/servers/format';
 import { PublicEntryDomainNotice } from '@/features/servers/public-entry';
 import { ServerStatus } from '@/features/servers/server-status';
 import { useLiveProps } from '@/hooks/use-live-props';
+import services from '@/routes/projects/services';
 import { SettingsPage, useSettingsPage } from './section';
 import type { SettingsContext } from './settings-context';
 
@@ -115,7 +118,13 @@ export function DomainsSection({ context }: { context: SettingsContext }) {
     const [adding, setAdding] = useState(false);
     const port = settings.deploy.port ?? settings.detected?.port ?? null;
     const domains = visibleDomains(settings.domains);
-    const summary = summarizeDomains(domains);
+    // The edge serves a static site from its files; everything else needs a port.
+    const noPort =
+        port === null &&
+        settings.routing !== null &&
+        settings.routing.ports.length === 0 &&
+        settings.staticRuntime?.servedByEdge !== true;
+    const summary = summarizeDomains(domains, noPort);
     // Several domains still waiting for DNS in a zone the token covers: one plan for all (D156).
     const dnsReady = domains
         .filter(
@@ -161,6 +170,30 @@ export function DomainsSection({ context }: { context: SettingsContext }) {
                     href={settings.routing.protectionUrl}
                 />
             )}
+            {noPort && domains.length > 0 && (
+                <Callout
+                    tone="warning"
+                    title="No port set, so visitors get an error"
+                    actions={
+                        canUpdate && (
+                            <Button asChild variant="outline" size="sm">
+                                <Link
+                                    href={services.section({
+                                        project: route[0],
+                                        environment: route[1],
+                                        service: route[2],
+                                        section: 'deploy',
+                                    })}
+                                >
+                                    Set port
+                                </Link>
+                            </Button>
+                        )
+                    }
+                >
+                    Set the port your app listens on under Deploy.
+                </Callout>
+            )}
             {domains.length === 0 ? (
                 <EmptyState
                     icon={Globe}
@@ -188,6 +221,7 @@ export function DomainsSection({ context }: { context: SettingsContext }) {
                             domain={domain}
                             route={route}
                             edges={settings.edges}
+                            noPort={noPort}
                             canUpdate={canUpdate}
                         >
                             {domain.canRoute && settings.routing && (

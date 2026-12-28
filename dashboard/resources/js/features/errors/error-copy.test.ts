@@ -10,6 +10,7 @@ const base: App.Data.Errors.ErrorPageData = {
     reference: null,
     retryAfter: null,
     reloadTo: null,
+    instanceOwnerOnly: false,
 };
 
 const KINDS: App.Enums.Http.ErrorPageKind[] = [
@@ -41,6 +42,15 @@ describe('errorCopy', () => {
         expect(errorCopy({ ...busy, retryAfter: 300 }, true).text).toContain(
             'in 5 minutes',
         );
+    });
+
+    it('names the instance owner on instance pages', () => {
+        const forbidden = { ...base, kind: 'forbidden' as const };
+
+        expect(errorCopy(forbidden, true).text).toContain('Your role');
+        expect(
+            errorCopy({ ...forbidden, instanceOwnerOnly: true }, true).text,
+        ).toBe('Only an instance owner can open this page.');
     });
 
     it('follows the copy rules in every state', () => {

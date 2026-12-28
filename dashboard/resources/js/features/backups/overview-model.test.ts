@@ -375,3 +375,16 @@ test('the run strip in words', () => {
         'The last 2 backups failed',
     );
 });
+
+test('a backup whose destination servers refuse needs attention and says why', () => {
+    const message =
+        'NAS uses plain http, which your servers refuse. Change its endpoint to https://.';
+    const entry = item('overdue', {
+        id: 'refused',
+        run: null,
+        backUp: blocked('storage_needs_https', message),
+    } as Partial<BackupItem>);
+
+    expect(attentionTone(entry)).toBe('error');
+    expect(attentionDetail(entry, now)).toBe(message);
+});

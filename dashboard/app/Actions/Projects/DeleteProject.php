@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Projects;
 
 use App\Actions\Alerts\DetachAlerts;
+use App\Actions\AppUpdates\NotifyAvailableUpdates;
 use App\Actions\Audit\RecordAuditEvent;
 use App\Actions\Environments\TearDownInstances;
 use App\Data\Audit\AuditActor;
@@ -19,6 +20,7 @@ use App\Models\Project;
 use App\Models\ServiceInstance;
 use App\Queries\ProjectBackupFootprint;
 use App\Services\Projects\ProjectIconStore;
+use App\Support\Audit\AuditNames;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -38,6 +40,7 @@ final readonly class DeleteProject
         private ProjectBackupFootprint $backups,
         private ProjectIconStore $icons,
         private DetachAlerts $alerts,
+        private NotifyAvailableUpdates $updates,
     ) {}
 
     /**
@@ -74,6 +77,7 @@ final readonly class DeleteProject
                         subjectType: 'project',
                         subjectId: $project->public_id,
                         meta: [
+                            ...AuditNames::project($project),
                             'name' => $project->name,
                             'environments' => $project->environments()->count(),
                             'services' => $project->services()->count(),
@@ -93,6 +97,8 @@ final readonly class DeleteProject
 
         if ($outcome === DeletionOutcome::Deleted) {
             $this->icons->deleteAll($project);
+            // The updates alert may list its apps.
+            $this->updates->handle($project->team_id);
         }
 
         return $outcome;

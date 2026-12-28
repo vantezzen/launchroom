@@ -11,6 +11,7 @@ use App\Enums\ServerStatus;
 use App\Models\Alerts\AlertChannel;
 use App\Models\Server;
 use App\Services\Crypto\SealedColumns;
+use App\Services\Mail\InstanceMail;
 use App\Support\Crypto\IngressSecretSealer;
 use App\Support\Protocol\Grammar;
 use SensitiveParameter;
@@ -25,8 +26,8 @@ use SensitiveParameter;
  * control-plane server's team), its secret sealed to the server:
  *
  * - webhook, Slack, Discord: `{url}`;
- * - email: the dashboard's SMTP server (only when mail goes out through
- *   SMTP to a DNS name) as `smtp {host, port, from, to}`, the password and
+ * - email: the dashboard's SMTP server, or the SMTP server of the provider
+ *   it sends through (InstanceMail::relay(), D175), as `smtp {host, port, from, to}`, the password and
  *   user name sealed.
  *
  * Without a usable channel the role is still rendered (the watchdog
@@ -38,6 +39,7 @@ final readonly class FallbackWatchdog
 
     public function __construct(
         private SealedColumns $sealed,
+        private InstanceMail $mail,
     ) {}
 
     public function for(Server $server): ?WatchdogSpec
@@ -87,12 +89,23 @@ final readonly class FallbackWatchdog
     }
 
     /**
-     * Whether an email channel can be the fallback: the dashboard sends mail
-     * through SMTP to a DNS name.
+     * The server that notices when the dashboard's own server is gone: the
+     * peer, or null when nothing outside it runs.
      */
-    public static function smtpAvailable(): bool
+    public function outsideServer(): ?Server
     {
-        return self::smtpConfig() !== null;
+        $controlPlane = $this->controlPlane();
+
+        return $controlPlane instanceof Server ? $this->peer($controlPlane) : null;
+    }
+
+    /**
+     * Whether an email channel can be the fallback: the dashboard's mail
+     * settings come with an SMTP login (every provider's do).
+     */
+    public function smtpAvailable(): bool
+    {
+        return $this->mail->relay() !== null;
     }
 
     /**
@@ -147,7 +160,7 @@ final readonly class FallbackWatchdog
             return is_string($url) && $url !== '' ? ['url' => $url] : null;
         }
 
-        $config = self::smtpConfig();
+        $config = $this->mail->relay();
 
         if ($config === null) {
             return null;
@@ -161,7 +174,7 @@ final readonly class FallbackWatchdog
      */
     private function smtp(AlertChannel $channel): ?array
     {
-        $config = self::smtpConfig();
+        $config = $this->mail->relay();
         $to = array_values(array_filter($channel->recipients ?? [], static fn (string $address): bool => preg_match(Grammar::EMAIL, $address) === 1));
 
         if ($config === null || $to === []) {
@@ -169,31 +182,6 @@ final readonly class FallbackWatchdog
         }
 
         return ['host' => $config['host'], 'port' => $config['port'], 'from' => $config['from'], 'to' => array_slice($to, 0, self::MAX_RECIPIENTS)];
-    }
-
-    /**
-     * @return array{host: string, port: int, from: string, username: string, password: string}|null
-     */
-    private static function smtpConfig(): ?array
-    {
-        $mailer = config('mail.default');
-        $smtp = is_string($mailer) ? config("mail.mailers.{$mailer}") : null;
-        $from = config('mail.from.address');
-
-        if (! is_array($smtp) || ($smtp['transport'] ?? null) !== 'smtp' || ! is_string($from) || preg_match(Grammar::EMAIL, $from) !== 1) {
-            return null;
-        }
-
-        $host = is_string($smtp['host'] ?? null) ? strtolower($smtp['host']) : '';
-        $port = is_numeric($smtp['port'] ?? null) ? (int) $smtp['port'] : 0;
-        $username = is_string($smtp['username'] ?? null) ? $smtp['username'] : '';
-        $password = is_string($smtp['password'] ?? null) ? $smtp['password'] : '';
-
-        if (preg_match(Grammar::HOSTNAME, $host) !== 1 || $port < 1 || $port > 65535 || $password === '') {
-            return null;
-        }
-
-        return ['host' => $host, 'port' => $port, 'from' => $from, 'username' => $username, 'password' => $password];
     }
 
     /**

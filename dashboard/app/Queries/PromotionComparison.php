@@ -15,6 +15,7 @@ use App\Data\Specs\EnvironmentSpec;
 use App\Data\Specs\ServiceSpec;
 use App\Enums\BuildCacheScope;
 use App\Enums\DeploymentStatus;
+use App\Enums\DeploymentTrigger;
 use App\Enums\PromotionKind;
 use App\Exceptions\UnresolvedReferences;
 use App\Models\Deployment;
@@ -32,6 +33,7 @@ use App\Support\BuildKey;
 use App\Support\CanonicalJson;
 use App\Support\Changes\SpecDiff;
 use App\Support\Promotions\PromotionDiff;
+use Illuminate\Contracts\Database\Query\Builder;
 use Illuminate\Support\Facades\Gate;
 
 /**
@@ -76,7 +78,27 @@ final readonly class PromotionComparison
             secretsMustDiffer: $this->policy->enabled($project),
             canPromote: Gate::allows('promote', $to),
             targetHasStagedChanges: $targetStaged,
+            rolledBack: $this->rolledBack($from, $to),
         );
+    }
+
+    /**
+     * Services that run a rollback in either environment: the comparison
+     * shows the configuration, not what they run with (D176).
+     *
+     * @return list<string>
+     */
+    private function rolledBack(Environment $from, Environment $to): array
+    {
+        return array_values(ServiceInstance::query()
+            ->current()
+            ->whereIn('environment_id', [$from->id, $to->id])
+            ->whereHas('activeDeployment', static fn (Builder $query) => $query->where('trigger', DeploymentTrigger::Rollback->value))
+            ->with(['service:id,name', 'environment:id,name'])
+            ->orderBy('id')
+            ->get()
+            ->map(static fn (ServiceInstance $instance): string => "{$instance->service->name} in {$instance->environment->name}")
+            ->all());
     }
 
     /**

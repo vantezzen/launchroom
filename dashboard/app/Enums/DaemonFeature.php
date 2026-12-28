@@ -157,6 +157,12 @@ enum DaemonFeature: string
     case SystemUsage = 'systemUsage';
     /** The `db_maintenance` task: table sizes, VACUUM and VACUUM FULL of a managed Postgres (D169). */
     case DbMaintenance = 'dbMaintenance';
+    /** The `db_password` task: another password for a managed database while it runs (D180). */
+    case DbPassword = 'dbPassword';
+    /** Open and allowed connections of managed Postgres, MySQL and MariaDB databases in `WorkloadMetricSample` (D180). */
+    case DbConnections = 'dbConnections';
+    /** `AccessSpec.viaToken` and `connectionsPerMinute`: more new connections a minute for a database opened by `launchroom run` (D182). */
+    case AccessRate = 'accessRate';
     /** `SessionCommand.skipCounts`: the Data tab's table list without waiting for row counts (D169). */
     case SchemaCounts = 'schemaCounts';
     /** The `screenshot` task and `TaskCompletion.screenshot`: site preview pictures, announced on rootful Linux hosts with launchroom's firewall enforced (D166). */

@@ -60,5 +60,9 @@ final class DeploymentSummaryData extends Data
         public ?string $rolledBackBecause = null,
         /** The picture of its home page once it went live (D166); null: none started (not live yet, no public domain, setting off). */
         public ?SitePreviewData $preview = null,
+        /** The note given when its changes were applied. */
+        public ?string $note = null,
+        /** Live in an environment that promotes to others: "Compare & promote". */
+        public bool $canCompare = false,
     ) {}
 }

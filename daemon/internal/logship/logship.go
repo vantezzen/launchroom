@@ -12,8 +12,11 @@
 //   - at most 5,000 unshipped lines per workload while the dashboard is
 //     unreachable (oldest dropped first);
 //   - a cursor per workload (the last shipped line's time and seq) in
-//     data/logship, so a restart neither loses nor repeats lines (the
-//     dashboard also ignores re-sent seqs).
+//     data/logship, so a restart neither loses nor repeats lines. Followers
+//     of the same workload hand it to each other (startup output, then
+//     runtime logs), and it goes when the workload does;
+//   - a batch keeps its lines and seq until the dashboard accepted it: one
+//     that was stored but whose answer was lost is ignored by its seq.
 //
 // Chunk seqs are time-based (Unix µs, strictly increasing) so they keep
 // increasing across restarts and container replacements.
@@ -73,14 +76,17 @@ type Manager struct {
 	run  map[state.WorkloadID]context.CancelFunc
 	// startup are the startup followers (SyncStartup).
 	startup map[state.WorkloadID]context.CancelFunc
-	wg      sync.WaitGroup
+	// last is the newest follower of each workload, running or done: the
+	// next one waits for it and goes on where it stopped.
+	last map[state.WorkloadID]*follower
+	wg   sync.WaitGroup
 }
 
 // Startup output (D68): every starting workload's output is shipped from its
 // first line until it settled (health check passing for 30 s), also without
 // runtime log retention, so a rollout shows what the container prints and a
 // crash at start is never lost. Lines carry step StartupStep; at most
-// StartupLines per workload; nothing is persisted (no cursor file).
+// StartupLines per start.
 const (
 	StartupStep  = "startup"
 	StartupLines = 1000
@@ -103,15 +109,16 @@ func New(o Options) *Manager {
 	if o.Log == nil {
 		o.Log = slog.New(slog.DiscardHandler)
 	}
-	return &Manager{opts: o, run: map[state.WorkloadID]context.CancelFunc{}, startup: map[state.WorkloadID]context.CancelFunc{}}
+	return &Manager{opts: o, run: map[state.WorkloadID]context.CancelFunc{}, startup: map[state.WorkloadID]context.CancelFunc{}, last: map[state.WorkloadID]*follower{}}
 }
 
 // Sync starts followers for workloads with shipLogs and stops the others.
 // ctx is the daemon's run context: followers end with it.
 func (m *Manager) Sync(ctx context.Context, ns *state.NodeState) {
-	want := map[state.WorkloadID]bool{}
+	want, known := map[state.WorkloadID]bool{}, map[state.WorkloadID]bool{}
 	if ns != nil {
 		for i := range ns.Workloads {
+			known[ns.Workloads[i].ID] = true
 			if ns.Workloads[i].ShipLogs {
 				want[ns.Workloads[i].ID] = true
 			}
@@ -123,7 +130,6 @@ func (m *Manager) Sync(ctx context.Context, ns *state.NodeState) {
 		if !want[id] {
 			stop()
 			delete(m.run, id)
-			_ = os.Remove(m.cursorPath(id))
 			m.opts.Log.Info("stopped shipping runtime logs", "workload", id)
 		}
 	}
@@ -131,14 +137,61 @@ func (m *Manager) Sync(ctx context.Context, ns *state.NodeState) {
 		if _, ok := m.run[id]; ok {
 			continue
 		}
-		fctx, cancel := context.WithCancel(ctx)
-		m.run[id] = cancel
-		m.wg.Add(1)
-		go func() {
-			defer m.wg.Done()
-			newFollower(m, id).loop(fctx)
-		}()
+		// Still starting: its startup follower ends here and hands over.
+		if stop, ok := m.startup[id]; ok {
+			stop()
+			delete(m.startup, id)
+		}
+		m.run[id] = m.follow(ctx, newFollower(m, id))
 		m.opts.Log.Info("shipping runtime logs", "workload", id)
+	}
+	if ns != nil {
+		m.forget(known)
+	}
+}
+
+// follow runs f once the workload's previous follower ended (m.mu is held).
+func (m *Manager) follow(ctx context.Context, f *follower) context.CancelFunc {
+	fctx, cancel := context.WithCancel(ctx)
+	prev := m.last[f.id]
+	m.last[f.id] = f
+	m.wg.Add(1)
+	go func() {
+		defer m.wg.Done()
+		defer close(f.done)
+		if prev != nil {
+			<-prev.done
+			f.takeOver(prev)
+		} else {
+			f.load()
+		}
+		f.loop(fctx)
+	}()
+	return cancel
+}
+
+// forget drops the cursors of workloads this server no longer has (m.mu is
+// held). A follower that is still ending may write its file once more; the
+// next pass removes it.
+func (m *Manager) forget(known map[state.WorkloadID]bool) {
+	keep := map[string]bool{}
+	for id := range known {
+		keep[filepath.Base(m.cursorPath(id))] = true
+	}
+	for id := range m.last {
+		_, starting := m.startup[id]
+		if !known[id] && !starting {
+			delete(m.last, id)
+		}
+	}
+	files, err := os.ReadDir(m.opts.Dir)
+	if err != nil {
+		return // nothing was shipped yet
+	}
+	for _, file := range files {
+		if strings.HasSuffix(file.Name(), ".json") && !keep[file.Name()] {
+			_ = os.Remove(filepath.Join(m.opts.Dir, file.Name()))
+		}
 	}
 }
 
@@ -164,16 +217,9 @@ func (m *Manager) SyncStartup(ctx context.Context, starting []state.WorkloadID) 
 		if _, ok := m.startup[id]; ok {
 			continue
 		}
-		fctx, cancel := context.WithCancel(ctx)
-		m.startup[id] = cancel
-		m.wg.Add(1)
-		go func() {
-			defer m.wg.Done()
-			f := newFollower(m, id)
-			f.step, f.limit, f.memory = StartupStep, StartupLines, true
-			f.cur = cursor{}
-			f.loop(fctx)
-		}()
+		f := newFollower(m, id)
+		f.step, f.limit, f.thisRun = StartupStep, StartupLines, true
+		m.startup[id] = m.follow(ctx, f)
 	}
 }
 
@@ -214,32 +260,68 @@ type cursor struct {
 }
 
 type follower struct {
-	m  *Manager
-	id state.WorkloadID
+	m    *Manager
+	id   state.WorkloadID
+	done chan struct{}
 
 	mu      sync.Mutex
 	pending []state.LogLine
 	dropped int
-	cur     cursor
+	// cur is the read position; shipped is what the dashboard accepted (the
+	// saved cursor).
+	cur, shipped cursor
+	// inflight is the batch being shipped, unchanged until it is accepted.
+	inflight *state.LogChunk
 	// token bucket
 	tokens float64
 	last   time.Time
 	// Startup followers: the step of every line, the line budget (0 = none),
-	// lines taken so far, whether the budget's end was announced, and no
-	// cursor file (memory).
+	// lines taken so far, whether the budget's end was announced, and
+	// whether a workload that was followed before is read from its current
+	// run (a restart hours later must not spend the budget on what it
+	// printed in between).
 	step      string
 	limit     int
 	taken     int
 	announced bool
-	memory    bool
+	thisRun   bool
 }
 
 func newFollower(m *Manager, id state.WorkloadID) *follower {
-	f := &follower{m: m, id: id, tokens: float64(m.opts.Burst), last: m.opts.Now()}
-	if data, err := os.ReadFile(m.cursorPath(id)); err == nil {
-		_ = json.Unmarshal(data, &f.cur)
+	return &follower{m: m, id: id, done: make(chan struct{}), tokens: float64(m.opts.Burst), last: m.opts.Now()}
+}
+
+// load reads the cursor a previous launchroomd saved.
+func (f *follower) load() {
+	if data, err := os.ReadFile(f.m.cursorPath(f.id)); err == nil {
+		_ = json.Unmarshal(data, &f.shipped)
 	}
-	return f
+	f.cur = f.shipped
+}
+
+// takeOver goes on where the workload's previous follower (done) stopped:
+// after its last accepted line, with the batch it couldn't get accepted.
+// Lines it only buffered are read again.
+func (f *follower) takeOver(prev *follower) {
+	prev.mu.Lock()
+	defer prev.mu.Unlock()
+	f.shipped, f.inflight = prev.shipped, prev.inflight
+	f.cur = f.shipped
+	if f.inflight != nil {
+		f.cur = after(f.shipped, f.inflight)
+	}
+}
+
+// after is the cursor once chunk was accepted. launchroom's own lines don't
+// count: their time is the clock's, which may be past lines not read yet.
+func after(c cursor, chunk *state.LogChunk) cursor {
+	c.Seq = chunk.Seq
+	for i := range chunk.Lines {
+		if chunk.Lines[i].Stream != state.StreamSystem {
+			c.Time = chunk.Lines[i].Time
+		}
+	}
+	return c
 }
 
 func (f *follower) loop(ctx context.Context) {
@@ -312,6 +394,10 @@ func (f *follower) stream(ctx context.Context) error {
 		return errors.New("no running container")
 	}
 	f.mu.Lock()
+	if f.thisRun && !f.cur.Time.IsZero() && target.StartedAt.After(f.cur.Time) {
+		f.cur.Time = target.StartedAt
+	}
+	f.thisRun = false
 	since := f.cur.Time
 	f.mu.Unlock()
 	opts := docker.LogsOptions{Tail: -1, Follow: true, Since: since}
@@ -372,50 +458,67 @@ func (f *follower) take() bool {
 	return true
 }
 
-// flush ships the buffered lines in batches; on failure they stay buffered.
+// flush ships the buffered lines in batches. A batch that fails is sent
+// again as it was, with its seq; with a full buffer behind it, it is the
+// oldest and dropped like other lines beyond the buffer.
 func (f *follower) flush(ctx context.Context) error {
 	for {
-		f.mu.Lock()
-		if f.dropped > 0 && len(f.pending) < maxBuffered {
-			f.pending = append(f.pending, state.LogLine{
-				Time: f.m.opts.Now().UTC(), Stream: state.StreamSystem, Step: f.step,
-				Text: fmt.Sprintf("launchroom: %d log lines were dropped (more than %d lines per second, or the dashboard was unreachable)", f.dropped, f.m.opts.Rate),
-			})
-			f.dropped = 0
-		}
-		if len(f.pending) == 0 {
-			f.mu.Unlock()
+		chunk := f.nextBatch()
+		if chunk == nil {
 			return nil
 		}
-		n := min(len(f.pending), batchLines)
-		lines := append([]state.LogLine(nil), f.pending[:n]...)
-		seq := max(f.cur.Seq+1, uint64(max(f.m.opts.Now().UnixMicro(), 1))) //nolint:gosec // positive
-		f.mu.Unlock()
-
-		batch := &state.LogBatch{
-			TypeMeta: state.NewTypeMeta(state.KindLogBatch),
-			Chunks:   []state.LogChunk{{Source: state.LogSource{Kind: state.LogSourceWorkload, ID: string(f.id)}, Seq: seq, Lines: lines}},
-		}
+		batch := &state.LogBatch{TypeMeta: state.NewTypeMeta(state.KindLogBatch), Chunks: []state.LogChunk{*chunk}}
 		sctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		err := f.m.opts.Client.ShipLogs(sctx, batch)
 		cancel()
-		if err != nil {
-			return err
-		}
 
 		f.mu.Lock()
-		f.pending = f.pending[n:]
-		f.cur.Seq = seq
-		saved := cursor{Time: lines[len(lines)-1].Time, Seq: seq}
+		if err != nil {
+			if len(f.pending) >= maxBuffered {
+				f.dropped += len(chunk.Lines)
+				f.inflight = nil
+			}
+			f.mu.Unlock()
+			return err
+		}
+		f.inflight = nil
+		f.shipped = after(f.shipped, chunk)
+		saved := f.shipped
 		f.mu.Unlock()
 		f.save(saved)
 	}
 }
 
-func (f *follower) save(c cursor) {
-	if f.memory {
-		return
+// nextBatch is the batch in flight, else a new one from the buffer (nil:
+// nothing to ship).
+func (f *follower) nextBatch() *state.LogChunk {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.inflight != nil {
+		return f.inflight
 	}
+	if f.dropped > 0 && len(f.pending) < maxBuffered {
+		f.pending = append(f.pending, state.LogLine{
+			Time: f.m.opts.Now().UTC(), Stream: state.StreamSystem, Step: f.step,
+			Text: fmt.Sprintf("launchroom: %d log lines were dropped (more than %d lines per second, or the dashboard was unreachable)", f.dropped, f.m.opts.Rate),
+		})
+		f.dropped = 0
+	}
+	if len(f.pending) == 0 {
+		return nil
+	}
+	n := min(len(f.pending), batchLines)
+	seq := max(f.cur.Seq+1, uint64(max(f.m.opts.Now().UnixMicro(), 1))) //nolint:gosec // positive
+	f.cur.Seq = seq
+	f.inflight = &state.LogChunk{
+		Source: state.LogSource{Kind: state.LogSourceWorkload, ID: string(f.id)}, Seq: seq,
+		Lines: append([]state.LogLine(nil), f.pending[:n]...),
+	}
+	f.pending = f.pending[n:]
+	return f.inflight
+}
+
+func (f *follower) save(c cursor) {
 	data, err := json.Marshal(c)
 	if err != nil {
 		return

@@ -14,6 +14,7 @@ use App\Data\Protocol\V1\Tasks\BackupSpec;
 use App\Data\Protocol\V1\Tasks\BuildInputs;
 use App\Data\Protocol\V1\Tasks\BuildSpec;
 use App\Data\Protocol\V1\Tasks\DbExportSpec;
+use App\Data\Protocol\V1\Tasks\DbPasswordSpec;
 use App\Data\Protocol\V1\Tasks\HostKey as HostKeySpec;
 use App\Data\Protocol\V1\Tasks\InventorySource;
 use App\Data\Protocol\V1\Tasks\InventorySpec;
@@ -36,6 +37,7 @@ use App\Exceptions\DomainRuleViolation;
 use App\Exceptions\TaskSealingFailed;
 use App\Models\Backups\BackupDestination;
 use App\Models\DaemonTask;
+use App\Models\Databases\DatabasePasswordRun;
 use App\Models\Deployment;
 use App\Models\RemoteAccess\RemoteAccess;
 use App\Models\Server;
@@ -45,6 +47,8 @@ use App\Models\Team;
 use App\Services\Backups\DestinationSecrets;
 use App\Services\Backups\PointInTimeRecovery;
 use App\Services\Crypto\ProjectKeyring;
+use App\Services\Databases\PasswordVault;
+use App\Services\Databases\RunPasswords;
 use App\Services\Git\GitProviders;
 use App\Support\Crypto\TaskSealer;
 use App\Support\Deployments\EffectiveDeploy;
@@ -70,6 +74,7 @@ final readonly class TaskSecrets
         private GitProviders $providers,
         private DestinationSecrets $destinations,
         private PointInTimeRecovery $pointInTime,
+        private PasswordVault $passwords,
     ) {}
 
     /**
@@ -140,6 +145,18 @@ final readonly class TaskSecrets
                 }
 
                 $spec->runtime->env = $this->sealEnv($server, $task, $this->restoreRuntimeEnv($task, $seal->restoreRuntimeEnv));
+            }
+
+            if ($seal->databasePassword !== null && $spec instanceof DbPasswordSpec) {
+                $run = DatabasePasswordRun::query()->where('team_id', $task->team_id)->where('task_id', $task->id)->whereKey($seal->databasePassword)->first();
+                $passwords = $run instanceof DatabasePasswordRun ? $this->passwords->open($run) : null;
+
+                if (! $passwords instanceof RunPasswords) {
+                    throw new TaskSealingFailed('The password change this task belongs to is no longer waiting for its server.');
+                }
+
+                $spec->password = $this->sealToken($server, $task, 'db_password', $passwords->target);
+                $spec->other = $this->sealToken($server, $task, 'db_password_other', $passwords->other);
             }
         } catch (InvalidArgumentException $e) {
             throw new TaskSealingFailed($e->getMessage());

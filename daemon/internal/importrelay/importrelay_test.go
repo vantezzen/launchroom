@@ -169,8 +169,11 @@ func TestRelay(t *testing.T) {
 	if err != nil || got != "SELECT 1\n" {
 		t.Fatalf("relayed %q, %v", got, err)
 	}
-	if ss.Bytes() == 0 {
-		t.Fatal("no bytes counted")
+	// The relay counts after the write, so the answer can arrive first.
+	for end := time.Now().Add(5 * time.Second); ss.Bytes() == 0; time.Sleep(time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("no bytes counted")
+		}
 	}
 	// Another address of this host: closed before anything is read.
 	if got, err := roundTrip(t, listen, "127.0.0.2"); err == nil && got != "" {

@@ -18,12 +18,12 @@ type Update = App.Data.Broadcasts.DeploymentUpdatedData;
 /** One toast per deployment outcome, however many listeners are mounted. */
 const announced = new Set<string>();
 
-/** Environments whose open canvas shows "Site is live" (D166) instead of the toast. */
+/** Environments whose open canvas shows the first deployment's card (D166, D185) instead of toasts. */
 const momentCanvases = new Map<string, number>();
 
 /**
- * The canvas of this environment is open and shows live moments: a go-live
- * the server marks as one gets no "is live" toast there. Returns the undo.
+ * The canvas of this environment is open and shows the first deployment's
+ * card: what the server marks as on it gets no toasts there. Returns the undo.
  */
 export function showLiveMomentsOn(environmentId: string): () => void {
     momentCanvases.set(
@@ -63,8 +63,8 @@ function deploymentArgs(project: string, event: Update) {
 /**
  * "web is live" with Visit (the site) and Details (the deployment), and
  * "web failed to deploy" with See why. The toast id is the deployment's,
- * so the outcome replaces its progress toast. A first site whose canvas is
- * open shows "Site is live" there instead (D166).
+ * so the outcome replaces its progress toast. A first deployment whose
+ * canvas is open shows on its card there instead (D166, D185).
  */
 function announceOutcome(project: string, name: string, event: Update) {
     const key = `${event.deploymentId}:${event.status}`;
@@ -78,9 +78,8 @@ function announceOutcome(project: string, name: string, event: Update) {
     // Never "is live" when the store already knows better (D108): a late
     // event after the container crashed or the service was stopped.
     if (
-        event.status === 'active' &&
-        ((event.liveMoment && momentCanvases.has(event.environmentId)) ||
-            storeContradictsLive(event))
+        shownOnCanvas(event) ||
+        (event.status === 'active' && storeContradictsLive(event))
     ) {
         toast.dismiss(event.deploymentId);
 
@@ -122,6 +121,10 @@ function announceOutcome(project: string, name: string, event: Update) {
             cancel: undefined,
         });
     }
+}
+
+function shownOnCanvas(event: Update): boolean {
+    return event.liveMoment && momentCanvases.has(event.environmentId);
 }
 
 function storeContradictsLive(event: Update): boolean {
@@ -294,7 +297,11 @@ export function MyDeployToasts() {
             return;
         }
 
-        if (event.status === 'cancelled' || event.status === 'superseded') {
+        if (
+            event.status === 'cancelled' ||
+            event.status === 'superseded' ||
+            shownOnCanvas(event)
+        ) {
             toast.dismiss(event.deploymentId);
 
             return;

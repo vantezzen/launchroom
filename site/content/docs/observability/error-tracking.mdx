@@ -1,0 +1,224 @@
+---
+title: Track errors with GlitchTip
+description: Run GlitchTip on your own server from a template and send it the errors of your Next.js, Laravel and Node.js apps with the Sentry SDKs.
+---
+
+[Logs](/docs/observability/logs) show every line your app writes. An error tracker groups errors into issues, keeps the stack trace of each and tells you about new ones. [GlitchTip](https://glitchtip.com) is an open-source error tracker that works with the Sentry SDKs. launchroom has a template for it.
+
+If you use Sentry's own service, skip to [Connect your app](#connect-your-app) and pick **Sentry** instead of GlitchTip.
+
+## Install GlitchTip
+
+<Steps>
+<Step>
+### Deploy the template
+
+Open **New project → All templates**, pick **GlitchTip** and enter a domain, for example `errors.example.com`. The domain is part of the address your apps report to, so set it now if you have one. Choose **Create and deploy**.
+
+The template runs GlitchTip and a managed PostgreSQL database, each with up to 512 MB of memory.
+</Step>
+<Step>
+### Register the first account
+
+Open GlitchTip's address as soon as it is live and register. Until the first account exists, anyone who knows the address can create it. After that, registration is closed.
+</Step>
+<Step>
+### Create an organization and a project
+
+GlitchTip asks for an organization first. Then create a project for your app and a team that gets its notifications. The project's **Issues** page shows its **DSN**, the address the app reports to. You find it again in the project's settings.
+</Step>
+</Steps>
+
+GlitchTip and its database are ordinary services, with [backups](/docs/databases/backups) and [updates](/docs/projects/keep-apps-up-to-date) like the others.
+
+## Connect your app
+
+On the canvas of your app's project:
+
+1. Choose **Add → External service**, search for GlitchTip and paste the DSN.
+2. Connect the app to the new node. The app gets `SENTRY_DSN` and `NEXT_PUBLIC_SENTRY_DSN`. With **Laravel names** it gets `SENTRY_LARAVEL_DSN`.
+3. Add the SDK as described below and deploy.
+
+Several apps can share one DSN. If you want separate issue lists, create a GlitchTip project per app and add a node for each. Values are kept per environment, so you can give staging its own DSN or leave it out.
+
+A DSN is not a secret: with browser error tracking it is part of the page. It only allows sending events.
+
+## Set up the SDK
+
+The examples report errors and 1% of requests as performance data. Leave `tracesSampleRate` out to send errors only. Each request you trace takes space in GlitchTip's database.
+
+<Tabs items={['Next.js', 'Laravel', 'Node.js']}>
+<Tab value="Next.js">
+
+For Next.js 15 or newer with the App Router.
+
+```sh
+npm install @sentry/nextjs
+```
+
+Create these files next to your `app` folder:
+
+```ts title="instrumentation-client.ts"
+import * as Sentry from '@sentry/nextjs';
+
+Sentry.init({
+  dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
+  tracesSampleRate: 0.01,
+});
+
+export const onRouterTransitionStart = Sentry.captureRouterTransitionStart;
+```
+
+```ts title="sentry.server.config.ts"
+import * as Sentry from '@sentry/nextjs';
+
+Sentry.init({
+  dsn: process.env.SENTRY_DSN,
+  environment: process.env.LAUNCHROOM_ENVIRONMENT,
+  tracesSampleRate: 0.01,
+});
+```
+
+```ts title="instrumentation.ts"
+import * as Sentry from '@sentry/nextjs';
+
+export async function register() {
+  if (process.env.NEXT_RUNTIME === 'nodejs') {
+    await import('./sentry.server.config');
+  }
+}
+
+export const onRequestError = Sentry.captureRequestError;
+```
+
+Wrap your configuration:
+
+```ts title="next.config.ts"
+import type { NextConfig } from 'next';
+import { withSentryConfig } from '@sentry/nextjs/config';
+
+const nextConfig: NextConfig = {
+  // your configuration
+};
+
+export default withSentryConfig(nextConfig, { silent: !process.env.CI });
+```
+
+To report errors while React renders, add an `app/global-error.tsx` that calls `Sentry.captureException(error)`. Sentry's [manual setup](https://docs.sentry.io/platforms/javascript/guides/nextjs/manual-setup/) has the file, and the steps for the Pages Router and the Edge runtime.
+
+`NEXT_PUBLIC_SENTRY_DSN` is built into the browser code, so a changed DSN needs a new build. launchroom rebuilds the app when you deploy the change.
+
+**Readable browser stack traces** need source maps. In GlitchTip, create a token under **Profile → Auth Tokens**, add it to the app as the secret `SENTRY_AUTH_TOKEN` and name your GlitchTip in the configuration:
+
+```ts title="next.config.ts"
+export default withSentryConfig(nextConfig, {
+  org: 'your-organization',
+  project: 'your-project',
+  sentryUrl: 'https://errors.example.com',
+  authToken: process.env.SENTRY_AUTH_TOKEN,
+  silent: !process.env.CI,
+});
+```
+
+</Tab>
+<Tab value="Laravel">
+
+For Laravel 11 or newer.
+
+```sh
+composer require sentry/sentry-laravel
+```
+
+Report unhandled exceptions in `bootstrap/app.php`:
+
+```php title="bootstrap/app.php"
+use Sentry\Laravel\Integration;
+
+->withExceptions(function (Exceptions $exceptions) {
+    Integration::handles($exceptions);
+})
+```
+
+The package reads `SENTRY_LARAVEL_DSN` from the connection. For performance data, add `SENTRY_TRACES_SAMPLE_RATE=0.01` to the app's variables. Events carry the name in `APP_ENV` as their environment.
+
+To test it, run `php artisan sentry:test` in the service's **Console**.
+
+</Tab>
+<Tab value="Node.js">
+
+```sh
+npm install @sentry/node
+```
+
+```js title="instrument.mjs"
+import * as Sentry from '@sentry/node';
+
+Sentry.init({
+  dsn: process.env.SENTRY_DSN,
+  environment: process.env.LAUNCHROOM_ENVIRONMENT,
+  tracesSampleRate: 0.01,
+});
+```
+
+Load the file before your app, in the `start` script or the service's start command:
+
+```json title="package.json"
+{
+  "scripts": {
+    "start": "node --import ./instrument.mjs server.js"
+  }
+}
+```
+
+The SDK reports uncaught errors and errors from Express routes. For other frameworks, see Sentry's [Node.js guide](https://docs.sentry.io/platforms/javascript/guides/node/).
+
+</Tab>
+</Tabs>
+
+GlitchTip lists [setup for other languages](https://glitchtip.com/sdkdocs). Anything a Sentry SDK supports beyond errors, performance data and logs, such as session replays, isn't stored by GlitchTip.
+
+<Callout type="info" title="Personal data in events">
+The JavaScript SDKs send the visitor's IP address, request bodies and query parameters by default. The `dataCollection` option in `Sentry.init` turns off what you don't need, for example `dataCollection: { userInfo: false }`.
+</Callout>
+
+## Get notified about errors
+
+In GlitchTip, open **Projects**, choose the settings of your project and create an alert under **Project Alerts**. Alerts can go to Slack, Discord or a webhook without any more setup.
+
+For email, GlitchTip needs a provider of its own. launchroom's [email settings](/docs/operations/email) are for launchroom's mail and aren't shared with apps.
+
+1. On GlitchTip's canvas, choose **Add → External service** and pick your email provider.
+2. Under **Connect it to…**, pick GlitchTip. It gets the SMTP names, among them `EMAIL_URL` and `DEFAULT_FROM_EMAIL`.
+3. Deploy.
+
+If your hosting provider blocks port 587, use a provider that also listens on another port. Resend does on 2587: pick **SMTP server** instead of Resend, with host `smtp.resend.com`, port `2587`, username `resend` and an API key as the password.
+
+launchroom's own [alerts](/docs/observability/alerts) cover the other side: failed deploys, crashing services, servers and backups.
+
+## Add people
+
+GlitchTip only invites people who already have an account while registration is closed. To add someone:
+
+1. Set `ENABLE_USER_REGISTRATION` to `True` on the GlitchTip service and deploy.
+2. Ask them to register, then invite them to your organization.
+3. Set it back to `False` and deploy.
+
+While it is open, anyone with the address can register. They see nothing of your organization until you add them.
+
+## Storage and size
+
+GlitchTip deletes errors, performance data and logs after 90 days. Set `GLITCHTIP_RETENTION_DAYS` on the service for another period. GlitchTip's guide expects about 30 GB of disk for a million events a month.
+
+The template keeps GlitchTip's queue and cache in PostgreSQL. For a busy instance, add a Valkey database to the project and set `VALKEY_URL` to `${{valkey.REDIS_URL}}`.
+
+## Events don't arrive
+
+- **Check the DSN.** It has to start with the address you open GlitchTip at. If you changed GlitchTip's domain, copy the DSN again and update the node.
+- **Look for blocked requests.** Ad blockers stop many browser events. Server errors aren't affected.
+- **Look at the app's [logs](/docs/observability/logs).** Set `debug: true` in `Sentry.init` to see what the SDK sends.
+
+<Cards>
+  <Card title="External services" href="/docs/projects/external-services" description="Values per environment, connections and previews." />
+  <Card title="Logs" href="/docs/observability/logs" description="Everything your services write, with search and live view." />
+  <Card title="Alerts" href="/docs/observability/alerts" description="Failed deploys, crashing services, servers and backups." />
+</Cards>

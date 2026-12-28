@@ -413,3 +413,46 @@ func TestDefaultPortAndVersions(t *testing.T) {
 		}
 	}
 }
+
+func TestStaticFunctionsWarning(t *testing.T) {
+	spa := Info{Provider: "node", Metadata: map[string]string{"nodeIsSPA": "true", "nodeRuntime": "vite"}}
+	handler := "export default async function handler(req, res) { res.json({}) }"
+	cases := map[string]struct {
+		files map[string]string
+		info  Info
+		want  string // part of the message; empty: no warning
+	}{
+		"vercel handler":        {map[string]string{"api/contact.ts": handler}, spa, "here: api/contact.ts."},
+		"arrow handler":         {map[string]string{"api/contact.js": "module.exports = async (req, res) => {}"}, spa, "api/contact.js"},
+		"named handler":         {map[string]string{"api/a.ts": "const run = async (request: Request) => new Response()\nexport default run\n"}, spa, "api/a.ts"},
+		"web handlers":          {map[string]string{"api/a.ts": "export async function GET() { return Response.json({}) }", "api/b.ts": "export const POST = () => new Response()"}, spa, "api/a.ts and api/b.ts."},
+		"express":               {map[string]string{"api/index.js": "import express from 'express'\nconst app = express()\nexport default app"}, spa, "api/index.js"},
+		"python":                {map[string]string{"api/main.py": "from http.server import BaseHTTPRequestHandler"}, spa, "api/main.py"},
+		"netlify":               {map[string]string{"netlify/functions/hello.mts": "export default () => new Response()", "netlify/functions/a.js": "exports.handler = async () => {}", "netlify/functions/z.js": ""}, spa, "a.js and 2 more"},
+		"supabase":              {map[string]string{"supabase/functions/hello/index.ts": "Deno.serve(() => new Response())"}, spa, "on Supabase"},
+		"plain html":            {map[string]string{"api/contact.js": handler}, Info{Provider: "staticfile"}, "api/contact.js"},
+		"frontend client":       {map[string]string{"api/client.ts": "import axios from 'axios'\nexport default axios.create({ baseURL: '/api' })", "api/users.ts": "export const getUsers = (request: UserQuery) => fetch('/users')\nexport default getUser\n", "api/index.ts": "export * from './users'"}, spa, ""},
+		"tests and helpers":     {map[string]string{"api/_lib/db.ts": handler, "api/_auth.ts": handler, "api/contact.test.ts": handler, "api/types.d.ts": "export const GET: string", "api/spec.json": "{}"}, spa, ""},
+		"supabase without code": {map[string]string{"supabase/migrations/1.sql": "", "supabase/functions/deno.json": "{}"}, spa, ""},
+		"server framework":      {map[string]string{"api/contact.ts": handler}, Info{Provider: "node", Metadata: map[string]string{"nodeRuntime": "node"}}, ""},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			fsys := fstest.MapFS{"package.json": {Data: []byte(`{"dependencies":{"vite":"^7"},"scripts":{"start":"node server.js"}}`)}}
+			for file, src := range c.files {
+				fsys[file] = &fstest.MapFile{Data: []byte(src)}
+			}
+			got := ""
+			if r, ok := Resolve(Gather(fsys, nil), c.info, "", nil); ok {
+				for _, w := range r.Warnings {
+					if string(w.Code) == "functions-not-run" {
+						got = string(w.Message)
+					}
+				}
+			}
+			if (c.want == "") != (got == "") || !strings.Contains(got, c.want) {
+				t.Fatalf("want %q in %q", c.want, got)
+			}
+		})
+	}
+}

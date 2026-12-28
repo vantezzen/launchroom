@@ -141,6 +141,20 @@ To change the access later, disconnect launchroom in the app and connect it agai
 The server also offers ready-made prompts your editor may list: **Debug a failed deploy**, **Ship this branch** and
 **Investigate a request**.
 
+## Add the launchroom skill
+
+The MCP server gives your agent the tools. The skill tells it how to use them: how to set up a first server, prepare an
+app, read a failed deploy, and which steps to leave to you, such as entering secrets. It also works with the CLI alone.
+
+Run this in your project folder. It needs Node.js and works with Claude Code, Cursor, Codex and other agents:
+
+```sh
+npx skills add vantezzen/launchroom
+```
+
+Then ask for what you need, for example "Deploy this app on my VPS". To read the skill before you install it, open
+[skills/launchroom](https://github.com/vantezzen/launchroom/tree/main/skills/launchroom) on GitHub.
+
 ## What the agent gets
 
 | Tool | What it does |

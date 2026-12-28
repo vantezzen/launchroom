@@ -10,7 +10,7 @@ use Tests\Support\GitHubFake;
 
 /*
 | The GitHub round trips return where they started (docs/08): an
-| allow-listed key (`git`, `onboarding`), never a URL; onboarding only for
+| allow-listed key (`git`, `onboarding`, `new-project`), never a URL; onboarding only for
 | someone with a Get started checklist (U06).
 */
 
@@ -62,6 +62,20 @@ test('connecting GitHub from onboarding comes back to onboarding', function (): 
         ->where('onboarding.githubInstallUrl', 'https://github.com/apps/launchroom-abc/installations/new?state=onboarding'));
 });
 
+test('connecting GitHub from New project posts the manifest there and comes back', function (): void {
+    $this->actingAs($this->owner)
+        ->post(route('git.github.manifest.store'), ['returnTo' => 'new-project'])
+        ->assertRedirect(route('projects.import'));
+
+    $this->get(route('projects.import'))->assertInertia(fn ($page) => $page
+        ->component('projects/new')
+        ->where('githubManifest.action', fn (string $action): bool => str_starts_with($action, 'https://github.com/settings/apps/new?state=')));
+    $this->get(route('projects.import'))->assertInertia(fn ($page) => $page->where('githubManifest', null)->where('installUrl', null));
+
+    GitHubFake::app($this->team);
+    $this->get(route('projects.import'))->assertInertia(fn ($page) => $page->where('installUrl', fn (string $url): bool => str_ends_with($url, '/installations/new?state=new-project')));
+});
+
 test('unknown or external return targets fall back to Settings → Git', function (string $returnTo): void {
     $this->actingAs($this->owner)
         ->post(route('git.github.manifest.store'), ['returnTo' => $returnTo])
@@ -106,6 +120,7 @@ test('installing the app returns to the step that sent the user to GitHub', func
         ->assertSessionHasErrors('github');
 })->with([
     'onboarding' => ['onboarding', 'onboarding.show'],
+    'new project' => ['new-project', 'projects.import'],
     'settings' => ['git', 'git.edit'],
     'external' => ['https://evil.example', 'git.edit'],
     'none' => ['', 'git.edit'],

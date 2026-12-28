@@ -25,7 +25,7 @@ final class DeploymentTitles
      */
     public static function forChanges(array $items, bool $first): ?string
     {
-        if ($first || array_any($items, static fn (ChangeItem $item): bool => $item->kind === ChangeKind::Added && substr_count($item->path, '.') === 1)) {
+        if ($first || array_any($items, static fn (ChangeItem $item): bool => self::isNewService($item))) {
             return 'First deploy';
         }
 
@@ -33,8 +33,13 @@ final class DeploymentTitles
             return null;
         }
 
+        // A connection brings its variables and drivers along: it is one change.
+        if (array_any($items, static fn (ChangeItem $item): bool => str_starts_with($item->path, 'connections.'))) {
+            $items = array_values(array_filter($items, static fn (ChangeItem $item): bool => ! str_contains($item->path, '.connectionVariables.') && ! str_ends_with($item->path, '.phpExtensions')));
+        }
+
         if (count($items) === 1) {
-            return mb_substr(self::one($items[0]), 0, self::MAX);
+            return mb_substr(self::label($items[0]), 0, self::MAX);
         }
 
         $summary = ChangeTally::summary($items);
@@ -42,11 +47,17 @@ final class DeploymentTitles
         return $summary === null ? null : "{$summary} changed";
     }
 
+    /** `services.{id}` alone; `connections.{id}` belongs to a service that was there before. */
+    private static function isNewService(ChangeItem $item): bool
+    {
+        return $item->kind === ChangeKind::Added && str_starts_with($item->path, 'services.') && substr_count($item->path, '.') === 1;
+    }
+
     /**
      * One item's label without the service ("web: variable GREETING added"
      * → "GREETING added", "web: startCommand" → "Start command changed").
      */
-    private static function one(ChangeItem $item): string
+    public static function label(ChangeItem $item): string
     {
         if (str_ends_with($item->path, '.enabled')) {
             return 'Turned on';

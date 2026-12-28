@@ -7,11 +7,13 @@ use App\Actions\Metrics\RollupMetrics;
 use App\Data\Audit\AuditActor;
 use App\Data\Protocol\V1\EnrollRequest;
 use App\Data\Servers\HostFactsData;
+use App\Enums\DaemonFeature;
 use App\Enums\ServerRole;
 use App\Enums\TeamRole;
 use App\Events\Broadcasts\ServerMetricsUpdated;
 use App\Models\Placement;
 use App\Models\Server;
+use App\Models\ServiceInstance;
 use App\Models\Team;
 use App\Support\Servers\DeviceClassifier;
 use Carbon\CarbonImmutable;
@@ -96,6 +98,36 @@ test('build CPU is reported separately from service usage', function (): void {
         ->getJson(route('servers.metrics.show', $this->server))->assertOk()
         ->assertJsonPath('current.buildCpuCores', 0.5);
     expect(DB::table('workload_metric_samples')->count())->toBe(0);
+});
+
+test('connections of a database are stored, rolled up by their maximum and shown with the limit', function (): void {
+    $postgres = Projects::postgres($this->project);
+    resolve(DeployEnvironment::class)->handle($this->project->production()->sole(), null, AuditActor::system());
+    $instance = ServiceInstance::query()->where('service_id', $postgres->id)->sole();
+    $workload = Placement::query()->where('service_instance_id', $instance->id)->sole();
+    $sample = static fn (string $at, array $fields): array => ['workload' => $workload->workload_id, 'at' => $at, 'cpuCores' => 0.1, 'memMb' => 90, ...$fields];
+    $body = metricsReport($this->server, [], [
+        $sample('2026-10-20T11:50:00Z', ['connections' => 12, 'maxConnections' => 100]),
+        $sample('2026-10-20T11:51:00Z', ['connections' => 85, 'maxConnections' => 100]),
+        $sample('2026-10-20T11:52:00Z', ['connections' => 7]),
+        $sample('2026-10-20T11:59:00Z', ['connections' => 20, 'maxConnections' => 100]),
+    ]);
+    $this->daemon->send($this, 'POST', '/daemon/v1/reports', $body)->assertNoContent();
+    resolve(RollupMetrics::class)->handle(CarbonImmutable::now());
+
+    $rows = DB::table('workload_metric_samples')->where('workload_id', $workload->workload_id);
+    expect((clone $rows)->where('resolution', 1)->orderBy('at')->pluck('connections')->all())->toBe([12, 85, null, 20])
+        ->and((clone $rows)->where('resolution', 10)->max('connections'))->toBe(85);
+
+    $show = fn () => $this->actingAs(memberOf($this->team, TeamRole::Viewer))
+        ->getJson(route('projects.metrics', [$this->project, 'range' => '1h', 'environment' => $this->project->production()->sole()->public_id, 'service' => $postgres->public_id]))->assertOk();
+    $workload->forceFill(['phase' => 'healthy'])->save();
+    $instance->forceFill(['active_deployment_id' => $workload->deployment_id])->save();
+
+    $show()->assertJsonPath('services.0.connections.peak', 85)->assertJsonPath('services.0.connections.current', 20)
+        ->assertJsonPath('services.0.connections.limit', 100)->assertJsonPath('services.0.connections.updateServer', $this->server->name);
+    $this->server->refresh()->forceFill(['daemon_features' => [DaemonFeature::DbConnections->value]])->save();
+    $show()->assertJsonPath('services.0.connections.updateServer', null);
 });
 
 test('odd metric samples are dropped without failing the report', function (): void {

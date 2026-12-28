@@ -1,6 +1,8 @@
 import {
     ArrowRightLeft,
     BellRing,
+    Braces,
+    Cable,
     CircleArrowUp,
     Clock,
     Copy,
@@ -9,19 +11,24 @@ import {
     FolderPlus,
     FolderX,
     Gauge,
+    Globe,
     HardDrive,
     HeartPulse,
     History,
+    Layers,
     LifeBuoy,
     LockKeyhole,
     Moon,
     PackagePlus,
+    Pencil,
+    Power,
     RefreshCw,
     Rocket,
     RotateCw,
     Server,
     ShieldAlert,
     ShieldOff,
+    Trash2,
     UserPlus,
     Undo2,
 } from 'lucide-react';
@@ -32,6 +39,7 @@ type Entry = App.Data.Activity.ActivityEntryData;
 /** The feed's filters, as the page gets them back. */
 export type Filters = {
     project: string | null;
+    person?: string | null;
     kind: string | null;
     state?: string | null;
     limit?: number;
@@ -47,13 +55,16 @@ const icons: Record<string, LucideIcon> = {
     service: PackagePlus,
     copy: DatabaseBackup,
     project: FolderPlus,
+    environment: Layers,
+    variable: Braces,
+    domain: Globe,
     server: Server,
     member: UserPlus,
     alert: BellRing,
     recovery: RotateCw,
 };
 
-/** Alerts and service rows say what they're about (`topic`, TeamActivity). */
+/** Alerts and changes say what they're about (`topic`, TeamActivity). */
 const topicIcons: Record<string, LucideIcon> = {
     deploy: Rocket,
     health: HeartPulse,
@@ -71,6 +82,11 @@ const topicIcons: Record<string, LucideIcon> = {
     hibernation: Moon,
     closed: FolderX,
     recovery: RotateCw,
+    removed: Trash2,
+    edited: Pencil,
+    connection: Cable,
+    protection: LockKeyhole,
+    power: Power,
 };
 
 export function entryIcon(entry: Entry): LucideIcon {

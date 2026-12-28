@@ -57,8 +57,6 @@ final readonly class UpdatesPage
 
         $check = $this->releases->cached();
         $destination = BackupDestination::forInstance();
-        $settings = InstanceSettings::current();
-        [$windowStart, $windowEnd] = $this->window->hours();
         $available = $check->available;
         $latestBackup = $destination instanceof BackupDestination ? $this->backups->latest($destination) : null;
         $runningBackup = $destination instanceof BackupDestination ? $this->backups->running($destination) : null;
@@ -78,14 +76,7 @@ final readonly class UpdatesPage
                 ? $servers->filter(static fn (Server $server): bool => ! $server->is_control_plane && $server->daemon_version !== null && Semver::newer($available->version, $server->daemon_version))->count()
                 : 0,
             'history' => array_values($history->map(static fn (ControlPlaneUpdate $update): ControlPlaneUpdateData => ControlPlaneUpdateData::fromUpdate($update))->all()),
-            'preferences' => new UpdatePreferencesData(
-                channel: $this->releases->channel(),
-                autoUpdate: $settings->auto_update,
-                canAutoUpdate: $destination instanceof BackupDestination,
-                windowStart: $windowStart,
-                windowEnd: $windowEnd,
-                timezone: $this->window->timezone()->getName(),
-            ),
+            'preferences' => $this->preferences(),
             'controlPlaneUpdate' => $controlPlane === null ? null : ControlPlaneUpdateData::fromUpdate($controlPlane),
             'fleetUpdate' => $fleet === null ? null : FleetUpdateData::fromUpdate($fleet),
             'servers' => array_values($servers->map(static fn (Server $server): FleetServerData => FleetServerData::fromServer($server, $version))->all()),
@@ -93,5 +84,19 @@ final readonly class UpdatesPage
             'fleetUpdatable' => is_string($daemonImage) && ImageReference::isDigestPinned($daemonImage) && ! str_ends_with($version, '-dev'),
             'running' => $running,
         ];
+    }
+
+    public function preferences(): UpdatePreferencesData
+    {
+        [$windowStart, $windowEnd] = $this->window->hours();
+
+        return new UpdatePreferencesData(
+            channel: $this->releases->channel(),
+            autoUpdate: InstanceSettings::current()->auto_update,
+            canAutoUpdate: BackupDestination::forInstance() instanceof BackupDestination,
+            windowStart: $windowStart,
+            windowEnd: $windowEnd,
+            timezone: $this->window->timezone()->getName(),
+        );
     }
 }

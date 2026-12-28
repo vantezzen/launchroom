@@ -11,6 +11,10 @@ website: https://www.metabase.com
 license: AGPL-3.0
 repositories:
     - https://github.com/metabase/metabase
+firstStep:
+    title: Create your admin account
+    text: Metabase starts its setup on the first visit. The account you create there is the admin.
+    open: /
 inputs:
     - id: domain
       label: Domain

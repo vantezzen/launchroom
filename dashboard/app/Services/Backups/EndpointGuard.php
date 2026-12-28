@@ -6,6 +6,7 @@ namespace App\Services\Backups;
 
 use App\Contracts\DnsResolver;
 use App\Exceptions\DomainRuleViolation;
+use App\Models\Backups\BackupDestination;
 use App\Services\Http\Exceptions\UnsafeUrl;
 use App\Services\Http\UrlGuard;
 use App\Support\Network\IpClassifier;
@@ -18,11 +19,14 @@ use App\Support\S3\S3Location;
  * restic, not our HTTP client, talks to the endpoint, so the SafeHttpClient
  * IP pin can't apply. What we can and do enforce: the endpoint grammar
  * ({@see S3Location}), https only, and that the host resolves to public addresses only (every
- * record). Only instance owners may allow a LAN/mesh endpoint and plain
- * http per destination (audited, docs/09 R5); even then loopback,
- * link-local/metadata and the control plane's own services are refused.
- * Daemons additionally refuse plain http unless the host is in their local
- * LR_BACKUP_INSECURE_HOSTS.
+ * record). Only instance owners may allow a LAN/mesh endpoint (audited,
+ * docs/09 R5); even then loopback, link-local/metadata and the control
+ * plane's own services are refused. The override also allows plain http for
+ * storage the control plane or an app connects to itself (registry,
+ * external buckets), never for a backup destination
+ * ({@see self::checkDestination}): launchroomd refuses plain http unless the
+ * host is in its local LR_BACKUP_INSECURE_HOSTS, a dev-only setting that
+ * installs don't pass on.
  *
  * Residual risk (documented in docs/14 §3): DNS could change between this
  * check and restic's own lookup. The check is repeated before every
@@ -52,7 +56,7 @@ final readonly class EndpointGuard
         }
 
         if (! str_starts_with($endpoint, 'https://')) {
-            throw DomainRuleViolation::on('endpoint', 'The endpoint must use https. Only an instance owner can allow plain http for a destination on a private network.');
+            throw DomainRuleViolation::on('endpoint', 'The endpoint must use https.');
         }
 
         try {
@@ -62,6 +66,23 @@ final readonly class EndpointGuard
         }
 
         return $endpoint;
+    }
+
+    /**
+     * check() for a backup destination, which servers connect to: https,
+     * also with the private-network override.
+     *
+     * @throws DomainRuleViolation
+     */
+    public function checkDestination(string $endpoint, bool $allowPrivateNetwork): string
+    {
+        $endpoint = S3Location::endpoint($endpoint);
+
+        if (BackupDestination::needsHttps($endpoint)) {
+            throw DomainRuleViolation::on('endpoint', BackupDestination::NEEDS_HTTPS);
+        }
+
+        return $this->check($endpoint, $allowPrivateNetwork);
     }
 
     /**

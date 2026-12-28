@@ -10,6 +10,7 @@ use App\Actions\Deployments\ProvideRequiredSecrets;
 use App\Actions\Deployments\RedeployService;
 use App\Actions\Deployments\RollbackDeployment;
 use App\Actions\Deployments\SkipDeploymentChecks;
+use App\Actions\Deployments\UndoSettingsChange;
 use App\Data\Api\RedeployInput;
 use App\Data\Deployments\DeploymentDetailData;
 use App\Data\Deployments\DeploymentImpactData;
@@ -81,7 +82,7 @@ final class DeploymentController extends Controller
         RouteScope::deployment($project, $environment, $deployment);
         Gate::authorize('rollback', $deployment);
 
-        return response()->json(['items' => $preview->for($deployment)]);
+        return response()->json($preview->for($deployment));
     }
 
     public function redeploy(Request $request, Project $project, Environment $environment, Deployment $deployment, RedeployInput $input, #[CurrentUser] User $user, RedeployService $redeploy): RedirectResponse
@@ -121,6 +122,31 @@ final class DeploymentController extends Controller
         }
 
         Toast::success($data->action === FailureFixAction::ShortGap ? 'Deploying. The current copy stops first, a few seconds offline.' : 'Fix staged and deploying.');
+
+        return to_route('deployments.show', [$project->public_id, $environment->public_id, $created->public_id]);
+    }
+
+    /**
+     * "Undo this change" on a deployment that failed after a settings
+     * change (D176): deploys the live version's settings again, or only
+     * stages them next to other staged changes.
+     */
+    public function undo(Request $request, Project $project, Environment $environment, Deployment $deployment, #[CurrentUser] User $user, UndoSettingsChange $undo): RedirectResponse
+    {
+        RouteScope::deployment($project, $environment, $deployment);
+        $deployment->loadMissing('serviceInstance');
+        Gate::authorize('update', $deployment->serviceInstance);
+        Gate::authorize('deploy', $environment);
+
+        $created = $undo->handle($deployment, $user, $this->auditActor($request, $user));
+
+        if (! $created instanceof Deployment) {
+            Toast::success('Undo staged. Other changes are staged too: review and apply them together.');
+
+            return to_route('staged-changes.show', [$project->public_id, $environment->public_id]);
+        }
+
+        Toast::success('Change undone and deploying.');
 
         return to_route('deployments.show', [$project->public_id, $environment->public_id, $created->public_id]);
     }

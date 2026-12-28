@@ -12,6 +12,10 @@ website: https://plausible.io
 license: AGPL-3.0
 repositories:
     - https://github.com/plausible/analytics
+firstStep:
+    title: Create the first account
+    text: The first visit asks for your account. Later accounts need an invitation.
+    open: /
 inputs:
     - id: domain
       label: Domain

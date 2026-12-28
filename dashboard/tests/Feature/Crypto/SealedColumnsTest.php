@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Contracts\Crypto\SealedRow;
 use App\Enums\Dockerfiles\AiProvider;
 use App\Enums\IngressCredentialPurpose;
+use App\Enums\Mail\MailProvider;
 use App\Enums\Mesh\MeshCredentialPurpose;
 use App\Exceptions\DecryptionFailed;
 use App\Models\Alerts\AlertChannel;
@@ -15,6 +16,7 @@ use App\Models\Dockerfiles\AiProviderSettings;
 use App\Models\Git\GitConnection;
 use App\Models\Git\GitHubApp;
 use App\Models\IngressCredential;
+use App\Models\Mail\MailSettings;
 use App\Models\Mesh\MeshCredential;
 use App\Models\Project;
 use App\Models\ProjectKey;
@@ -59,6 +61,7 @@ dataset('stored formats', fn (): array => [
     'ingress credential' => [fn () => new IngressCredential()->forceFill(['purpose' => IngressCredentialPurpose::cases()[0]]), 'ingress_credential:'.IngressCredentialPurpose::cases()[0]->value, ['ciphertext' => 'ingress_credential|'.IngressCredentialPurpose::cases()[0]->value]],
     'mesh credential' => [fn () => new MeshCredential()->forceFill(['scope' => 'server:4', 'purpose' => MeshCredentialPurpose::cases()[0]]), 'mesh_credential:server:4:'.MeshCredentialPurpose::cases()[0]->value, ['ciphertext' => 'mesh_credential|server:4|'.MeshCredentialPurpose::cases()[0]->value]],
     'registry storage' => [fn (): RegistryStorage => new RegistryStorage, 'registry_storage:instance', ['credentials' => 'registry_storage|instance|credentials']],
+    'mail settings' => [fn () => new MailSettings()->forceFill(['provider' => MailProvider::Resend]), 'mail_settings:resend', ['secrets' => 'mail_settings|resend|secrets']],
     'data transfer' => [fn () => new DataTransfer()->forceFill(['public_id' => 'dtr_X']), 'transfer:dtr_X', []],
     'project key' => [fn () => new ProjectKey()->setRelation('project', new Project()->forceFill(['public_id' => 'prj_X'])), 'project:prj_X', []],
 ]);

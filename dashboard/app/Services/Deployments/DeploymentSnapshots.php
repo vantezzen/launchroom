@@ -7,6 +7,7 @@ namespace App\Services\Deployments;
 use App\Models\Deployment;
 use App\Models\Project;
 use App\Services\Crypto\ProjectKeyring;
+use App\Services\Databases\PasswordEnv;
 use App\Support\Variables\DeploymentSystemEnv;
 use SensitiveParameter;
 
@@ -19,6 +20,7 @@ final readonly class DeploymentSnapshots
 {
     public function __construct(
         private ProjectKeyring $keyring,
+        private PasswordEnv $databasePasswords,
     ) {}
 
     /**
@@ -33,12 +35,15 @@ final readonly class DeploymentSnapshots
 
     /**
      * $source's environment without its own system variables, to run again
-     * under another deployment.
+     * under another deployment. Database passwords that were changed since
+     * (D180) are the current ones.
      *
      * @return array<string, string>
      */
     public function carried(Project $project, Deployment $source): array
     {
-        return DeploymentSystemEnv::strip($this->keyring->decryptSnapshot($project, $source->public_id, (string) $source->env_snapshot));
+        $env = DeploymentSystemEnv::strip($this->keyring->decryptSnapshot($project, $source->public_id, (string) $source->env_snapshot));
+
+        return $this->databasePasswords->current($project, $source, $env);
     }
 }

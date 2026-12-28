@@ -164,10 +164,10 @@ export const deployPages: SeoPage[] = [
             {
                 title: 'ISR, caching and images',
                 points: [
-                    'ISR and `revalidateTag` keep their cache per replica. Settings → Scaling warns when you set more than one replica',
-                    'With several replicas, configure a shared cache handler, for example with Redis, or stay on one replica. A `cacheHandler` in `next.config` is kept',
+                    'With one replica, ISR and `revalidateTag` use the cache in the container',
+                    'When you set more than one replica, launchroom adds a small Valkey cache that all replicas share, from Next.js 15.4. A `cacheHandler` in `next.config` is kept',
                     'Image optimization runs in the standalone server. On Next.js 14, add `sharp` to your dependencies; the plan warns when it is missing',
-                    'Static assets are served by the Next.js server itself',
+                    'The edge server serves the files under `/_next/static` and keeps those of earlier versions, so open pages keep working after a deploy',
                 ],
             },
             {
@@ -210,7 +210,7 @@ export const deployPages: SeoPage[] = [
             },
             {
                 q: 'Does ISR work with several replicas?',
-                a: 'Each replica keeps its own ISR cache, so replicas can serve different versions of a page until they revalidate. Configure a shared cache handler or run one replica.',
+                a: 'Yes, from Next.js 15.4. launchroom adds a shared cache when you set more than one replica, so `revalidateTag` on one replica takes effect on all. Older versions need your own cache handler or one replica.',
             },
             {
                 q: 'Can I use the adapter outside launchroom?',
@@ -218,7 +218,7 @@ export const deployPages: SeoPage[] = [
             },
             {
                 q: 'What changes compared with Vercel?',
-                a: 'The Next.js server runs in a container on your server. Static assets come from that server, and the ISR cache lives in each replica. In return you get previews, managed databases and rollbacks on hardware you control.',
+                a: 'The Next.js server runs in a container on your server. Hashed files come from your edge server, and there is no worldwide network unless you put one in front. In return you get previews, managed databases and rollbacks on hardware you control.',
             },
         ],
         docs: [
@@ -838,7 +838,7 @@ export const deployPages: SeoPage[] = [
             'Deploy Vite, React and Create React App single-page apps from git to your own server with launchroom: cache headers, index.html fallback and HTTPS.',
         label: 'Vite and static sites',
         title: 'Deploy a Vite or React app on your own server.',
-        lead: 'Connect a repository and launchroom builds your single-page app and serves the output with Caddy. Hashed assets get long cache headers, client-side routes fall back to `index.html`, and no Node server runs at runtime.',
+        lead: 'Connect a repository and launchroom builds your single-page app and serves the files from your edge server, without a container. Hashed assets get long cache headers, client-side routes fall back to `index.html`, and no Node server runs at runtime.',
         visual: { kind: 'connect' },
         facts: [
             {
@@ -859,7 +859,7 @@ export const deployPages: SeoPage[] = [
                 title: 'What launchroom sets up',
                 points: [
                     'Detects single-page apps from Vite, Create React App, Angular without server rendering, static Astro and Next.js exports',
-                    'Builds with Railpack, then serves the output folder with Caddy on port 8080',
+                    'Builds with Railpack, then copies the output folder to your edge servers, which serve it without a container',
                     'Hashed assets under `/assets/`, `/_astro/`, `/_next/static/` and `/static/js|css|media/` are cached for a year',
                     'Multi-page output answers unknown paths with its `404.html` and a 404 status',
                     'Settings show the SPA fallback and the output folder',
@@ -876,7 +876,8 @@ export const deployPages: SeoPage[] = [
                 points: [
                     'Set `RAILPACK_SPA_OUTPUT_DIR` as a build variable to change the output folder, or `RAILPACK_NO_SPA=1` to turn the static handling off',
                     'Pick the Static files builder in Settings → Build to force static serving',
-                    'With your own `Caddyfile` in the repository, or in a workspace build, launchroom leaves the Caddy configuration as it is',
+                    'With your own `Caddyfile` in the repository, or in a workspace build, the site runs in a container instead',
+                    'Functions in `api/`, `netlify/functions` or `supabase/functions` don’t run on a static site. Add them to the project as a small server',
                 ],
             },
         ],
@@ -901,11 +902,15 @@ export const deployPages: SeoPage[] = [
         faq: [
             {
                 q: 'Do I need a Dockerfile or an nginx config?',
-                a: 'No. launchroom builds the app with Railpack and serves it with Caddy, including cache headers and the `index.html` fallback.',
+                a: 'No. launchroom builds the app with Railpack and your edge server serves it, including cache headers and the `index.html` fallback.',
             },
             {
                 q: 'Can I host the API next to it?',
-                a: 'Yes. Add the API as another app on the same project’s canvas, from the same repository or another one.',
+                a: 'Yes. Add the API as another app on the same project’s canvas, from the same repository or another one. A path rule on the domain can send `/api` to it.',
+            },
+            {
+                q: 'Do serverless functions in the repository run?',
+                a: 'No. A static site has no server, and a request to `/api/…` gets `index.html`. Move the functions into a small server and add it as an app.',
             },
             {
                 q: 'Does the site get HTTPS?',
@@ -913,7 +918,7 @@ export const deployPages: SeoPage[] = [
             },
         ],
         docs: [
-            { href: '/docs/builds/frameworks/javascript#static-sites', label: 'Static sites in the docs' },
+            { href: '/docs/builds/static-sites', label: 'Static sites in the docs' },
             { href: '/docs/builds/how-builds-work#build-time-and-runtime-variables', label: 'Build-time variables' },
         ],
         related: ['astro', 'angular', 'nextjs', 'node'],

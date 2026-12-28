@@ -36,12 +36,12 @@ sheet lists these kinds:
 | Kind | What it runs | Built |
 |---|---|---|
 | **GitHub repository** (app) | Your code from a connected repository and branch, with an optional root directory for monorepos | Yes, on every push |
-| **Docker image** | A prebuilt image from a registry, such as `ghcr.io/org/app:1.2` | No, the image is pulled and pinned |
+| **Docker image** | A prebuilt image from a registry, such as `ghcr.io/org/app:1.2`. launchroom reads the port from it | No, the image is pulled and pinned |
 | **Database** | A managed PostgreSQL, MySQL, MariaDB, Redis, Valkey, MongoDB or ClickHouse instance with generated credentials, a volume and backups | No |
 | **External service** | Nothing on your servers: an email provider, a database at a provider or your own keys, with values per environment. See [External services](/docs/projects/external-services) | No |
 | **Worker** | A second process of one of your apps, such as a queue worker, with its own start command | Reuses the app's image |
 | **Cron** | A command of one of your apps that runs on a schedule | Reuses the app's image |
-| **From the catalog** | A ready-made app or stack from the [template gallery](/docs/projects/templates-and-compose) | Depends on the template |
+| **From a template** | A ready-made app or stack from the [template gallery](/docs/projects/templates-and-compose) | Depends on the template |
 
 The repository tile lists repositories from every git provider you connected (GitHub, GitLab, Gitea, Forgejo or any git
 server). See [Git providers](/docs/builds/git-providers).
@@ -181,7 +181,7 @@ writes to. launchroom suggests common paths, such as `/app/storage` for Laravel.
 A service with a volume:
 
 - runs as one replica and stays on the server that holds its data
-- stops its old container before the new one starts on deploys, with a short downtime. Switch on **Two copies during a deploy** under Settings → Deploy for an app that handles two copies on its data.
+- stops its old container before the new one starts on deploys, so it is offline until the new one is ready, usually for a few seconds. Switch on **Two copies during a deploy** under Settings → Deploy for an app that handles two copies on its data.
 - is backed up as snapshots once a backup destination is set up. To leave a volume out, such as a cache, turn off **Back up this volume** on its card (see [Backups](/docs/databases/backups#volume-backups))
 
 Volumes start empty and are kept when a service is removed from an environment.

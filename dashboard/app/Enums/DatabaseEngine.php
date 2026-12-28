@@ -47,6 +47,12 @@ enum DatabaseEngine: string
         };
     }
 
+    /** Servers report how many of its connections are used (D180, docs/15 §1). */
+    public function reportsConnections(): bool
+    {
+        return in_array($this, [self::Postgres, self::MySql, self::MariaDb], true);
+    }
+
     /**
      * The launchroomd feature backups, restores, verifications and Data
      * sessions of this engine need (null: every launchroomd has it). Old

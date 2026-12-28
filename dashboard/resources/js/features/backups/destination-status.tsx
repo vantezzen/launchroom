@@ -31,7 +31,11 @@ export const failures: Record<
     },
     unreachable: {
         label: 'Unreachable',
-        fix: 'Check the endpoint URL. Your servers need to reach it over HTTPS.',
+        fix: 'The last attempt didn’t reach it. Check the endpoint URL and that your servers reach it over HTTPS.',
+    },
+    needs_https: {
+        label: 'Needs https',
+        fix: 'Your servers refuse plain http, so nothing is backed up here. Change the endpoint to an https:// address.',
     },
     other: {
         label: 'Can’t connect',

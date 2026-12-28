@@ -68,6 +68,11 @@ final readonly class ExchangeAuthorizationCode
             throw new OAuthError('invalid_grant', 'The account or team no longer exists.');
         }
 
+        // A credential change since the approval signed that session out (docs/09 R10).
+        if ($user->session_epoch !== $grant->sessionEpoch) {
+            throw new OAuthError('invalid_grant', 'The account\'s sign-in changed since this was approved. Sign in again.');
+        }
+
         try {
             $new = $this->createToken->handle($user, $team, $grant->clientName, $grant->abilities, $grant->expiresInDays, ApiTokenClient::Mcp, AuditActor::user($user, $grant->ip, $grant->userAgent), $grant->fullAccess);
         } catch (DomainRuleViolation $e) {

@@ -67,7 +67,7 @@ enum TeamRole: string
         };
     }
 
-    /** Console and Data access are granted per member of this role (docs/09 R33). */
+    /** Console, Data and secret access are granted per member of this role (docs/09 R9, R33). */
     public function takesGrants(): bool
     {
         return $this === self::Developer;
@@ -88,6 +88,7 @@ enum TeamRole: string
                 Permission::Deploy,
                 Permission::WriteVariables,
                 Permission::RevealSecrets,
+                Permission::RevealNonProductionSecrets,
                 Permission::ExecContainers,
                 Permission::QueryDatabases,
                 Permission::ManageExposure,
@@ -95,8 +96,8 @@ enum TeamRole: string
                 Permission::ManageBackups,
                 Permission::ManageAlerts,
             ],
-            // Console and Data access are granted per developer
-            // (Permission::grantable(), docs/09 R33); the default is no.
+            // Console, Data and non-production secrets are granted per
+            // developer (Permission::grantable(), docs/09 R9, R33); the default is no.
             self::Developer => [
                 Permission::ManageProjects,
                 Permission::Deploy,

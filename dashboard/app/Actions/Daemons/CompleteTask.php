@@ -170,7 +170,8 @@ final readonly class CompleteTask
      * cron's run now and a database cleanup (it may lock a table), setting up
      * a storage and a pass of a move, which the move starts again itself
      * (D170). A stream (D170) is read again from the start, into an emptied
-     * volume. Everything else is idempotent or only reads (builds, plans,
+     * volume, and so is a replay of archived changes (D176): the database is
+     * held until it is through. Everything else is idempotent or only reads (builds, plans,
      * backups, exports, inventories) and goes back to the queue.
      */
     private function runsOnce(DaemonTask $task): bool
@@ -181,6 +182,10 @@ final readonly class CompleteTask
 
         // Read raw: a spec that doesn't decode must not keep the task from ending.
         if ($task->type === DaemonTaskType::VolumeImport && isset($task->spec->stream)) {
+            return false;
+        }
+
+        if ($task->type === DaemonTaskType::Restore && ($task->spec->kind ?? null) === 'base_backup') {
             return false;
         }
 

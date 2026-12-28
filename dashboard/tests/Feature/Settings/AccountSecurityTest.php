@@ -190,12 +190,12 @@ test('a password reset, two-factor and passkey changes are audited, mailed and e
     'passkey removed' => [fn (): Closure => fn (User $user): PasskeyDeleted => new PasskeyDeleted($user, new Passkey), AuditAction::AccountPasskeyRemoved],
 ]);
 
-test('the recovery commands sign out every session; the sign-in link also verifies the address (AUTHN-2, AUTHN-3)', function (): void {
+test('the recovery commands sign out every session; printing a sign-in link doesn’t prove the address (AUTHN-2, AUTHN-3)', function (): void {
     $user = User::factory()->unverified()->instanceOwner()->create(['email' => 'owner@example.com']);
 
     resolve(IssueSignInLink::class)->handle('owner@example.com', AuditActor::system());
     expect($user->refresh()->session_epoch)->toBe(1)
-        ->and($user->hasVerifiedEmail())->toBeTrue();
+        ->and($user->hasVerifiedEmail())->toBeFalse();
 
     resolve(ResetOwnerTwoFactor::class)->handle('owner@example.com', AuditActor::system());
     expect($user->refresh()->session_epoch)->toBe(2);

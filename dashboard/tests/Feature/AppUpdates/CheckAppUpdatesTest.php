@@ -4,7 +4,12 @@ declare(strict_types=1);
 
 use App\Actions\AppUpdates\CheckAppUpdates;
 use App\Actions\AppUpdates\QueueAppUpdateChecks;
+use App\Actions\Projects\DeleteProject;
+use App\Actions\Services\RemoveService;
+use App\Data\Audit\AuditActor;
+use App\Data\Projects\DeleteProjectData;
 use App\Enums\Alerts\AlertRule;
+use App\Enums\Alerts\AlertStatus;
 use App\Enums\AppUpdates\UpdateCheckStatus;
 use App\Enums\AppUpdates\UpdateKind;
 use App\Jobs\AppUpdates\CheckAppUpdatesJob;
@@ -132,4 +137,25 @@ test('due checks are queued for live image services only', function (): void {
 
     expect(resolve(QueueAppUpdateChecks::class)->handle())->toBe(1);
     Queue::assertPushed(CheckAppUpdatesJob::class, static fn (CheckAppUpdatesJob $job): bool => $job->instanceId === $instance->id);
+});
+
+test('deleting the project resolves the digest', function (): void {
+    AppUpdates::fakeHub(['v6.2.0', 'v6.3.0']);
+    [$team, , $instance] = AppUpdates::listmonk();
+    resolve(CheckAppUpdates::class)->handle($instance->id);
+    $project = $instance->environment->project;
+
+    resolve(DeleteProject::class)->handle($project, new DeleteProjectData(confirmName: $project->name), AuditActor::system());
+
+    expect(Alert::query()->where('team_id', $team->id)->where('rule', AlertRule::UpdateAvailable->value)->sole()->status)->toBe(AlertStatus::Resolved);
+});
+
+test('removing the service resolves the digest', function (): void {
+    AppUpdates::fakeHub(['v6.2.0', 'v6.3.0']);
+    [$team, , $instance] = AppUpdates::listmonk();
+    resolve(CheckAppUpdates::class)->handle($instance->id);
+
+    resolve(RemoveService::class)->handle($instance, AuditActor::system());
+
+    expect(Alert::query()->where('team_id', $team->id)->where('rule', AlertRule::UpdateAvailable->value)->sole()->status)->toBe(AlertStatus::Resolved);
 });

@@ -29,6 +29,7 @@ import {
     startService,
     stopService,
 } from '@/features/service-lifecycle/actions';
+import { RedeployRows } from '@/features/deployments/redeploy-rows';
 import { DeployButton } from '@/features/service-lifecycle/deploy-button';
 import { hibernateNow, wakeNow } from '@/features/hibernation/actions';
 import { useStagedBarShown } from './service-staged-bar';
@@ -195,6 +196,7 @@ export function ServiceControls({
         MenuAction,
         {
             title: string;
+            body?: ReactNode;
             consequence: ReactNode;
             label: string;
             run: () => void;
@@ -202,6 +204,7 @@ export function ServiceControls({
     > = {
         redeploy: {
             title: `Redeploy ${name}?`,
+            body: <RedeployRows {...args} />,
             consequence: LIFECYCLE_CONSEQUENCE.redeploy,
             label: 'Redeploy',
             run: redeploy,
@@ -270,6 +273,7 @@ export function ServiceControls({
             onOpenChange={(open) => !open && setConfirming(null)}
             tone={confirming === 'stop' ? 'destructive' : 'default'}
             title={current.title}
+            body={current.body}
             consequence={current.consequence}
             confirmLabel={current.label}
             onConfirm={current.run}
@@ -306,7 +310,7 @@ export function ServiceControls({
                             <ActionItem
                                 icon={RedeployIcon}
                                 label="Redeploy…"
-                                hint="The running version again, without new commits"
+                                hint="The same commit with the settings applied last"
                                 blocked={redeployBlocked}
                                 onSelect={() => ask('redeploy')}
                             />

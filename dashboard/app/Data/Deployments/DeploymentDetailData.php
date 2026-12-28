@@ -19,6 +19,7 @@ final class DeploymentDetailData extends Data
      * @param  list<BuildHistoryEntryData>  $buildHistory  the service instance's last 30 finished deployments, oldest first
      * @param  list<DeploymentServerData>  $servers  where its replicas run (only while they exist: live, rolling out, ready)
      * @param  list<DeploymentSecurityPatchData>  $securityPatches
+     * @param  list<string>  $missingParts  parts of the repository this deployment doesn't run, such as functions for another host (D185)
      */
     public function __construct(
         public DeploymentSummaryData $deployment,
@@ -65,5 +66,8 @@ final class DeploymentDetailData extends Data
         public array $securityPatches = [],
         /** Served by the edge from its build's files (D149); null for a container. */
         public ?StaticFilesData $servedByEdge = null,
+        /** It failed after a settings change that can be undone (D176); null: nothing to undo or not allowed. */
+        public ?SettingsUndoData $undo = null,
+        public array $missingParts = [],
     ) {}
 }

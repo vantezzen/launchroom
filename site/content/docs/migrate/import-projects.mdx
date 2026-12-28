@@ -109,7 +109,7 @@ The review lists each item that can't come across, with the reason. The common o
 
 - **Functions without a server.** launchroom runs servers and static sites. A Vercel project that only serves functions, a Netlify static site with Functions or Edge Functions, and Netlify scheduled functions can't be imported. Next to a server framework, functions are noted and the app imports.
 - **Platform services**, such as private Vercel Blob files and Edge Config, Netlify Forms, Identity and Blobs, and Heroku add-ons other than Postgres and Key-Value Store. Their variables are copied where they have any, and the app keeps using them at the platform. Their contents, such as form submissions or stored files, aren't moved.
-- **Rules for single paths.** Redirects, rewrites and headers for some paths aren't carried over, as launchroom has no rules per path. A redirect of a whole domain becomes that domain's redirect.
+- **Rules for single paths.** Redirects, rewrites and headers for some paths aren't carried over, as launchroom has no redirects, rewrites or headers per path. A redirect of a whole domain becomes that domain's redirect.
 - **Branch values.** Values for one branch and values set only for local development aren't copied.
 
 ## Questions to answer [#what-needs-you]

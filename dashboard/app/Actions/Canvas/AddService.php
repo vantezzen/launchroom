@@ -17,6 +17,7 @@ use App\Data\Services\DatabaseSource;
 use App\Data\Services\ExternalSource;
 use App\Data\Services\GitSource;
 use App\Data\Services\ImageSource;
+use App\Data\Services\ScheduleSettings;
 use App\Data\Services\ServiceSource;
 use App\Data\Services\UpdateServiceSettingsData;
 use App\Drivers\StorageEngines\StorageEngines;
@@ -43,7 +44,7 @@ use Illuminate\Support\Facades\DB;
  * in this environment when it differs from the environment's branch, and
  * places the node where the user dropped it. A new database can be connected
  * to services right away ("Connect it to…", `connectTo`), with the same
- * defaults as the Connect popover.
+ * defaults as the Connect popover. A cron brings its schedule (D185).
  */
 final readonly class AddService
 {
@@ -79,6 +80,11 @@ final readonly class AddService
                 $this->updateSettings->handle($instance, UpdateServiceSettingsData::from(['branchOverride' => $data->branch]));
             }
 
+            // A cron's schedule is part of adding it (D185), so it never deploys as a process that runs all the time by mistake.
+            if ($instance instanceof ServiceInstance && $data->schedule instanceof ScheduleSettings) {
+                $this->schedule($instance, $data->schedule);
+            }
+
             // An external service's values for this environment, given in the Add sheet (D159).
             if ($instance instanceof ServiceInstance && $data->kind === ServiceKind::External && array_filter($data->values ?? [], static fn (?string $value): bool => trim((string) $value) !== '') !== []) {
                 $this->externalValues->handle($instance, array_map(static fn (?string $value): string => (string) $value, $data->values ?? []), $user, $actor);
@@ -110,6 +116,18 @@ final readonly class AddService
 
             return $service;
         });
+    }
+
+    private function schedule(ServiceInstance $instance, ScheduleSettings $schedule): void
+    {
+        $deploy = clone $instance->deploy;
+        $deploy->schedule = $schedule;
+
+        try {
+            $this->updateSettings->handle($instance, UpdateServiceSettingsData::from(['deploy' => $deploy]));
+        } catch (DomainRuleViolation $e) {
+            throw DomainRuleViolation::on('schedule', $e->getMessage());
+        }
     }
 
     private function source(Project $project, AddServiceData $data): ?ServiceSource

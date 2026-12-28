@@ -187,6 +187,13 @@ export function accountSettingsIndex(
         },
 
         {
+            target: 'email',
+            label: 'Test email',
+            hint: 'Check that mail arrives',
+            keywords: ['send test', 'smtp', 'mail server', 'from address'],
+        },
+
+        {
             target: 'network',
             label: 'Apps domain',
             hint: 'The domain new apps get addresses under',

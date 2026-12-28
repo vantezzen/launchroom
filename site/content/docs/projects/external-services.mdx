@@ -35,7 +35,7 @@ Most projects already talk to outside services through variables nobody sees on 
 
 Choose **Review** to see each one with the apps and variables that use it, then:
 
-- **Put on the canvas**: launchroom adds the external service in every environment where its values are complete, moves the values into it, connects the apps and turns their variables into references to it. Your apps keep reading the same names. It is a staged change, so you review and apply it like any other.
+- **Put on the canvas**: launchroom adds the external service in every environment where its values are complete, moves the values into it, connects the apps and turns their variables into references to it. Your apps keep reading the same names, and secret values stay secret. It is a staged change, so you review and apply it like any other.
 - **Not now**: the suggestion goes away for this project.
 
 The values are matched on the server and never leave it. The suggestion shows names only.
@@ -49,7 +49,7 @@ The same detection runs when you import a project from another platform and when
 | Email | Postmark, Resend, Amazon SES, SendGrid, Mailgun, Brevo, any SMTP server | All, by an API call or an SMTP login that sends nothing |
 | Payments | Stripe, Paddle, Lemon Squeezy, Mollie | Stripe, Lemon Squeezy, Mollie |
 | AI | OpenAI, Anthropic, Google Gemini, Mistral AI, OpenRouter, Groq | All (their model or key endpoints) |
-| Monitoring and analytics | Sentry, PostHog, Axiom, Better Stack | Not checked (a Sentry DSN is checked for its format) |
+| Monitoring and analytics | Sentry, GlitchTip, PostHog, Axiom, Better Stack | Not checked (a Sentry or GlitchTip DSN is checked for its format) |
 | Sign-in | Clerk, Auth0, WorkOS | Clerk, WorkOS |
 | Databases at a provider | Neon, Supabase, Turso, PlanetScale, MongoDB Atlas, Upstash, and any Postgres, MySQL, MongoDB or Redis URL | Not checked |
 | Messaging and realtime | Twilio, Pusher, Ably, Slack webhook | Not checked |
@@ -88,7 +88,7 @@ When you connect an app, pick the names it gets. launchroom suggests one by fram
 When you save, launchroom checks the values without changing anything at the provider:
 
 - **Providers with a read-only endpoint** (see the table above): one call that reads and changes nothing, such as Stripe's balance or OpenAI's model list, always to the provider's own address. A restricted key that may not read that endpoint still counts as working.
-- **SMTP server**: launchroom connects, starts TLS and logs in, then disconnects. It sends no email and never sends a password without TLS. Only servers on the public internet are checked.
+- **SMTP server**: launchroom connects, starts TLS and logs in, then disconnects. It sends no email and never sends a password without TLS. Only servers on the public internet are checked. If you change the host, port or username, enter the password again. A saved password is only used to log in for people who may reveal secrets. For others, launchroom checks the connection without the login.
 - **Everything else** is not checked: databases (launchroom doesn't log in to your database from the dashboard), providers without a safe read-only endpoint, and keys and values.
 
 The node shows where the service is, such as **At Postmark** or **At db.example.com**, or **Missing values** or **Check failed** with the provider's answer. A failed check doesn't stop the save. Use **Check again** under **Settings → Connection** after fixing the values at the provider. launchroom never checks on a schedule.

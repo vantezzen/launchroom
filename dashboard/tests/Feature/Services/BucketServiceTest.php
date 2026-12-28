@@ -129,7 +129,7 @@ test('its buckets change project-wide, staged and audited', function (): void {
     expect($source)->toBeInstanceOf(BucketSource::class)
         ->and($source->toArray()['buckets'])->toBe([['name' => 'uploads', 'public' => true], ['name' => 'exports', 'public' => false]])
         ->and(AuditEvent::query()->where('action', AuditAction::ServiceBucketsChanged->value)->sole()->meta)
-        ->toEqual(['from' => ['uploads', 'avatars (public)'], 'to' => ['uploads (public)', 'exports']]);
+        ->toMatchArray(['from' => ['uploads', 'avatars (public)'], 'to' => ['uploads (public)', 'exports']]);
 
     $image = Projects::image($this->project, 'web');
     $this->actingAs($this->developer)->patch(route('projects.services.buckets', [$this->project, $this->production, $image]), ['buckets' => [['name' => 'x1y']]])

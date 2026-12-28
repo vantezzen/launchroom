@@ -49,6 +49,7 @@ final readonly class ConfirmEmailChange
                 'email' => $pending,
                 'pending_email' => null,
                 'email_verified_at' => now(),
+                'email_vouched_at' => null,
             ])->save();
 
             $user->endOtherSessions();

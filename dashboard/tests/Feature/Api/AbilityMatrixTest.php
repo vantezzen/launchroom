@@ -22,6 +22,7 @@ use App\Models\Commands\CommandRun;
 use App\Models\Imports\ImportRun;
 use App\Models\Imports\ImportRunItem;
 use App\Models\Imports\ImportSource;
+use App\Models\RemoteAccess\RemoteAccess;
 use App\Models\Security\SecurityFinding;
 use App\Models\ServiceInstance;
 use App\Models\Team;
@@ -170,6 +171,12 @@ test('a token without the route\'s ability gets 403 missing_ability; with it, ne
         'task' => 'tsk_'.str_repeat('0', 26),
         // Imports from other platforms (D134).
         ...importIds($world->team, $owner),
+        // Databases for launchroom run (D182).
+        'remoteAccess' => RemoteAccess::query()->forceCreate([
+            'team_id' => $world->team->id, 'project_id' => $world->project->id, 'environment_id' => $world->production->id,
+            'service_instance_id' => $instance->id, 'user_id' => $owner->id, 'kind' => 'database', 'workload_id' => 'wl_'.str_repeat('0', 26),
+            'username' => 'lr_test', 'allow_from' => ['127.0.0.1/32'], 'idle_seconds' => 900, 'max_seconds' => 1800, 'expires_at' => now()->addHour(),
+        ])->public_id,
         // Security center (docs/22 §11).
         'finding' => SecurityFinding::query()->forceCreate([
             'team_id' => $world->team->id, 'project_id' => $world->project->id, 'environment_id' => $world->production->id,

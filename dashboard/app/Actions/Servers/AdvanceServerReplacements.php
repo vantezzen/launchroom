@@ -7,6 +7,7 @@ namespace App\Actions\Servers;
 use App\Actions\Deployments\RedeployService;
 use App\Data\Audit\AuditActor;
 use App\Data\Servers\ReplacedServiceData;
+use App\Enums\Backups\BackupSubject;
 use App\Enums\Backups\RestoreRunStatus;
 use App\Enums\DeploymentStatus;
 use App\Enums\ReplacedServiceKind;
@@ -23,6 +24,7 @@ use App\Models\ServerReplacement;
 use App\Models\ServiceInstance;
 use App\Models\User;
 use App\Services\Registry\RegistryManifests;
+use App\Services\Servers\ReplacementRestores;
 use Illuminate\Contracts\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -33,7 +35,9 @@ use Throwable;
  *
  * 1. stateful services are redeployed (pinned to the replacement through
  *    their volumes); their queued restores start once they run there
- *    (AdvanceRestores) and finish as `restored` / `failed`;
+ *    (AdvanceRestores) and finish as `restored` / `failed`. A replay that
+ *    ends early is tried again; only when the archive itself can't be used
+ *    does the backup that was confirmed for it take its place;
  * 2. once every stateful service is done, stateless services that ran on
  *    the dead server are redeployed (re-placed by the scheduler), unless
  *    they already run elsewhere — dependents start after their data;
@@ -48,6 +52,7 @@ final readonly class AdvanceServerReplacements
     public function __construct(
         private RedeployService $redeploy,
         private RegistryManifests $manifests,
+        private ReplacementRestores $restores,
     ) {}
 
     public function handle(?int $id = null): int
@@ -145,11 +150,26 @@ final readonly class AdvanceServerReplacements
         $failed = $runs->first(static fn (RestoreRun $run): bool => $run->status === RestoreRunStatus::Failed);
 
         if ($failed instanceof RestoreRun) {
-            return $service->changed(['status' => ReplacedServiceStatus::Failed, 'message' => 'The restore failed: '.($failed->error ?? 'unknown error')]);
+            $backup = $failed->archive_unusable ? $this->restores->fallBack($replacement, $service, $failed, 'The archived changes can’t be used, so the backup is restored: '.($failed->error ?? 'unknown error')) : null;
+
+            return $backup ?? $service->changed(['status' => ReplacedServiceStatus::Failed, 'message' => 'The restore failed: '.($failed->error ?? 'unknown error')]);
         }
 
         if ($runs->every(static fn (RestoreRun $run): bool => $run->status === RestoreRunStatus::Succeeded)) {
-            return $service->changed(['status' => ReplacedServiceStatus::Restored, 'message' => null]);
+            $replayed = $runs->first(static fn (RestoreRun $run): bool => $run->subject === BackupSubject::BaseBackup);
+
+            // Otherwise the message stays: it says when a backup was used instead of the archive.
+            return $service->changed([
+                'status' => ReplacedServiceStatus::Restored,
+                ...($replayed instanceof RestoreRun ? ['message' => null] : []),
+                ...($replayed instanceof RestoreRun && $service->restore !== null ? ['restore' => [...$service->restore, 'restoredTo' => $replayed->restored_to?->toIso8601String()]] : []),
+            ]);
+        }
+
+        $replay = $runs->first(static fn (RestoreRun $run): bool => $run->subject === BackupSubject::BaseBackup);
+
+        if ($replay instanceof RestoreRun) {
+            $service = $service->changed(['message' => $replay->retry_at === null ? null : 'The archived changes couldn’t be restored yet, and launchroom tries again: '.($replay->error ?? 'unknown error')]);
         }
 
         return $service->changed(['status' => $runs->contains(static fn (RestoreRun $run): bool => $run->status === RestoreRunStatus::Restoring) ? ReplacedServiceStatus::Restoring : ReplacedServiceStatus::Deploying]);

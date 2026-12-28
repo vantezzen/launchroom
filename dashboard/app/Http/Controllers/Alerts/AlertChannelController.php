@@ -31,7 +31,7 @@ use Inertia\Inertia;
  */
 final class AlertChannelController extends Controller
 {
-    public function store(Request $request, AlertChannelInput $input, #[CurrentUser] User $user, CreateAlertChannel $create, #[CurrentTeam] Team $team): RedirectResponse
+    public function store(Request $request, AlertChannelInput $input, #[CurrentUser] User $user, CreateAlertChannel $create, SendTestNotification $send, #[CurrentTeam] Team $team): RedirectResponse
     {
         Gate::authorize('create', [AlertChannel::class, $team]);
 
@@ -41,8 +41,13 @@ final class AlertChannelController extends Controller
             Inertia::flash('alertSigningSecret', ['channel' => $created->channel->public_id, 'secret' => $created->signingSecret]);
         }
 
-        Toast::success('Added. Send a test to make sure it arrives.');
         Inertia::flash('alertChannelCreated', $created->channel->public_id);
+
+        if ($input->sendTest) {
+            $this->flashTest($created->channel, $send);
+        } else {
+            Toast::success('Added. Send a test to make sure it arrives.');
+        }
 
         return back();
     }
@@ -91,17 +96,22 @@ final class AlertChannelController extends Controller
     {
         Gate::authorize('test', $alertChannel);
 
-        $delivery = $send->handle($alertChannel);
-        $sent = $delivery->status === AlertDeliveryStatus::Sent;
-
-        // Shown in the channel's row, where the button was (docs/15 §3.6).
-        Inertia::flash('alertTestResult', [
-            'channel' => $alertChannel->public_id,
-            'ok' => $sent,
-            'message' => $sent ? $this->sentLine($alertChannel) : ($delivery->error ?? 'The test could not be sent.'),
-        ]);
+        $this->flashTest($alertChannel, $send);
 
         return back();
+    }
+
+    /** Shown in the channel's row, where the button was (docs/15 §3.6). */
+    private function flashTest(AlertChannel $channel, SendTestNotification $send): void
+    {
+        $delivery = $send->handle($channel);
+        $sent = $delivery->status === AlertDeliveryStatus::Sent;
+
+        Inertia::flash('alertTestResult', [
+            'channel' => $channel->public_id,
+            'ok' => $sent,
+            'message' => $sent ? $this->sentLine($channel) : ($delivery->error ?? 'The test could not be sent.'),
+        ]);
     }
 
     /** "Sent. Check #ops in Slack." in the reader's words for each kind. */

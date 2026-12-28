@@ -15,13 +15,33 @@ plus the previous two, so the usual rollback needs no download.
   with it before you roll back, or roll the migration back yourself with a [command](/docs/projects/run-a-command).
 </Callout>
 
+<Callout type="warn">
+  Variables come back too, including secrets you have replaced since. After you
+  [rotate a leaked secret](/docs/security/rotate-a-leaked-secret), a rollback to an older version brings back the old
+  value.
+</Callout>
+
 ## In the dashboard
 
 Open the project's **Deployments**. The version that was live before the current one has **Roll back** right on its
 row; any other earlier version has it in its `⋯` menu. The dialog shows what serves now, what comes back, and which
-settings change with it (for example "variable GREETING removed"). Code and settings go back; database contents and
+settings change with it (for example "variable GREETING removed"). It also names every secret that goes back to an
+earlier value. Code and settings go back; database contents and
 volumes stay as they are. The new deployment is marked as a rollback and links to the one it restored, and the
 Deployments page says which services run an older version until a new deploy replaces it.
+
+While a rollback is live, the Variables page and **Compare & promote** say that the service runs with its settings from
+back then. The next deploy uses the settings shown there.
+
+## Undo a settings change
+
+When a deploy fails, the version before it stays live. If the failed deploy changed settings, its page lists them with
+links and offers **Undo this change**: the settings of the live version come back and are deployed. A setting someone
+changed again since then stays as it is, and so do shared variables and volumes. When other changes are staged, the undo
+is staged with them and you review them together.
+
+**Redeploy** doesn't undo anything. It deploys the same commit with the settings applied last, so it fails again until
+the setting is fixed. The dialog lists which settings differ from the live version.
 
 ## With the CLI
 
@@ -42,7 +62,7 @@ follows the rollout like `launchroom deploy` and exits with code 10 when it fail
 
 ## Auto-deploy pauses in production
 
-After a rollback in production, auto-deploy is paused. New pushes don't go live until someone resumes it, so the
+After a rollback in production, auto-deploy is paused if a service there deploys from a repository. New pushes don't go live until someone resumes it, so the
 version you chose keeps running while you fix the problem. The dashboard shows a banner
 under the project tabs with **Resume auto-deploy**. From the CLI:
 

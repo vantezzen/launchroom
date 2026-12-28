@@ -35,6 +35,7 @@ var (
 	caddyPhpServer   = regexp.MustCompile(`(?m)^([ \t]*)php_server[ \t]*$`)
 	caddyFrankenPHP  = regexp.MustCompile(`(?m)^([ \t]*)frankenphp \{[ \t]*$`)
 	startOptimizeClr = regexp.MustCompile(`(?m)^php artisan optimize:clear[ \t]*\n`)
+	startPhpServer   = regexp.MustCompile(`(?m)^docker-php-entrypoint `)
 	startOptimize    = regexp.MustCompile(`(?m)^php artisan optimize[ \t]*$`)
 )
 
@@ -168,6 +169,22 @@ func adjustLaravelStart(p *rpplan.BuildPlan) error {
 	return nil
 }
 
+// execPhpServer makes Railpack's start scripts end in the PHP server itself.
+// They start it as a child of bash, which dies of the stop signal without
+// passing it on, so the container took the server down mid-request.
+func execPhpServer(p *rpplan.BuildPlan) error {
+	assets, err := planAsset(p, phpStartScriptAsset)
+	if err != nil {
+		return err
+	}
+	sh := assets[phpStartScriptAsset]
+	if n := len(startPhpServer.FindAllStringIndex(sh, -1)); n != 1 {
+		return fmt.Errorf("expected one docker-php-entrypoint line in Railpack's start script, found %d", n)
+	}
+	assets[phpStartScriptAsset] = startPhpServer.ReplaceAllString(sh, "exec docker-php-entrypoint ")
+	return nil
+}
+
 // phpPlanInput is what adjustPhpPlan needs to know about the app.
 type phpPlanInput struct {
 	// OwnCaddyfile, OwnStartScript: the repository brings its own file,
@@ -179,8 +196,8 @@ type phpPlanInput struct {
 }
 
 // adjustPhpPlan applies the PHP server adjustments to a Railpack PHP plan:
-// HTTPS and info-level logs always (D85), the visitor's address and the
-// Laravel start script when the preset's decisions ask for them. A shape it
+// HTTPS and info-level logs (D85) and a clean stop (D186) always, the
+// visitor's address and the Laravel start script when the preset's decisions ask for them. A shape it
 // doesn't know leaves the file unchanged and adds a warning.
 func adjustPhpPlan(p *rpplan.BuildPlan, in phpPlanInput, s *state.BuildSummary, sink LogSink) {
 	if in.OwnCaddyfile {
@@ -191,6 +208,11 @@ func adjustPhpPlan(p *rpplan.BuildPlan, in phpPlanInput, s *state.BuildSummary, 
 		sink.Line("plan", state.StreamStdout, phpServeAdjusted)
 	} else {
 		sink.Line("plan", state.StreamStdout, phpServeAdjustedHTTPS)
+	}
+	if !in.OwnStartScript {
+		if err := execPhpServer(p); err != nil {
+			s.Warnings = append(s.Warnings, state.BuildWarning{Code: "php-start-not-adjusted", Message: state.Clip("launchroom could not adjust the PHP start script, so requests in progress are cut off when a container stops: "+err.Error(), 1024)})
+		}
 	}
 	if !in.LaravelStart {
 		return

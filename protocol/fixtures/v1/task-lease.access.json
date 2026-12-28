@@ -45,7 +45,9 @@
           "203.0.113.10"
         ],
         "allowWrites": true,
-        "idleTimeout": "15m"
+        "idleTimeout": "15m",
+        "viaToken": true,
+        "connectionsPerMinute": 300
       }
     },
     {

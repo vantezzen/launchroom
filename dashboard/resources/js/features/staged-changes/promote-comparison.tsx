@@ -1,3 +1,4 @@
+import { RolledBackNote } from '@/features/deployments/rolled-back-note';
 import { Link, router } from '@inertiajs/react';
 import { ArrowUpRight, TriangleAlert } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -680,6 +681,7 @@ export function Comparison({
     return (
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_300px]">
             <div className="flex min-w-0 flex-col gap-4">
+                <RolledBackNote services={comparison.rolledBack} />
                 {held && (
                     <p className="max-w-[65ch] type-small text-muted-foreground">
                         {held}

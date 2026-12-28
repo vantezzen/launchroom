@@ -10,8 +10,8 @@ use Spatie\LaravelData\Attributes\Validation\In;
 use Spatie\LaravelData\Data;
 
 /**
- * Activity filters: a project (team page), a group of kinds and, for
- * alerts, `state=open` (only alerts still firing; Settings → Notifications
+ * Activity filters: a project (team page), a member, a group of kinds and,
+ * for alerts, `state=open` (only alerts still firing; Settings → Notifications
  * links here). `limit` grows by PAGE with each "Load older".
  */
 final class ActivityFiltersData extends Data
@@ -19,7 +19,7 @@ final class ActivityFiltersData extends Data
     public const array GROUPS = [
         'deploys' => ['deploy', 'rollback', 'redeploy', 'update'],
         'promotions' => ['promotion', 'created'],
-        'changes' => ['service', 'project', 'copy'],
+        'changes' => ['service', 'project', 'variable', 'domain', 'environment', 'copy'],
         'team' => ['server', 'member'],
         'alerts' => ['alert'],
         'recoveries' => ['recovery'],
@@ -34,6 +34,8 @@ final class ActivityFiltersData extends Data
         public ?string $project = null,
         #[In(['deploys', 'promotions', 'changes', 'team', 'alerts', 'recoveries'])]
         public ?string $kind = null,
+        #[PublicIdOf('mem')]
+        public ?string $person = null,
         #[In(['open'])]
         public ?string $state = null,
         #[Between(self::PAGE, self::MAX)]

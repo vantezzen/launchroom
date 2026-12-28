@@ -6,9 +6,11 @@ namespace App\Actions\Logs;
 
 use App\Data\Deployments\RuntimeFindingData;
 use App\Enums\DeploymentStatus;
+use App\Enums\LogSourceKind;
 use App\Models\Deployment;
 use App\Models\LogChunk;
 use App\Support\Deployments\Failures\RuntimeFindings;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -35,7 +37,8 @@ final readonly class DetectRuntimeFindings
         $chunks = LogChunk::query()
             ->where('server_id', $serverId)
             ->where('id', '>', $after)
-            ->where('runtime', true)
+            // Startup output is a workload's too (stored once, with its deployment).
+            ->where(static fn (Builder $q) => $q->where('runtime', true)->orWhere('source_kind', LogSourceKind::Workload->value))
             ->whereNotNull('deployment_id')
             ->orderBy('id')
             ->limit(self::BATCH)

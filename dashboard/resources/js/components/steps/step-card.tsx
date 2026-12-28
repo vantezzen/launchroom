@@ -1,5 +1,7 @@
-import { ChevronRight } from 'lucide-react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { Section } from '@/components/patterns/section';
 import { StepMarker } from '@/components/steps/step-marker';
 import { cn } from '@/lib/utils';
 
@@ -10,7 +12,8 @@ export type GuidedStepStatus = 'done' | 'pending' | 'skipped';
  * direction §9.12):
  * collapsed it's one row (marker, title, result) that opens on click; the
  * open step is the one card with a ring and its body. A skipped step keeps
- * a muted title and a "Skipped" chip, never a check or a number.
+ * a muted title and a "Skipped" chip, never a check or a number. `grouped`
+ * draws it as a row of a `StepGroup`, which opens in place and closes again.
  */
 export function StepCard({
     id,
@@ -21,6 +24,9 @@ export function StepCard({
     aside,
     open,
     onOpen,
+    onClose,
+    icon,
+    grouped = false,
     children,
 }: {
     id: string;
@@ -33,6 +39,11 @@ export function StepCard({
     aside?: ReactNode;
     open: boolean;
     onOpen: () => void;
+    /** Makes the open step's header close it again. */
+    onClose?: () => void;
+    /** Marker for steps without an order, instead of the number. */
+    icon?: LucideIcon;
+    grouped?: boolean;
     children: ReactNode;
 }) {
     const headingId = `step-${id}`;
@@ -46,9 +57,14 @@ export function StepCard({
                     onClick={onOpen}
                     aria-labelledby={headingId}
                     aria-expanded={false}
-                    className="group flex w-full items-center gap-4 rounded-xl border bg-card px-5 py-4 text-left shadow-card transition-colors duration-fast hover:border-border-strong focus-visible:ring-2 focus-visible:ring-signal focus-visible:ring-offset-2 focus-visible:outline-none"
+                    className={cn(
+                        'group flex w-full items-center gap-4 px-5 py-4 text-left transition-colors duration-fast focus-visible:ring-2 focus-visible:ring-signal focus-visible:outline-none',
+                        grouped
+                            ? 'hover:bg-hover focus-visible:ring-inset'
+                            : 'rounded-xl border bg-card shadow-card hover:border-border-strong focus-visible:ring-offset-2',
+                    )}
                 >
-                    <StepMarker status={marker} number={number} />
+                    <StepMarker status={marker} number={number} icon={icon} />
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                         <span className="flex min-w-0 items-center gap-2">
                             <span
@@ -86,11 +102,15 @@ export function StepCard({
     return (
         <li
             aria-labelledby={headingId}
-            className="flex flex-col gap-6 rounded-xl border border-foreground bg-card px-5 py-5 shadow-[0_0_0_0.5px_var(--foreground)] motion-safe:animate-enter sm:px-6 sm:py-6"
+            className={cn(
+                'relative flex flex-col gap-6 px-5 py-5 motion-safe:animate-enter',
+                !grouped &&
+                    'rounded-xl border border-foreground bg-card shadow-[0_0_0_0.5px_var(--foreground)] sm:px-6 sm:py-6',
+            )}
         >
             <div className="flex items-start gap-4">
-                <StepMarker status={marker} number={number} />
-                <div className="flex min-w-0 flex-col gap-1 pt-1">
+                <StepMarker status={marker} number={number} icon={icon} />
+                <div className="flex min-w-0 flex-1 flex-col gap-1 pt-1">
                     <div className="flex flex-wrap items-center gap-2">
                         <h2 id={headingId} className="type-heading">
                             {title}
@@ -103,11 +123,41 @@ export function StepCard({
                         </p>
                     )}
                 </div>
+                {onClose && (
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        aria-expanded
+                        aria-label={`Close ${title}`}
+                        className="-mt-1 -mr-2.5 flex size-9 shrink-0 items-center justify-center rounded-lg text-faint transition-colors duration-fast after:absolute after:inset-x-0 after:top-0 after:h-16 hover:text-foreground focus-visible:ring-2 focus-visible:ring-signal focus-visible:outline-none"
+                    >
+                        <ChevronDown aria-hidden="true" className="size-4" />
+                    </button>
+                )}
             </div>
-            <div className="flex min-w-0 flex-col gap-5 sm:pl-12">
+            <div className="relative flex min-w-0 flex-col gap-5 sm:pl-12">
                 {children}
             </div>
         </li>
+    );
+}
+
+/** Steps that belong together as rows of one card (`StepCard grouped`). */
+export function StepGroup({
+    title,
+    description,
+    children,
+}: {
+    title?: string;
+    description?: string;
+    children: ReactNode;
+}) {
+    return (
+        <Section title={title} description={description}>
+            <ol className="divide-y overflow-hidden rounded-xl border bg-card shadow-card">
+                {children}
+            </ol>
+        </Section>
     );
 }
 

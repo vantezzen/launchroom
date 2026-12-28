@@ -28,6 +28,8 @@ final class OnboardingStateData extends Data
         /** The first-live card on the canvas was dismissed (ISO 8601). */
         public ?string $firstAppSeenAt = null,
         public array $teams = [],
+        /** The owner went on without automatic updates (D181): the backups step doesn't wait for them. */
+        public bool $manualUpdates = false,
     ) {}
 
     public function forTeam(int $teamId): TeamOnboardingStateData

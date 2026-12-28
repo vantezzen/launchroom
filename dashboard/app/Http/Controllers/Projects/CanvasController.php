@@ -9,6 +9,7 @@ use App\Data\Canvas\CanvasLayoutData;
 use App\Data\Canvas\ServicePanelData;
 use App\Data\Deployments\ServiceDeploymentsData;
 use App\Data\External\ExternalPresetOptionData;
+use App\Data\LiveMoment\FirstDeploymentData;
 use App\Data\LiveMoment\LiveMomentData;
 use App\Data\Previews\PreviewCanvasData;
 use App\Data\Specs\EnvironmentSpec;
@@ -32,6 +33,7 @@ use App\Queries\CanvasGraph;
 use App\Queries\CronRunHistory;
 use App\Queries\CurrentEnvironmentSpec;
 use App\Queries\External\ExternalSuggestions;
+use App\Queries\FirstDeployment;
 use App\Queries\LiveMoment;
 use App\Queries\Previews\PreviewCanvas;
 use App\Queries\ProjectShell;
@@ -238,6 +240,8 @@ final class CanvasController extends Controller
                 ->map(static fn (Service $service): array => ['id' => $service->public_id, 'name' => $service->name, 'kind' => $service->kind->value])
                 ->all(),
             'isPreview' => $environment->kind === EnvironmentKind::Preview,
+            // The first deployment while it runs or after it failed (D185).
+            'firstDeployment' => static fn (): ?FirstDeploymentData => resolve(FirstDeployment::class)->for($environment),
             // "Site is live" (D166): a first site that went live within the hour.
             'liveMoment' => static fn (): ?LiveMomentData => resolve(LiveMoment::class)->for($environment),
             // Pull request context + shared/cloned database badges (docs/06 §5).

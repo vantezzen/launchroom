@@ -6,6 +6,7 @@ namespace App\Queries\External;
 
 use App\Models\Environment;
 use App\Models\Service;
+use App\Models\Variable;
 use App\Support\External\ExternalPresetDefinition;
 
 /**
@@ -18,7 +19,7 @@ final readonly class ExternalSuggestion
 {
     /**
      * @param  list<Service>  $services
-     * @param  array<int, array{environment: Environment, fields: array<string, string>, refs: array<int, array<string, string>>, missing: list<string>}>  $environments  by environment id
+     * @param  array<int, array{environment: Environment, fields: array<string, string>, refs: array<int, array<string, string>>, missing: list<string>, secrets: array<string, list<Variable>>}>  $environments  by environment id; `secrets`: the apps’ secret variables behind a field or row of the node
      */
     public function __construct(
         public string $id,

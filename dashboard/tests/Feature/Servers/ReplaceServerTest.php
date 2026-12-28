@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Actions\Backups\AdvancePointInTime;
 use App\Actions\Backups\RunBackupTick;
 use App\Actions\Backups\StartServiceBackup;
 use App\Actions\Deployments\DeployEnvironment;
@@ -12,6 +13,7 @@ use App\Enums\Backups\BackupReason;
 use App\Enums\Backups\BackupSubject;
 use App\Enums\Backups\RestoreMode;
 use App\Enums\Backups\RestoreRunStatus;
+use App\Enums\Backups\WalArchiveState;
 use App\Enums\DaemonTaskType;
 use App\Enums\DeploymentStatus;
 use App\Enums\Mesh\MeshCredentialPurpose;
@@ -20,14 +22,19 @@ use App\Enums\ReplacedServiceStatus;
 use App\Enums\ServerReplacementStatus;
 use App\Enums\ServerRole;
 use App\Enums\ServerStatus;
+use App\Enums\Storage\VolumeCopyStatus;
 use App\Enums\TeamRole;
 use App\Models\AuditEvent;
+use App\Models\Backups\BackupRun;
 use App\Models\Backups\RestoreRun;
+use App\Models\Backups\WalArchive;
 use App\Models\Deployment;
 use App\Models\InstanceSettings;
 use App\Models\Placement;
+use App\Models\Server;
 use App\Models\ServerReplacement;
 use App\Models\ServiceInstance;
+use App\Models\Storage\VolumeCopy;
 use App\Models\Volume;
 use App\Queries\ServerReplacementPlan;
 use App\Services\Mesh\MeshSecrets;
@@ -77,7 +84,7 @@ test('the wizard shows what lived on the dead server and who can take over', fun
         ->assertInertia(fn ($page) => $page->component('servers/replace')
             ->where('blockedReason', null)
             ->where('candidates.0.id', $this->new->public_id)
-            ->where('plan', fn ($plan): bool => collect($plan)->firstWhere('instanceId', $this->postgres->public_id)['snapshot'] === 'abababab'
+            ->where('plan', fn ($plan): bool => collect($plan)->firstWhere('instanceId', $this->postgres->public_id)['restore']['snapshot'] === 'abababab'
                 && collect($plan)->firstWhere('instanceId', $this->web->public_id)['stateful'] === false));
 
     $this->actingAs(memberOf($this->team, TeamRole::Developer))->get(route('servers.replace', $this->old))->assertForbidden();
@@ -236,4 +243,163 @@ test('removed services are not brought back by a replacement', function (): void
     $plan = resolve(ServerReplacementPlan::class)->for($this->old);
 
     expect(collect($plan)->map(fn (array $entry): string => $entry['instance']->public_id)->all())->toBe([$this->postgres->public_id]);
+});
+
+/*
+| Point-in-time recovery (docs/14 §10): the newest archived change comes back
+| instead of the latest backup, whenever the archive can be used.
+*/
+
+/** Archiving on, a base backup, and changes archived until just before the server was last seen. */
+function archivedPostgres(ServiceInstance $postgres, Server $old, array $archive = [], int $baseHoursAgo = 5): WalArchive
+{
+    $old->forceFill(['last_seen_at' => now()->subHour()])->save();
+    $dump = BackupRun::query()->where('service_instance_id', $postgres->id)->where('subject', BackupSubject::Database->value)->sole();
+    $dump->forceFill(['finished_at' => now()->subHours(10)])->save();
+
+    $base = $dump->replicate(['public_id', 'daemon_task_id'])->forceFill([
+        'subject' => BackupSubject::BaseBackup, 'snapshot_id' => str_repeat('cd', 32),
+        'created_at' => now()->subHours($baseHoursAgo), 'finished_at' => now()->subHours($baseHoursAgo),
+    ]);
+    $base->save();
+
+    $wal = new WalArchive(['team_id' => $postgres->team_id, 'service_instance_id' => $postgres->id, 'destination_id' => $dump->destination_id, 'enabled_at' => now()->subDays(3), 'base_cron' => '0 7 * * *']);
+    $wal->forceFill(['state' => WalArchiveState::Active, 'checked_at' => now()->subHour(), 'last_archived_at' => now()->subHours(2), 'last_base_run_at' => now()->subMinute(), ...$archive])->save();
+
+    return $wal;
+}
+
+test('a database with point-in-time recovery comes back to its newest archived change', function (): void {
+    archivedPostgres($this->postgres, $this->old);
+    $this->new->forceFill(['daemon_features' => ['pointInTime']])->save();
+
+    // Before anyone confirms: what is lost, and what a server that can't replay would use.
+    $this->actingAs($this->owner)->get(route('servers.replace', $this->old))
+        ->assertInertia(fn ($page) => $page->where('replayRefusals', [])->where('plan', function ($plan): bool {
+            $item = collect($plan)->firstWhere('instanceId', $this->postgres->public_id);
+
+            return $item['restore']['pointInTime'] === true && $item['restore']['completeTo'] !== null
+                && $item['fallback']['snapshot'] === 'abababab' && $item['archiveReason'] === null;
+        }));
+
+    $this->actingAs($this->owner)
+        ->post(route('servers.replace.store', $this->old), ['replacement' => $this->new->public_id, 'restore' => [$this->postgres->public_id]])
+        ->assertRedirect();
+
+    $restore = RestoreRun::query()->sole();
+    expect($restore->subject)->toBe(BackupSubject::BaseBackup)
+        ->and($restore->snapshot_id)->toBe(str_repeat('cd', 32))
+        ->and($restore->point_in_time)->toBeNull()
+        ->and($restore->volume_id)->toBe(Volume::query()->where('service_instance_id', $this->postgres->id)->sole()->id);
+
+    Projects::report($this->new);
+    Projects::report($this->new);
+    resolve(RunBackupTick::class)->handle();
+
+    $task = VolumeServices::lease($this->new, DaemonTaskType::Restore);
+    $spec = json_decode(json_encode($task->spec, JSON_THROW_ON_ERROR), true, 32, JSON_THROW_ON_ERROR);
+    expect($spec['kind'])->toBe('base_backup')
+        ->and($spec)->not->toHaveKey('pointInTime')
+        ->and($spec['walTags'])->toContain('kind:wal');
+    VolumeServices::finish($this->new, $task, 'succeeded', ['restore' => ['sizeBytes' => 10, 'durationMs' => 3, 'restoredTo' => '2026-12-20T10:00:00Z']]);
+    resolve(RunBackupTick::class)->handle();
+
+    $service = collect(ServerReplacement::query()->sole()->services->toArray())->firstWhere('instance', $this->postgres->public_id);
+    expect($service['status'])->toBe('restored')
+        ->and($service['restore']['restoredTo'])->toStartWith('2026-12-20T10:00:00');
+});
+
+test('the latest backup is used when the archive isn’t usable, and the page says why', function (Closure $break, string $reason): void {
+    $archive = archivedPostgres($this->postgres, $this->old);
+    $break($archive, $this->old);
+
+    $entry = collect(resolve(ServerReplacementPlan::class)->for($this->old))->firstWhere('instance.id', $this->postgres->id);
+
+    expect($entry['restore']->pointInTime())->toBeFalse()
+        ->and($entry['restore']->shortId())->toBe('abababab')
+        ->and($entry['archiveReason'])->toContain($reason);
+})->with([
+    'nothing archived' => [fn (WalArchive $archive) => $archive->forceFill(['last_archived_at' => null])->save(), 'No changes were archived'],
+    'turned on again after the base backup' => [fn (WalArchive $archive) => $archive->forceFill(['enabled_at' => now()->subHours(3)])->save(), 'no finished base backup'],
+    'stopped before the latest backup' => [function (WalArchive $archive): void {
+        BackupRun::query()->where('service_instance_id', $archive->service_instance_id)->where('subject', BackupSubject::Database->value)->update(['finished_at' => now()->subMinutes(90)]);
+        $archive->forceFill(['state' => WalArchiveState::Failing])->save();
+    }, 'Archiving stopped'],
+]);
+
+test('an archive that fell behind is restored as far as it goes', function (): void {
+    $archive = archivedPostgres($this->postgres, $this->old, ['state' => WalArchiveState::Failing]);
+
+    $entry = collect(resolve(ServerReplacementPlan::class)->for($this->old))->firstWhere('instance.id', $this->postgres->id);
+
+    expect($entry['restore']->pointInTime())->toBeTrue()
+        ->and($entry['restore']->completeTo)->toBeNull()
+        ->and($entry['restore']->restoresTo->timestamp)->toBe($archive->last_archived_at->timestamp);
+});
+
+test('a server that can’t replay archived changes restores the latest backup', function (array $server, string $reason): void {
+    archivedPostgres($this->postgres, $this->old);
+    $facts = $this->old->facts;
+    $this->new->forceFill(['daemon_features' => $server['features'], 'facts' => $facts === null ? null : [...$facts->toArray(), 'arch' => $server['arch']]])->save();
+    $this->old->forceFill(['facts' => $facts === null ? null : [...$facts->toArray(), 'arch' => 'amd64']])->save();
+
+    $this->actingAs($this->owner)->get(route('servers.replace', $this->old))
+        ->assertInertia(fn ($page) => $page->where('replayRefusals.'.$this->new->public_id, fn (string $text): bool => str_contains($text, $reason)));
+    $this->actingAs($this->owner)
+        ->post(route('servers.replace.store', $this->old), ['replacement' => $this->new->public_id, 'restore' => [$this->postgres->public_id]])
+        ->assertRedirect();
+
+    expect(RestoreRun::query()->sole()->subject)->toBe(BackupSubject::Database);
+})->with([
+    'older launchroomd' => [['features' => [], 'arch' => 'amd64'], 'needs an update'],
+    'another processor type' => [['features' => ['pointInTime'], 'arch' => 'arm64'], 'different processor type'],
+]);
+
+test('archived changes that can’t be used fall back to the backup in an empty volume and the page says so', function (): void {
+    archivedPostgres($this->postgres, $this->old);
+    $this->new->forceFill(['daemon_features' => ['pointInTime']])->save();
+    $this->actingAs($this->owner)
+        ->post(route('servers.replace.store', $this->old), ['replacement' => $this->new->public_id, 'restore' => [$this->postgres->public_id]])
+        ->assertRedirect();
+    Projects::report($this->new);
+    Projects::report($this->new);
+    resolve(RunBackupTick::class)->handle();
+    $broken = Volume::query()->where('service_instance_id', $this->postgres->id)->sole()->dockerName();
+    VolumeServices::finish($this->new, VolumeServices::lease($this->new, DaemonTaskType::Restore), 'failed', ['error' => 'snapshot not found', 'failure' => ['class' => 'archive_unusable', 'retryable' => false]]);
+    resolve(RunBackupTick::class)->handle();
+
+    $dump = RestoreRun::query()->latest('id')->firstOrFail();
+    $service = collect(ServerReplacement::query()->sole()->services->toArray())->firstWhere('instance', $this->postgres->public_id);
+    expect($dump->subject)->toBe(BackupSubject::Database)
+        ->and($service['status'])->toBe('restoring')
+        ->and($service['message'])->toContain('snapshot not found')
+        ->and($service['restoreRuns'])->toBe([$dump->public_id]);
+
+    // Held, stopped, switched to an empty volume, then started on it.
+    foreach (['healthy', 'exited', 'healthy', 'healthy'] as $phase) {
+        $this->travel(5)->seconds();
+        Projects::report($this->new, $phase);
+        resolve(RunBackupTick::class)->handle();
+    }
+
+    expect(Volume::query()->where('service_instance_id', $this->postgres->id)->sole()->dockerName())->not->toBe($broken);
+    VolumeServices::finish($this->new, VolumeServices::lease($this->new, DaemonTaskType::Restore), 'succeeded', ['restore' => ['sizeBytes' => 10, 'durationMs' => 3]]);
+    resolve(RunBackupTick::class)->handle();
+
+    $service = collect(ServerReplacement::query()->sole()->services->toArray())->firstWhere('instance', $this->postgres->public_id);
+    expect($service['status'])->toBe('restored')
+        ->and($service['message'])->toContain('snapshot not found')
+        ->and(VolumeCopy::query()->where('docker_name', $broken)->sole()->status)->toBe(VolumeCopyStatus::Kept);
+});
+
+test('no base backup is taken of the empty database while its data is still to be restored', function (): void {
+    $archive = archivedPostgres($this->postgres, $this->old, ['last_base_run_at' => now()->subDays(2)]);
+    $this->new->forceFill(['daemon_features' => ['pointInTime']])->save();
+    $this->actingAs($this->owner)
+        ->post(route('servers.replace.store', $this->old), ['replacement' => $this->new->public_id, 'restore' => [$this->postgres->public_id]])
+        ->assertRedirect();
+
+    resolve(AdvancePointInTime::class)->handle();
+
+    expect($archive->refresh()->last_base_run_at->lt(now()->subDay()))->toBeTrue();
 });

@@ -9,7 +9,9 @@ namespace App\Support\Logs;
  * (features/log-explorer/query.ts): `service:api -level:debug "connection
  * refused" timeout`. Filters with the same key are OR'd, different keys
  * AND'd, negations exclude; every text term must appear in the line
- * (case-insensitive substring). Unknown keys and empty values stay text.
+ * (case-insensitive substring), and none of the terms after a `-` may.
+ * Quoted, a leading minus is text (`"-1"`), as is a double one (`--force`).
+ * Unknown keys and empty values stay text.
  */
 final readonly class LogSearchQuery
 {
@@ -26,17 +28,20 @@ final readonly class LogSearchQuery
     /**
      * @param  array<string, list<array{value: string, negated: bool}>>  $filters
      * @param  list<string>  $text  lowercase terms
+     * @param  list<string>  $excluded  lowercase terms
      */
     public function __construct(
         public array $filters = [],
         public array $text = [],
+        public array $excluded = [],
     ) {}
 
     public static function parse(?string $input): self
     {
         $filters = [];
         $text = [];
-        preg_match_all('/(-?[a-z]+:"[^"]*"?|-?[a-z]+:\S+|"[^"]*"?|\S+)/i', (string) $input, $matches);
+        $excluded = [];
+        preg_match_all('/(-?[a-z]+:"[^"]*"?|-?[a-z]+:\S+|-?"[^"]*"?|\S+)/i', (string) $input, $matches);
 
         foreach ($matches[0] as $token) {
             if (preg_match('/^(-?)([a-z]+):(.+)$/i', $token, $m) === 1 && in_array(strtolower($m[2]), self::KEYS, true)) {
@@ -54,14 +59,19 @@ final readonly class LogSearchQuery
                 }
             }
 
-            $term = mb_strtolower(trim(self::unquote($token)));
+            $negated = preg_match('/^-[^-]/', $token) === 1;
+            $term = mb_strtolower(trim(self::unquote($negated ? substr($token, 1) : $token)));
 
-            if ($term !== '' && count($text) < self::MAX_TERMS) {
-                $text[] = $term;
+            if ($term !== '' && count($text) + count($excluded) < self::MAX_TERMS) {
+                if ($negated) {
+                    $excluded[] = $term;
+                } else {
+                    $text[] = $term;
+                }
             }
         }
 
-        return new self($filters, $text);
+        return new self($filters, $text, $excluded);
     }
 
     /**

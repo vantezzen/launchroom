@@ -21,6 +21,7 @@ use App\Enums\Transfers\CopyRunStatus;
 use App\Enums\Transfers\ImportRunStatus;
 use App\Models\Backups\BackupRun;
 use App\Models\Backups\RestoreRun;
+use App\Models\Databases\DatabasePasswordRun;
 use App\Models\Databases\DatabaseUpgradeRun;
 use App\Models\Deployment;
 use App\Models\Moves\ServerMoveItem;
@@ -170,6 +171,12 @@ final readonly class DatabaseUpgrades
             return Refusal::conflict($open->status->inProgress() || $open->status === DatabaseUpgradeStatus::RollingBack
                 ? "An upgrade of {$instance->service->name} is already running."
                 : "{$instance->service->name} can still go back to {$open->engine->label()} {$open->from_version}. Keep {$open->to_version} first, then upgrade again.");
+        }
+
+        $changing = DatabasePasswordRun::blocks($instance->id, 'Upgrade');
+
+        if ($changing !== null) {
+            return Refusal::conflict($changing);
         }
 
         $moving = array_values(array_map(static fn (MoveItemStatus $status): string => $status->value, array_filter(MoveItemStatus::cases(), static fn (MoveItemStatus $status): bool => $status->isActive())));

@@ -1,4 +1,4 @@
-import { http } from '@inertiajs/react';
+import { http, Link, usePage } from '@inertiajs/react';
 import { useQuery } from '@tanstack/react-query';
 import {
     ArrowLeft,
@@ -53,6 +53,7 @@ import {
     search as projectSearchRoute,
     tail as tailRoute,
 } from '@/routes/projects/logs';
+import { settings as projectSettings } from '@/routes/projects';
 import { stop as stopTailRoute } from '@/routes/projects/logs/tail';
 import { TracePastePopover } from '@/features/request-trace/trace-paste';
 import { downloadLines } from '@/features/log-explorer/download';
@@ -62,6 +63,7 @@ import {
     histogramZoom,
     linesExtent,
 } from '@/features/log-explorer/zoom';
+import { mergeNewest } from '@/features/log-explorer/order';
 import { FilterRail } from '@/features/log-explorer/filter-rail';
 import { LogDetail, LogMessagePane } from '@/features/log-explorer/log-detail';
 import { LogTable } from '@/features/log-explorer/log-table';
@@ -102,6 +104,14 @@ const POLL_MS = 2_000;
 /** A failed tail start (server busy, connection lost) tries again after this. */
 const RETRY_MS = 30_000;
 const MAX_LIVE = 20_000;
+const DAY_MS = 24 * 3600_000;
+const RANGE_MS: Record<Range, number> = {
+    '15m': 15 * 60_000,
+    '1h': 3600_000,
+    '24h': DAY_MS,
+    '7d': 7 * DAY_MS,
+    '30d': 30 * DAY_MS,
+};
 /** Wait this long after the last keystroke before searching on the server. */
 const SEARCH_DEBOUNCE_MS = 300;
 /** Where the message pane under the list shows the message instead of the details. */
@@ -138,6 +148,7 @@ function toEntry(entry: Entry): LogEntry & {
         deploymentId: entry.deploymentId,
         serverId: entry.serverId ?? null,
         webServer: entry.webServer,
+        healthCheck: entry.healthCheck,
     };
 }
 
@@ -250,6 +261,14 @@ export function LogExplorer({
     // The image's web server talks a lot at start-up (D125): its notes and
     // warnings wait behind a toggle, its errors always show.
     const [showWebServer, setShowWebServer] = useState(false);
+    // launchroom's own health checks in the app's request log (D178). The
+    // server leaves them out, so they don't use up the newest 5,000 lines.
+    const [showHealthChecks, setShowHealthChecks] = useState(false);
+    // How long this environment keeps runtime lines (null: live only).
+    const keptDays =
+        usePage<{
+            environment?: App.Data.Canvas.EnvironmentData | null;
+        }>().props.environment?.runtimeLogDays ?? null;
     const [messageOpen, setMessageOpen] = useState(true);
     const cursor = useRef(0);
     const args = { project: project ?? '', environment: environment ?? '' };
@@ -286,6 +305,7 @@ export function LogExplorer({
                     source: SOURCE,
                     ...(searched !== '' ? { q: searched } : {}),
                     ...(service ? { service } : {}),
+                    ...(showHealthChecks ? {} : { healthChecks: 0 }),
                     ...(after > 0 ? { after } : {}),
                 },
             };
@@ -301,7 +321,16 @@ export function LogExplorer({
             return entriesRoute(args, options).url;
         },
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [project, environment, scope, range, span, service, searched],
+        [
+            project,
+            environment,
+            scope,
+            range,
+            span,
+            service,
+            searched,
+            showHealthChecks,
+        ],
     );
 
     // "Download → All matching": the same search as a file (docs/08 §12).
@@ -318,6 +347,7 @@ export function LogExplorer({
                 source: SOURCE,
                 ...(searched !== '' ? { q: searched } : {}),
                 ...(service ? { service } : {}),
+                ...(showHealthChecks ? {} : { healthChecks: 0 }),
                 format,
             },
         };
@@ -423,10 +453,10 @@ export function LogExplorer({
 
                     cursor.current = result.cursor;
                     setRows((current) =>
-                        [
-                            ...result.entries.map(toEntry).reverse(),
-                            ...current,
-                        ].slice(0, MAX_LIVE),
+                        mergeNewest(
+                            current,
+                            result.entries.map(toEntry).reverse(),
+                        ).slice(0, MAX_LIVE),
                     );
                 })
                 .catch(() => undefined);
@@ -473,10 +503,27 @@ export function LogExplorer({
             }),
         [rows, parsed, span, showWebServer],
     );
-    const webServerLines = useMemo(
-        () => rows.filter(isQuietWebServerLine).length,
-        [rows],
+    const matching = useMemo(
+        () => rows.filter((row) => matchesQuery(row, parsed)),
+        [rows, parsed],
     );
+    const webServerLines = matching.filter(isQuietWebServerLine).length;
+    const hiddenHealthChecks = page?.hiddenHealthChecks ?? 0;
+    const searching =
+        parsed.filters.length + parsed.text.length + parsed.excluded.length > 0;
+    // Every matching line is loaded unless the server left older ones out,
+    // so the count is the list's.
+    const count =
+        page?.truncated && visible.length > 0
+            ? page.matches - (showWebServer ? 0 : webServerLines)
+            : visible.length;
+    // The range reaches back further than this environment keeps lines.
+    const beyondRetention =
+        scope === 'environment' &&
+        keptDays !== null &&
+        (span
+            ? span.from < Date.now() - keptDays * DAY_MS
+            : RANGE_MS[range] > keptDays * DAY_MS);
     // Counts come from the loaded lines; a selected value stays listed (at
     // its count) so it can be unselected after the server narrowed them.
     const facets = useMemo(() => {
@@ -771,6 +818,22 @@ export function LogExplorer({
             />
         );
 
+    const logSettings = project && (
+        <Link
+            href={projectSettings({ project, section: 'logs' }).url}
+            className="rounded-sm text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground focus-visible:outline-2 focus-visible:outline-(--signal)"
+        >
+            Log settings
+        </Link>
+    );
+    const retentionNote = beyondRetention && (
+        <>
+            {' '}
+            This environment keeps logs for{' '}
+            {keptDays === 1 ? '1 day' : `${keptDays} days`}. {logSettings}
+        </>
+    );
+
     const empty = loading ? (
         <p className="p-6 type-body text-muted-foreground" aria-live="polite">
             Loading lines…
@@ -779,30 +842,53 @@ export function LogExplorer({
         <EmptyState icon={ScrollText} variant="plain" className="py-16">
             {error}
         </EmptyState>
-    ) : !showWebServer &&
-      webServerLines > 0 &&
-      rows.every(isQuietWebServerLine) &&
-      parsed.filters.length === 0 &&
-      parsed.text.length === 0 ? (
+    ) : (!showWebServer && webServerLines > 0) || hiddenHealthChecks > 0 ? (
         <EmptyState
             icon={ScrollText}
             variant="plain"
             className="py-16"
             action={
-                <Button
-                    variant="outline"
-                    onClick={() => setShowWebServer(true)}
-                >
-                    Show web server messages
-                </Button>
+                !showWebServer && webServerLines > 0 ? (
+                    <Button
+                        variant="outline"
+                        onClick={() => setShowWebServer(true)}
+                    >
+                        Show web server messages
+                    </Button>
+                ) : (
+                    <Button
+                        variant="outline"
+                        onClick={() => setShowHealthChecks(true)}
+                    >
+                        Show health checks
+                    </Button>
+                )
+            }
+            secondary={
+                !showWebServer &&
+                webServerLines > 0 &&
+                hiddenHealthChecks > 0 && (
+                    <Button
+                        variant="ghost"
+                        onClick={() => setShowHealthChecks(true)}
+                    >
+                        Show health checks
+                    </Button>
+                )
             }
         >
-            Nothing from your app in this range, only notes from the web server
-            in its image.
+            {searching
+                ? 'All matches are '
+                : 'Nothing from your app here, only '}
+            {[
+                !showWebServer && webServerLines > 0 && 'web server messages',
+                hiddenHealthChecks > 0 && "launchroom's health checks",
+            ]
+                .filter(Boolean)
+                .join(' and ')}
+            .
         </EmptyState>
-    ) : rows.length > 0 ||
-      parsed.filters.length > 0 ||
-      parsed.text.length > 0 ? (
+    ) : rows.length > 0 || searching ? (
         <EmptyState
             icon={ScrollText}
             variant="plain"
@@ -813,7 +899,7 @@ export function LogExplorer({
                 </Button>
             }
         >
-            No lines match this search.
+            No lines match this search.{retentionNote}
         </EmptyState>
     ) : (
         <EmptyState
@@ -845,9 +931,12 @@ export function LogExplorer({
         >
             {span
                 ? `Nothing logged from ${formatWindow(span)}.`
-                : canLive
-                  ? 'Nothing logged in this time range. Runtime logs are shown live unless the environment keeps them: turn on Live to follow your services.'
-                  : 'Nothing logged in this time range. Runtime logs are searchable here when an environment keeps them (project settings → Logs).'}
+                : canLive && keptDays !== null
+                  ? 'Nothing logged in this time range.'
+                  : canLive
+                    ? 'Nothing logged in this time range. Runtime logs are shown live unless the environment keeps them: turn on Live to follow your services.'
+                    : 'Nothing logged in this time range. Runtime logs are searchable here when an environment keeps them (project settings → Logs).'}
+            {retentionNote}
         </EmptyState>
     );
 
@@ -1034,7 +1123,7 @@ export function LogExplorer({
                         <MetaLine>
                             {live || !page
                                 ? `${visible.length.toLocaleString('en')} of ${rows.length.toLocaleString('en')} lines`
-                                : `${page.matches.toLocaleString('en')} ${searched !== '' ? (page.matches === 1 ? 'matching line' : 'matching lines') : page.matches === 1 ? 'line' : 'lines'}`}
+                                : `${count.toLocaleString('en')} ${searching ? 'matching ' : ''}${count === 1 ? 'line' : 'lines'}`}
                             {!live && page?.truncated && 'newest 5,000 shown'}
                             {scope === 'project' && 'all environments'}
                             {scope === 'team' && 'all projects'}
@@ -1065,6 +1154,15 @@ export function LogExplorer({
                                     shown={showWebServer}
                                     onToggle={() =>
                                         setShowWebServer((value) => !value)
+                                    }
+                                />
+                            )}
+                            {(showHealthChecks || hiddenHealthChecks > 0) && (
+                                <HealthCheckToggle
+                                    count={hiddenHealthChecks}
+                                    shown={showHealthChecks}
+                                    onToggle={() =>
+                                        setShowHealthChecks((value) => !value)
                                     }
                                 />
                             )}
@@ -1183,31 +1281,53 @@ export function LogExplorer({
     );
 }
 
-/**
- * "Show web server messages (12)": the start-up notes and warnings of the
- * web server in the app's image (FrankenPHP, nginx, Apache), hidden by
- * default so they don't read as the app's problems (D125).
- */
-export function WebServerToggle({
+type ToggleProps = { count: number; shown: boolean; onToggle: () => void };
+
+/** "Show … (12)" in the line count: lines hidden by default because they aren't the app's doing. */
+function QuietLinesToggle({
+    what,
+    title,
     count,
     shown,
     onToggle,
-}: {
-    count: number;
-    shown: boolean;
-    onToggle: () => void;
-}) {
+}: ToggleProps & { what: string; title: string }) {
     return (
         <button
             type="button"
             aria-pressed={shown}
             onClick={onToggle}
-            title="Notes and warnings from the web server inside your app's image. Its errors always show."
+            title={title}
             className="rounded-sm text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground focus-visible:outline-2 focus-visible:outline-(--signal)"
         >
             {shown
-                ? 'Hide web server messages'
-                : `Show web server messages (${count.toLocaleString('en')})`}
+                ? `Hide ${what}`
+                : `Show ${what} (${count.toLocaleString('en')})`}
         </button>
+    );
+}
+
+/**
+ * The start-up notes and warnings of the web server in the app's image
+ * (FrankenPHP, nginx, Apache), hidden by default so they don't read as the
+ * app's problems (D125).
+ */
+export function WebServerToggle(props: ToggleProps) {
+    return (
+        <QuietLinesToggle
+            what="web server messages"
+            title="Notes and warnings from the web server inside your app's image. Its errors always show."
+            {...props}
+        />
+    );
+}
+
+/** The app's request log of launchroom's health checks (D178). */
+export function HealthCheckToggle(props: ToggleProps) {
+    return (
+        <QuietLinesToggle
+            what="health checks"
+            title="Lines your app logged for launchroom's health checks. Errors always show."
+            {...props}
+        />
     );
 }

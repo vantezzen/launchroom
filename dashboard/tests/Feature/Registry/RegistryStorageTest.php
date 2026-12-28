@@ -123,6 +123,11 @@ test('blank credentials keep the stored ones; new ones are required the first ti
         ->put(route('registry-settings.update'), registryForm(['bucket' => 'other-bucket', 'accessKeyId' => '', 'secretAccessKey' => '']))
         ->assertSessionHasNoErrors();
 
+    // Another endpoint needs its keys entered.
+    $this->actingAs($owner)
+        ->put(route('registry-settings.update'), registryForm(['endpoint' => 'https://s3.example.com', 'bucket' => 'other-bucket', 'accessKeyId' => '', 'secretAccessKey' => '']))
+        ->assertSessionHasErrors('secretAccessKey');
+
     $storage = RegistryStorage::query()->sole();
     expect($storage->bucket)->toBe('other-bucket')
         ->and(resolve(SealedColumns::class)->revealJson($storage, 'credentials')['accessKeyId'])->toBe('AKIAREGISTRY00001');

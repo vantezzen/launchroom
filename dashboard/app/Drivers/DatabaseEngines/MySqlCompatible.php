@@ -6,6 +6,7 @@ namespace App\Drivers\DatabaseEngines;
 
 use App\Data\Services\HealthcheckSettings;
 use App\Enums\ConnectionStyle;
+use App\Enums\Databases\PasswordChangeMode;
 use App\Enums\VariableType;
 use App\Support\Images\ImageReference;
 
@@ -185,6 +186,11 @@ abstract readonly class MySqlCompatible implements DatabaseEngineDriver
     public function args(string $version): ?array
     {
         return null;
+    }
+
+    public function passwordChange(): PasswordChange
+    {
+        return new PasswordChange($this->keys()['password'], PasswordChangeMode::Both);
     }
 
     public function phpExtension(): string

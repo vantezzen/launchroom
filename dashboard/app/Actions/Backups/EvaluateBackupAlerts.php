@@ -23,6 +23,7 @@ use App\Models\Backups\WalArchive;
 use App\Models\ServiceInstance;
 use App\Queries\Backups\BackupStatuses;
 use App\Services\Backups\BackupSubjects;
+use App\Services\Backups\DataToRestore;
 use App\Support\Links;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
@@ -117,7 +118,7 @@ final readonly class EvaluateBackupAlerts
                 'summary' => 'No backup of '.$name.' succeeded in the last '.config()->integer('launchroom.backups.stale_after_hours').' hours.',
                 'occurrence' => null,
             ] : null,
-            BackupAlertKind::WalLagging->value => $archive instanceof WalArchive && $this->lagging($archive, $now) ? [
+            BackupAlertKind::WalLagging->value => $archive instanceof WalArchive && ! DataToRestore::isUnderWay($instance) && $this->lagging($archive, $now) ? [
                 'title' => 'Point-in-time recovery of '.$name.' is falling behind',
                 'summary' => 'Changes to '.$name.' have not reached the backup destination for over '.config()->integer('launchroom.backups.point_in_time.lag_alert_minutes').' minutes, so the newest restorable point is getting older.',
                 'occurrence' => null,

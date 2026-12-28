@@ -33,6 +33,9 @@ final class FirstDeployProgress
     /** Longest log line a node shows (it truncates on screen anyway). */
     private const int LINE_LENGTH = 200;
 
+    /** Newest log chunks searched for that line. */
+    private const int CHUNKS = 5;
+
     /**
      * @param  Collection<int, ServiceInstance>  $instances
      * @param  array<int, Deployment>  $latest  instance id => latest deployment (ServiceStatusIndex::latestDeployments)
@@ -100,6 +103,11 @@ final class FirstDeployProgress
         return $steps;
     }
 
+    public function lastLine(Deployment $deployment): ?string
+    {
+        return $this->lastLines([$deployment])[$deployment->id] ?? null;
+    }
+
     /**
      * The newest non-empty line each deployment's tasks wrote (plan, build,
      * release command): where the wait goes. Only task chunks, which the
@@ -117,13 +125,14 @@ final class FirstDeployProgress
 
         foreach ($tasks->groupBy('deployment_id') as $deploymentId => $own) {
             /** @var Collection<int, DaemonTask> $own */
-            $chunk = LogChunk::query()
+            $chunks = LogChunk::query()
                 ->where('team_id', $own->first()?->team_id)
                 ->whereIn('daemon_task_id', $own->modelKeys())
                 ->orderByDesc('id')
-                ->first(['id', 'lines']);
+                ->limit(self::CHUNKS)
+                ->get(['id', 'lines']);
 
-            $line = $chunk instanceof LogChunk ? self::lastText($chunk->lines) : null;
+            $line = self::lastText(array_merge(...$chunks->reverse()->map(static fn (LogChunk $chunk): array => $chunk->lines)->values()->all()));
 
             if ($line !== null) {
                 $out[(int) $deploymentId] = $line;
@@ -134,6 +143,9 @@ final class FirstDeployProgress
     }
 
     /**
+     * The last line that says something: without BuildKit's step number, and
+     * past its bookkeeping ("#7 DONE 0.1s", "#5 CACHED", its own log lines).
+     *
      * @param  list<array<string, mixed>>  $lines
      */
     public static function lastText(array $lines): ?string
@@ -143,6 +155,12 @@ final class FirstDeployProgress
             // Colour and cursor codes, then whatever control characters remain.
             $text = (string) preg_replace('/\e\[[0-9;?]*[A-Za-z]|\e\][^\a]*\a/', '', $text);
             $text = trim((string) preg_replace('/[\x00-\x1F\x7F]+/', ' ', $text));
+
+            $text = (string) preg_replace('/^#\d+(\s+|$)/', '', $text, 1, $step);
+
+            if ($step > 0 && preg_match('/^(DONE \d|CACHED$|time=")/', $text) === 1) {
+                continue;
+            }
 
             if ($text !== '') {
                 return mb_strimwidth($text, 0, self::LINE_LENGTH, '…');

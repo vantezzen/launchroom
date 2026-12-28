@@ -55,10 +55,10 @@ final readonly class CreateBackupDestination
     public function handle(?Team $team, BackupDestinationInput $input, User $user, AuditActor $actor): BackupDestination
     {
         if ($input->allowPrivateNetwork && ! $user->is_instance_owner) {
-            throw DomainRuleViolation::on('allowPrivateNetwork', 'Only an instance owner can allow a destination on a private network (docs/09 R5).');
+            throw DomainRuleViolation::on('allowPrivateNetwork', 'Only an instance owner can allow a destination on a private network.');
         }
 
-        $endpoint = $this->guard->check($input->endpoint, $input->allowPrivateNetwork);
+        $endpoint = $this->guard->checkDestination($input->endpoint, $input->allowPrivateNetwork);
         $location = S3Location::parse($endpoint, $input->bucket, $input->region, $input->prefix);
         $region = $location->region;
         $prefix = $location->prefix;

@@ -9,6 +9,7 @@ check_prerequisites() {
 		command -v "$tool" >/dev/null 2>&1 || die "missing required tool: $tool"
 	done
 	check_ports
+	recommended_list
 	command -v docker >/dev/null 2>&1 || install_docker
 	case "$(command -v docker)" in
 	/snap/*) die "Docker from snap is not supported (it cannot see files outside your home folder). Install Docker Engine from docs.docker.com." ;;

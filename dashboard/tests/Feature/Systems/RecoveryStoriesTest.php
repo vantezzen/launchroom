@@ -80,6 +80,7 @@ test('a liveness restart that brings the container back is a finished story', fu
 });
 
 test('a story counts only once the container kept running for two minutes', function (): void {
+    $this->freezeSecond();
     $world = DeploymentUi::make();
     $placement = livePlacement($world);
 
@@ -95,6 +96,7 @@ test('a story counts only once the container kept running for two minutes', func
 });
 
 test('a health check that passes again without a restart leaves no story', function (): void {
+    $this->freezeSecond();
     $world = DeploymentUi::make();
     $placement = livePlacement($world);
 
@@ -105,6 +107,7 @@ test('a health check that passes again without a restart leaves no story', funct
 });
 
 test('a crash that Docker restarts is a story with what the exit meant', function (): void {
+    $this->freezeSecond();
     $world = DeploymentUi::make();
     $placement = livePlacement($world);
 
@@ -120,6 +123,7 @@ test('a crash that Docker restarts is a story with what the exit meant', functio
 });
 
 test('a crash loop relapses and is not a story', function (): void {
+    $this->freezeSecond();
     $world = DeploymentUi::make();
     $placement = livePlacement($world);
 
@@ -135,6 +139,7 @@ test('a crash loop relapses and is not a story', function (): void {
 });
 
 test('containers launchroom stops itself and exits it caused are no story', function (): void {
+    $this->freezeSecond();
     $world = DeploymentUi::make();
     $placement = livePlacement($world);
 

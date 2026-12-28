@@ -10,7 +10,6 @@ use App\Data\Audit\AuditEntryData;
 use App\Enums\ApiAbility;
 use App\Enums\ApiTokenClient;
 use App\Enums\AuditAction;
-use App\Enums\TeamRole;
 use App\Exceptions\DomainRuleViolation;
 use App\Models\ApiToken;
 use App\Models\User;
@@ -40,7 +39,7 @@ final readonly class RotateRobotToken
             $old->loadMissing(['team', 'project', 'service']);
 
             $abilities = array_values(array_filter(array_map(ApiAbility::tryFrom(...), $old->abilities)));
-            $new = $this->issuer->issue($robot, $old->team, TeamRole::Admin, $old->name, $abilities, $this->lifetime($old), ApiTokenClient::Robot, $actor->ip, $old->project, $old->service, $old->full_access);
+            $new = $this->issuer->issue($robot, $old->team, $robot, $old->name, $abilities, $this->lifetime($old), ApiTokenClient::Robot, $actor->ip, $old->project, $old->service, $old->full_access);
             $old->delete();
 
             $this->audit->handle(new AuditEntryData(

@@ -119,6 +119,27 @@ test('adding a GitHub app resolves the repository within the team and pins its b
     expect(Service::query()->where('slug', 'queue')->sole()->parent_service_id)->toBe($service->id);
 });
 
+test('a cron job is saved with its schedule, and without one it runs continuously (D185)', function (): void {
+    GitHubFake::setUp();
+    $repository = GitHubFake::repository(GitHubFake::installation(GitHubFake::app($this->team)), 555, 'octo-org/shop');
+    $this->actingAs($this->developer)->post($this->store, ['name' => 'shop', 'kind' => 'app', 'repository' => $repository->public_id])->assertRedirect();
+    $app = Service::query()->where('slug', 'shop')->sole();
+    $cron = ['kind' => 'cron', 'parentServiceId' => $app->public_id, 'startCommand' => ['php', 'artisan', 'report']];
+    $schedule = fn (string $slug) => Service::query()->where('slug', $slug)->sole()->instances()->sole()->deploy->schedule;
+
+    $this->actingAs($this->developer)->post($this->store, [...$cron, 'name' => 'nightly', 'schedule' => ['cron' => '@daily', 'timeZone' => 'Europe/Berlin']])->assertRedirect()->assertSessionHasNoErrors();
+    expect($schedule('nightly')?->cron)->toBe('0 0 * * *')
+        ->and($schedule('nightly')->timeZone)->toBe('Europe/Berlin');
+
+    $this->actingAs($this->developer)->post($this->store, [...$cron, 'name' => 'forever'])->assertSessionHasNoErrors();
+    expect($schedule('forever'))->toBeNull();
+
+    // A bad schedule saves nothing; only cron jobs have one.
+    $this->actingAs($this->developer)->post($this->store, [...$cron, 'name' => 'broken', 'schedule' => ['cron' => '61 * * * *', 'timeZone' => 'UTC']])->assertSessionHasErrors();
+    $this->actingAs($this->developer)->post($this->store, [...$cron, 'kind' => 'worker', 'name' => 'queue', 'schedule' => ['cron' => '0 3 * * *', 'timeZone' => 'UTC']])->assertSessionHasErrors('schedule');
+    expect(Service::query()->whereIn('slug', ['broken', 'queue'])->exists())->toBeFalse();
+});
+
 test('the plan preview refuses a malformed branch', function (): void {
     GitHubFake::setUp();
     $repository = GitHubFake::repository(GitHubFake::installation(GitHubFake::app($this->team)));

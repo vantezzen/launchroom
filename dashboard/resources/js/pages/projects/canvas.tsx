@@ -21,7 +21,7 @@ import { useLiveStatus } from '@/features/service-status/store';
 import { ChannelEvents } from '@/components/channel-events';
 import { liveReload } from '@/lib/live-reload';
 import { channelName } from '@/lib/realtime';
-import { LiveMomentSlot } from '@/features/projects/live-moment';
+import { FirstDeploymentSlot } from '@/features/projects/first-deployment';
 import { usePanelNavigation } from '@/features/service-panel/use-panel-navigation';
 import { ServicePanel } from '@/features/service-panel/service-panel';
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -44,6 +44,8 @@ type Props = App.Data.Canvas.ProjectShellPropsData & {
     preview: App.Data.Previews.PreviewCanvasData | null;
     /** A full visit of the Deployments tab: its list (deep links draw complete). */
     deployments?: App.Data.Deployments.ServiceDeploymentsData | null;
+    /** The first deployment while it runs or after it failed (D185). */
+    firstDeployment?: App.Data.LiveMoment.FirstDeploymentData | null;
     /** "Site is live" (D166): a first site that went live within the hour. */
     liveMoment?: App.Data.LiveMoment.LiveMomentData | null;
 };
@@ -62,13 +64,14 @@ export default function ProjectCanvas({
     externalSuggestions,
     preview,
     deployments,
+    firstDeployment,
     liveMoment,
 }: Props) {
     const queryClient = useQueryClient();
     // The props bring the nodes, the live-status store their status (D108):
     // node, phone list, panel header and top bar read the same snapshot.
     const nodes = withLiveStatuses(pageNodes, useLiveStatus(environment.id));
-    useFirstDeployRefresh(nodes);
+    useFirstDeployRefresh(nodes, firstDeployment);
     // A deep link to the Deployments tab brought its list along (B2).
     useState(() => {
         if (deployments && panel) {
@@ -142,7 +145,14 @@ export default function ProjectCanvas({
             />
             <EnvironmentLiveUpdates
                 environments={[environment.id]}
-                only={['nodes', 'edges', 'volumes', 'panel', 'liveMoment']}
+                only={[
+                    'nodes',
+                    'edges',
+                    'volumes',
+                    'panel',
+                    'firstDeployment',
+                    'liveMoment',
+                ]}
             />
             {shownPanel && (
                 // The open service's restart count and last exit change
@@ -193,7 +203,9 @@ export default function ProjectCanvas({
                                 <>
                                     <CanvasList
                                         header={
-                                            <LiveMomentSlot
+                                            <FirstDeploymentSlot
+                                                deployment={firstDeployment}
+                                                canDeploy={abilities.deploy}
                                                 moment={liveMoment}
                                                 environment={environment.id}
                                                 hidden={!!shownPanel}
@@ -223,6 +235,8 @@ export default function ProjectCanvas({
                                 </>
                             ) : (
                                 <ServiceCanvas
+                                    // Another environment opens like a new canvas.
+                                    key={environment.id}
                                     project={project.id}
                                     environment={environment.id}
                                     nodes={nodes}
@@ -256,7 +270,9 @@ export default function ProjectCanvas({
                                 />
                             )}
                             {!(isMobile && nodes.length > 0) && (
-                                <LiveMomentSlot
+                                <FirstDeploymentSlot
+                                    deployment={firstDeployment}
+                                    canDeploy={abilities.deploy}
                                     moment={liveMoment}
                                     environment={environment.id}
                                     hidden={!!shownPanel}
@@ -285,13 +301,19 @@ export default function ProjectCanvas({
                             environment={environment.id}
                             engines={engines}
                             externalPresets={externalPresets}
-                            parents={parentCandidates}
+                            parents={parentCandidates.map((parent) => ({
+                                ...parent,
+                                logo: nodes.find(
+                                    (node) => node.id === parent.id,
+                                )?.logo,
+                            }))}
                             consumers={
                                 abilities.connect
                                     ? nodes
                                           .filter(
                                               (node) =>
                                                   node.kind !== 'database' &&
+                                                  node.kind !== 'bucket' &&
                                                   node.kind !== 'external' &&
                                                   !node.removed,
                                           )

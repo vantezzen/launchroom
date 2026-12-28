@@ -9,6 +9,7 @@ use App\Data\External\ExternalSuggestionServiceData;
 use App\Enums\EnvironmentKind;
 use App\Enums\External\ExternalPresetKind;
 use App\Enums\ServiceKind;
+use App\Enums\VariableType;
 use App\Models\Environment;
 use App\Models\Project;
 use App\Models\Service;
@@ -21,6 +22,7 @@ use App\Support\External\ExternalMatch;
 use App\Support\External\ExternalMatcher;
 use App\Support\External\ExternalPresetDefinition;
 use Illuminate\Support\Collection;
+use SensitiveParameter;
 
 /**
  * Outside services hiding in a project's variables (D162): the matcher
@@ -112,7 +114,7 @@ final readonly class ExternalSuggestions
             ->get()
             ->filter(static fn (Variable $row): bool => $row->references === []);
 
-        /** @var array<string, array{preset: ExternalPresetDefinition, entries: list<array{service: Service, environment: Environment, match: ExternalMatch}>}> $groups */
+        /** @var array<string, array{preset: ExternalPresetDefinition, entries: list<array{service: Service, environment: Environment, match: ExternalMatch, secrets: array<string, list<Variable>>}>}> $groups */
         $groups = [];
         $plain = [];
 
@@ -123,8 +125,9 @@ final readonly class ExternalSuggestions
                 }
 
                 $values = [];
+                $applied = $this->rowsIn($rows, $service, $environment);
 
-                foreach ($this->rowsIn($rows, $service, $environment) as $row) {
+                foreach ($applied as $row) {
                     $plain[$row->id] ??= $this->variables->plaintext($project, $row);
 
                     if (! str_contains($plain[$row->id], '${{')) {
@@ -143,7 +146,7 @@ final readonly class ExternalSuggestions
                     }
 
                     $groups[$key] ??= ['preset' => $match->preset, 'entries' => []];
-                    $groups[$key]['entries'][] = ['service' => $service, 'environment' => $environment, 'match' => $match];
+                    $groups[$key]['entries'][] = ['service' => $service, 'environment' => $environment, 'match' => $match, 'secrets' => $this->secrets($applied, $match, $values)];
                 }
             }
         }
@@ -168,8 +171,8 @@ final readonly class ExternalSuggestions
      * One group, or one per service when two services hold different
      * values for one field in the same environment.
      *
-     * @param  list<array{service: Service, environment: Environment, match: ExternalMatch}>  $entries
-     * @return list<list<array{service: Service, environment: Environment, match: ExternalMatch}>>
+     * @param  list<array{service: Service, environment: Environment, match: ExternalMatch, secrets: array<string, list<Variable>>}>  $entries
+     * @return list<list<array{service: Service, environment: Environment, match: ExternalMatch, secrets: array<string, list<Variable>>}>>
      */
     private function split(array $entries): array
     {
@@ -198,7 +201,7 @@ final readonly class ExternalSuggestions
     }
 
     /**
-     * @param  list<array{service: Service, environment: Environment, match: ExternalMatch}>  $entries
+     * @param  list<array{service: Service, environment: Environment, match: ExternalMatch, secrets: array<string, list<Variable>>}>  $entries
      */
     private function suggestion(string $key, ExternalPresetDefinition $preset, array $entries): ExternalSuggestion
     {
@@ -210,9 +213,13 @@ final readonly class ExternalSuggestions
             $environment = $entry['environment'];
             $match = $entry['match'];
             $services[$service->id] = $service;
-            $environments[$environment->id] ??= ['environment' => $environment, 'fields' => [], 'refs' => [], 'missing' => []];
+            $environments[$environment->id] ??= ['environment' => $environment, 'fields' => [], 'refs' => [], 'missing' => [], 'secrets' => []];
             $environments[$environment->id]['fields'] = [...$match->fields, ...$environments[$environment->id]['fields']];
             $environments[$environment->id]['refs'][$service->id] = $match->refs;
+
+            foreach ($entry['secrets'] as $field => $rows) {
+                $environments[$environment->id]['secrets'][$field] = [...$environments[$environment->id]['secrets'][$field] ?? [], ...$rows];
+            }
         }
 
         // Missing per environment over what all its services give together.
@@ -232,6 +239,33 @@ final readonly class ExternalSuggestions
         sort($ids);
 
         return new ExternalSuggestion($key.'@'.implode(',', $ids), $preset, array_values($services), $environments);
+    }
+
+    /**
+     * The app's secrets behind each field or row of the node, so a move
+     * doesn't make one readable by the type its preset gives the field.
+     *
+     * @param  Collection<int, Variable>  $rows
+     * @param  array<string, string>  $values
+     * @return array<string, list<Variable>>
+     */
+    private function secrets(Collection $rows, ExternalMatch $match, #[SensitiveParameter] array $values): array
+    {
+        $secrets = [];
+
+        foreach ($rows as $row) {
+            $value = $values[$row->key] ?? '';
+
+            if ($row->type !== VariableType::Secret || $value === '' || ! isset($match->refs[$row->key])) {
+                continue;
+            }
+
+            foreach (array_unique([$match->refs[$row->key], ...array_keys($match->fields, $value, true)]) as $key) {
+                $secrets[$key][] = $row;
+            }
+        }
+
+        return $secrets;
     }
 
     /**

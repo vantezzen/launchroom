@@ -17,7 +17,7 @@ use App\Models\Environment;
 use App\Models\Project;
 use App\Models\Team;
 use App\Services\Crypto\ProjectKeyring;
-use App\Support\Slug;
+use App\Support\Audit\AuditNames;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -35,13 +35,10 @@ final readonly class CreateProject
     public function handle(Team $team, CreateProjectData $data, AuditActor $actor): Project
     {
         return DB::transaction(function () use ($team, $data, $actor): Project {
-            /** @var list<string> $taken */
-            $taken = Project::query()->where('team_id', $team->id)->pluck('slug')->all();
-
             $project = Project::query()->forceCreate([
                 'team_id' => $team->id,
                 'name' => $data->name,
-                'slug' => Slug::unique(Slug::from($data->name, 'project'), $taken),
+                'slug' => Project::freeSlug($team->id, $data->name),
                 // Its colour in charts, kept for good (direction.md §8.4).
                 'color_slot' => Project::nextColorSlot($team->id),
             ]);
@@ -66,6 +63,7 @@ final readonly class CreateProject
                 teamId: $team->id,
                 subjectType: 'project',
                 subjectId: $project->public_id,
+                meta: AuditNames::project($project),
             ));
 
             return $project;

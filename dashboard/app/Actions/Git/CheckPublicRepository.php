@@ -67,7 +67,11 @@ final readonly class CheckPublicRepository
         $answer = $this->cache->remember('public-repo:'.hash('sha256', $url->cloneUrl()), 60, fn (): array => $this->read($url));
 
         if (isset($answer['problem'])) {
-            return $this->data($url, $url, $template, null, [], $answer['hidden'] ? $this->hiddenProblem($team, $url) : $answer['problem']);
+            [$problem, $access] = $answer['hidden'] ? $this->hidden($team, $url) : [$answer['problem'], null];
+            $data = $this->data($url, $url, $template, null, [], $problem);
+            $data->access = $access;
+
+            return $data;
         }
 
         $resolved = PublicRepositoryUrl::parse($answer['url']);
@@ -121,19 +125,20 @@ final readonly class CheckPublicRepository
 
     /**
      * Missing or private, and none of the team's connections reaches it:
-     * say how to get access.
+     * the sentence and the way to get access, which the page turns into a button.
+     *
+     * @return array{string, string}
      */
-    private function hiddenProblem(Team $team, PublicRepositoryUrl $url): string
+    private function hidden(Team $team, PublicRepositoryUrl $url): array
     {
-        $owner = explode('/', $url->path)[0];
-        $start = "{$url->host} doesn’t show {$url->path} publicly.";
+        $start = 'No public repository at this address.';
 
         return match ($url->provider) {
             'github' => GitHubApp::query()->where('team_id', $team->id)->exists()
-                ? "{$start} If it’s private, install your GitHub app on {$owner} or give it access to this repository."
-                : "{$start} If it’s private, connect GitHub in Settings → Git.",
-            'gitlab' => "{$start} If it’s private, connect GitLab in Settings → Git.",
-            default => "{$start} If it’s private, connect its provider or add it over SSH in Settings → Git.",
+                ? ["{$start} If it’s private, give your GitHub app access to it.", 'github-access']
+                : ["{$start} Private ones need a GitHub connection.", 'connect-github'],
+            'gitlab' => ["{$start} Private ones need a GitLab connection.", 'connect-provider'],
+            default => ["{$start} Private ones need a connection to {$url->host}.", 'connect-provider'],
         };
     }
 

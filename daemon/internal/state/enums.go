@@ -149,6 +149,9 @@ const (
 	// TaskDbMaintenance measures a managed database's tables or cleans them
 	// up (VACUUM; daemon feature "dbMaintenance", D169).
 	TaskDbMaintenance TaskType = "db_maintenance"
+	// TaskDbPassword changes the password of a managed database's own login
+	// (daemon feature "dbPassword", D180).
+	TaskDbPassword TaskType = "db_password"
 	// TaskStorageSetup prepares a disk or network share for service data and
 	// TaskVolumeCopy copies a volume to another storage of the same server
 	// (daemon feature "storage", D170).
@@ -171,7 +174,7 @@ var taskTypes = []string{
 	string(TaskObjectCopy),
 	string(TaskServerTest),
 	string(TaskScreenshot),
-	string(TaskDbMaintenance),
+	string(TaskDbMaintenance), string(TaskDbPassword),
 	string(TaskStorageSetup), string(TaskVolumeCopy),
 }
 
@@ -558,11 +561,12 @@ func (IngressState) ProtocolSchema() ScalarSchema { return enumSchema(ingressSta
 // Validate checks the value.
 func (v IngressState) Validate() error { return checkEnum("ingress state", string(v), ingressStates) }
 
-// FailureClass classifies a failed build or plan (docs/04 §6) so the UI can
+// FailureClass classifies a failed build or plan (docs/04 §6), or a failed
+// point-in-time restore, so the UI can
 // show the right hint and the dashboard knows whether a retry can help.
 type FailureClass string
 
-// Failure classes of build and plan tasks.
+// Failure classes of build, plan and point-in-time restore tasks.
 const (
 	// FailurePlan: the builder could not plan the app (Railpack exit 1, nothing detected). Not retried.
 	FailurePlan FailureClass = "plan_error"
@@ -579,11 +583,14 @@ const (
 	FailureTimeout FailureClass = "timeout"
 	// FailureInternal: a daemon-side problem (BuildKit unavailable, bug). Retry may help.
 	FailureInternal FailureClass = "internal_error"
+	// FailureArchive: what a point-in-time restore needs isn't in the archive
+	// or can't be replayed, so trying again can't help (docs/14 §9.14).
+	FailureArchive FailureClass = "archive_unusable"
 )
 
 var failureClasses = []string{
 	string(FailurePlan), string(FailureBuild), string(FailureTransient), string(FailureClone),
-	string(FailureConfig), string(FailureTimeout), string(FailureInternal),
+	string(FailureConfig), string(FailureTimeout), string(FailureInternal), string(FailureArchive),
 }
 
 // ProtocolSchema implements SchemaDescriber.
@@ -665,9 +672,14 @@ const (
 	PurposeSession TokenPurpose = "session"
 	// PurposeAccess is the password of a temporary access (AccessSpec.password).
 	PurposeAccess TokenPurpose = "access"
+	// PurposeDbPassword and PurposeDbPasswordOther are the two passwords of
+	// a password change (DbPasswordSpec.password, .other).
+	PurposeDbPassword      TokenPurpose = "db_password"
+	PurposeDbPasswordOther TokenPurpose = "db_password_other"
 )
 
-var tokenPurposes = []string{string(PurposeClone), string(PurposeSSHKey), string(PurposeSession), string(PurposeAccess)}
+var tokenPurposes = []string{string(PurposeClone), string(PurposeSSHKey), string(PurposeSession), string(PurposeAccess),
+	string(PurposeDbPassword), string(PurposeDbPasswordOther)}
 
 // ProtocolSchema implements SchemaDescriber.
 func (TokenPurpose) ProtocolSchema() ScalarSchema { return enumSchema(tokenPurposes) }

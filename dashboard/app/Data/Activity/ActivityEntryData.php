@@ -14,7 +14,8 @@ use Spatie\LaravelData\Data;
  * Kinds: deploy, rollback, redeploy (deployments of one commit/revision,
  * grouped), update (an app update, D106), copy (data copied between
  * environments, D110), promotion, created (environment created from another), service,
- * project, server, member, alert. `status` is the outcome of a deploy group
+ * project, environment, variable, domain (ActivityChanges, D177), server, member,
+ * alert, recovery. `status` is the outcome of a deploy group
  * (live, failed, deploying, cancelled, ready); of an alert `firing` or
  * `resolved` (kind alert, docs/15 §3.6).
  */
@@ -37,10 +38,11 @@ final class ActivityEntryData extends Data
         /** Alerts: warning | critical. */
         public ?string $severity = null,
         /**
-         * What an alert or a service row is about, for its icon: deploy,
+         * What an alert or a change is about, for its icon: deploy,
          * health, traffic, server, resources, disk, certificate, backup,
          * security, firewall, cron, launchroom, update, hibernation, closed
-         * (alerts closed because their project or environment was deleted).
+         * (alerts closed because their project or environment was deleted),
+         * removed, edited, connection, protection, power.
          */
         public ?string $topic = null,
     ) {}

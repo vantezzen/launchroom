@@ -17,6 +17,7 @@ use App\Models\Templates\TeamTemplate;
 use App\Models\User;
 use App\Models\Variable;
 use App\Services\Templates\TemplateCatalog;
+use App\Support\StartHint;
 use App\Support\Templates\TemplateCompiler;
 use App\Support\Templates\TemplateDefinition;
 use Illuminate\Container\Attributes\CurrentUser;
@@ -79,7 +80,7 @@ final class CatalogController extends Controller
     {
         $services = $add->handle($project, $environment, $definition, $data, $user, $this->auditActor($request, $user));
 
-        Toast::success("{$definition->name} added (".count($services).' '.(count($services) === 1 ? 'service' : 'services').'). Deploy to start it.');
+        Toast::success("{$definition->name} added (".count($services).' '.(count($services) === 1 ? 'service' : 'services').'). '.StartHint::for($environment));
 
         return to_route('projects.canvas', [$project, $environment]);
     }

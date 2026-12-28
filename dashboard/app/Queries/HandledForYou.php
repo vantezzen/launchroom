@@ -19,10 +19,12 @@ use App\Enums\Security\SecurityPatchStatus;
 use App\Enums\ServerRole;
 use App\Enums\Servers\HardeningState;
 use App\Enums\StatusTone;
+use App\Models\Alerts\AlertChannel;
 use App\Models\Backups\BackupDestination;
 use App\Models\Backups\BackupRun;
 use App\Models\Backups\BackupVerification;
 use App\Models\Domain;
+use App\Models\InstanceSettings;
 use App\Models\Placement;
 use App\Models\Security\SecurityPatch;
 use App\Models\Server;
@@ -71,6 +73,8 @@ final readonly class HandledForYou
 
         $rows = array_values(array_filter([
             $this->backups($team),
+            $this->alerts($team, $user),
+            $this->updates($user),
             $this->certificates($team),
             $this->securityUpdates($team),
             $this->recoveriesRow($team, $week),
@@ -179,6 +183,49 @@ final readonly class HandledForYou
             unit: $week === 1 ? 'backup this week' : 'backups this week',
             href: $href,
             action: 'Open backups',
+        );
+    }
+
+    /** Where alerts go (D181); only for people who may change it. */
+    private function alerts(Team $team, User $user): ?HandledRowData
+    {
+        if (! Gate::forUser($user)->allows('create', [AlertChannel::class, $team])) {
+            return null;
+        }
+
+        $channels = AlertChannel::query()->where('team_id', $team->id)->where('enabled', true)->orderBy('id')->pluck('name')->all();
+        $count = count($channels);
+        $first = $channels[0] ?? null;
+
+        return new HandledRowData(
+            key: 'alerts',
+            title: 'Alerts',
+            sentence: is_string($first)
+                ? "Problems are sent to {$first}".($count > 1 ? ' and '.($count - 1).' more.' : '.')
+                : 'Problems only show in the dashboard. A channel also sends them by email, Slack, Discord or webhook.',
+            tone: is_string($first) ? StatusTone::Active : StatusTone::Idle,
+            href: route('notifications.edit', absolute: false),
+            action: is_string($first) ? 'Open Notifications' : 'Add a channel',
+        );
+    }
+
+    private function updates(User $user): ?HandledRowData
+    {
+        if (! $user->is_instance_owner) {
+            return null;
+        }
+
+        $automatic = InstanceSettings::current()->auto_update;
+
+        return new HandledRowData(
+            key: 'updates',
+            title: 'Updates of launchroom',
+            sentence: $automatic
+                ? 'New releases are installed at night, after a backup.'
+                : 'New releases wait until you install them.',
+            tone: $automatic ? StatusTone::Active : StatusTone::Idle,
+            href: route('updates.edit', absolute: false),
+            action: 'Open Updates',
         );
     }
 

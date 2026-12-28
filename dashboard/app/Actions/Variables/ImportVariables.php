@@ -23,6 +23,7 @@ use App\Models\Variable;
 use App\Models\VariableTarget;
 use App\Services\Variables\VariableStore;
 use App\Services\Variables\VariableTargets;
+use App\Support\Audit\AuditNames;
 use App\Support\Variables\EnvFileParser;
 use SensitiveParameter;
 
@@ -101,7 +102,7 @@ final readonly class ImportVariables
                 teamId: $project->team_id,
                 subjectType: $service instanceof Service ? 'service' : 'project',
                 subjectId: $service->public_id ?? $project->public_id,
-                meta: ['created' => $created, 'updated' => $updated],
+                meta: [...AuditNames::variable($project, $service), 'created' => $created, 'updated' => $updated],
             ));
             CanvasChanged::forProject($project);
 

@@ -8,6 +8,8 @@ use App\Enums\Backups\WalArchiveState;
 use App\Models\Backups\WalArchive;
 use App\Models\Placement;
 use App\Models\Server;
+use App\Models\ServiceInstance;
+use App\Services\Backups\DataToRestore;
 use App\Support\Protocol\Grammar;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -37,6 +39,14 @@ final readonly class RecordWalArchives
             $instanceId = Placement::query()->where('server_id', $server->id)->where('workload_id', $workload)->value('service_instance_id');
 
             if (! is_int($instanceId)) {
+                continue;
+            }
+
+            // An empty database on a replacement server archives too. What is
+            // recorded stays that of the one it stands for (docs/14 §9.14).
+            $instance = ServiceInstance::query()->whereKey($instanceId)->first();
+
+            if (! $instance instanceof ServiceInstance || DataToRestore::isMissing($instance)) {
                 continue;
             }
 

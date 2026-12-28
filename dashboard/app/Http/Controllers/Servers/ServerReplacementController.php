@@ -6,6 +6,8 @@ namespace App\Http\Controllers\Servers;
 
 use App\Actions\Servers\ReplaceServer;
 use App\Actions\Servers\RestoreLeftOut;
+use App\Actions\Servers\RestoreReplacementBackup;
+use App\Data\Servers\ReplacementBackupInput;
 use App\Data\Servers\ReplaceServerData;
 use App\Data\Servers\RestoreLeftOutData;
 use App\Data\Storage\StorageStepInput;
@@ -55,6 +57,16 @@ final class ServerReplacementController extends Controller
         $new = $server->replacedBy ?? $server->onlineTeammate((string) $input->target, 'target');
 
         return response()->json($steps->replace($server, $new, $input->places, $input->restore, $user));
+    }
+
+    /** The backup, for archived changes that couldn't be restored so far. */
+    public function backup(Request $request, Server $server, ReplacementBackupInput $data, #[CurrentUser] User $user, RestoreReplacementBackup $restore): RedirectResponse
+    {
+        Gate::authorize('replace', $server);
+        $restore->handle($server, $data->instance, $this->auditActor($request, $user));
+        Toast::success('Restoring the backup.');
+
+        return back();
     }
 
     /** Brings back services that were left out of the replacement. */

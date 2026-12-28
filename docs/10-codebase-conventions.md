@@ -181,6 +181,7 @@ dashboard/resources/js/
 
 Rules:
 - **Dependency direction**: `lib/` ← `hooks/`, `components/` ← `features/` ← `pages/`. `components/`, `hooks/` and `lib/` never import `features/` or `pages/`, features never import pages, and features don't import each other in a cycle (lint rules in `vite.config.ts` enforce all three: `no-restricted-imports` and oxlint's `import/no-cycle`). Something two features share moves down into `components/` or `lib/` instead of one feature importing the other's internals. A page declares its layout (`Page.layout`); page names in code are typed (`PageName`, `lib/pages.ts`).
+- **A draft and a saved setting share their fields** (docs/08 §13.1): fields are controlled and don't save; pages save, stage or keep a draft around them. Extend the shared part instead of writing a second one for a new flow.
 - **One of each**: JSON requests outside Inertia visits go through `requestJson` (`lib/http.ts`, errors are `RequestFailed` with the server's sentence); display formats come from `lib/format.ts`; query keys come from a key factory next to their query hook, used for the query and its invalidation alike.
 - Pages receive **typed props** (generated types) and contain no data fetching beyond Inertia partial reloads and TanStack Query for streams and history.
 - No business rules in the frontend (e.g. the build/runtime classification of a variable comes from the server).

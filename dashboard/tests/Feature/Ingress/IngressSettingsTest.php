@@ -142,6 +142,10 @@ test('expiry warnings follow the certificate lifetime', function (): void {
         // 45-day certificates: 7.5 days is overdue, 10 is not.
         ->and(CertificateData::warning(now()->subDays(35), now()->addDays(10)))->toBeNull()
         ->and(CertificateData::warning(now()->subDays(38), now()->addDays(7)))->toBe('expiring')
+        // Short ones: 12 hours for local names, 6 days from Let's Encrypt.
+        ->and(CertificateData::warning(now(), now()->addHours(12)))->toBeNull()
+        ->and(CertificateData::warning(now()->subHours(10), now()->addHours(2)))->toBe('expiring')
+        ->and(CertificateData::warning(now()->subDays(4), now()->addDays(2)))->toBeNull()
         ->and(CertificateData::warning(now()->subDays(90), now()->subMinute()))->toBe('expired')
         ->and(CertificateData::warning(null, null))->toBeNull();
 });

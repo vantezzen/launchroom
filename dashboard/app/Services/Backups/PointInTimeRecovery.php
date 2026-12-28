@@ -8,18 +8,27 @@ use App\Data\Services\DatabaseSource;
 use App\Drivers\DatabaseEngines\DatabaseEngines;
 use App\Enums\Backups\BackupRunStatus;
 use App\Enums\Backups\BackupSubject;
+use App\Enums\Backups\RestoreMode;
+use App\Enums\Backups\RestoreRunStatus;
+use App\Enums\Backups\WalArchiveState;
+use App\Enums\DaemonFeature;
 use App\Enums\DatabaseEngine;
 use App\Enums\EnvironmentKind;
 use App\Models\Backups\BackupRun;
+use App\Models\Backups\RestoreRun;
 use App\Models\Backups\WalArchive;
+use App\Models\Databases\DatabaseUpgradeRun;
 use App\Models\Deployment;
 use App\Models\InstanceSettings;
 use App\Models\Server;
 use App\Models\ServiceInstance;
-use App\Services\Crypto\ProjectKeyring;
+use App\Services\Deployments\DeploymentSnapshots;
 use App\Support\Crypto\WorkloadEnvSealer;
 use App\Support\Protocol\Grammar;
+use App\Support\ServerPlatform;
 use Carbon\CarbonImmutable;
+use DateTimeInterface;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Postgres point-in-time recovery (docs/14 §10): the layout launchroomd
@@ -44,7 +53,7 @@ final readonly class PointInTimeRecovery
     public function __construct(
         private DatabaseEngines $engines,
         private DestinationSecrets $secrets,
-        private ProjectKeyring $keyring,
+        private DeploymentSnapshots $snapshots,
     ) {}
 
     public function offered(DatabaseEngine $engine): bool
@@ -209,7 +218,7 @@ final readonly class PointInTimeRecovery
             ->where('finished_at', '>=', now()->subDays($archive->keep_days))
             ->min('finished_at');
 
-        if (! is_string($oldest) && ! $oldest instanceof \DateTimeInterface) {
+        if (! is_string($oldest) && ! $oldest instanceof DateTimeInterface) {
             return null;
         }
 
@@ -232,9 +241,98 @@ final readonly class PointInTimeRecovery
     }
 
     /**
+     * Since when the instance's base backups and WAL belong together: when
+     * archiving was turned on, or the last in-place restore (a new timeline),
+     * major upgrade (D148) or database kept after a failed restore since.
+     */
+    public function chainStart(WalArchive $archive): ?CarbonImmutable
+    {
+        $restored = RestoreRun::query()
+            ->where('target_service_instance_id', $archive->service_instance_id)
+            ->where('mode', RestoreMode::InPlace->value)
+            ->where('status', RestoreRunStatus::Succeeded->value)
+            ->max('finished_at');
+        $upgraded = DatabaseUpgradeRun::query()
+            ->where('service_instance_id', $archive->service_instance_id)
+            ->whereNotNull('switched_at')
+            ->max(DB::raw('GREATEST(switched_at, COALESCE(rolled_back_at, switched_at))'));
+        $since = $archive->enabled_at?->toImmutable();
+        $kept = DataToRestore::keptAt($archive->serviceInstance);
+
+        foreach ([$restored, $upgraded, $kept] as $restart) {
+            if (is_string($restart) || $restart instanceof DateTimeInterface) {
+                $at = CarbonImmutable::parse($restart);
+                $since = ! $since instanceof CarbonImmutable || $at->gt($since) ? $at : $since;
+            }
+        }
+
+        return $since;
+    }
+
+    /**
+     * The newest point a database can be brought back to when its server is
+     * gone: the base backup to replay from, when its newest change was
+     * archived, and up to when nothing is missing from the archive. That is
+     * later for a database without changes: its server looked, and nothing
+     * was waiting. Null when the archive had fallen behind by $lastSeen. A
+     * string says why there is no point; null: point-in-time recovery is off.
+     *
+     * @return array{base: BackupRun, to: CarbonImmutable, completeTo: CarbonImmutable|null}|string|null
+     */
+    public function newestPoint(ServiceInstance $instance, ?DateTimeInterface $lastSeen): array|string|null
+    {
+        $archive = $this->enabledFor($instance);
+
+        if (! $archive instanceof WalArchive) {
+            return null;
+        }
+
+        if ($archive->destination->trashed()) {
+            return 'The destination of its archived changes was deleted.';
+        }
+
+        $since = $this->chainStart($archive);
+        $base = $this->baseFor($instance, null);
+
+        if (! $base instanceof BackupRun || $base->finished_at === null || ($since instanceof CarbonImmutable && $base->created_at?->lt($since) !== false)) {
+            return 'Point-in-time recovery has no finished base backup yet.';
+        }
+
+        if ($archive->last_archived_at === null || ($since instanceof CarbonImmutable && $archive->last_archived_at->lt($since))) {
+            return 'No changes were archived since point-in-time recovery was turned on or the data was last replaced.';
+        }
+
+        $checked = $archive->checked_at?->toImmutable();
+        $current = $archive->state === WalArchiveState::Active
+            && $archive->pending_segments === 0
+            && $checked instanceof CarbonImmutable
+            && (! $lastSeen instanceof DateTimeInterface || $checked->gte(CarbonImmutable::instance($lastSeen)->subMinutes(config()->integer('launchroom.backups.point_in_time.lag_alert_minutes'))));
+        $stored = $archive->last_archived_at->max($base->finished_at)->toImmutable();
+
+        // A change reaches the archive once Postgres completed its segment.
+        return ['base' => $base, 'to' => $stored, 'completeTo' => $current ? $checked->subSeconds(self::ARCHIVE_TIMEOUT_SECONDS)->max($stored) : null];
+    }
+
+    /**
+     * Why $new can't replay the data files of a database that ran on $old
+     * (they are the engine's own files, not a dump), or null.
+     */
+    public static function replayRefusal(Server $old, Server $new): ?string
+    {
+        [$from, $to] = [ServerPlatform::of($old), ServerPlatform::of($new)];
+
+        return match (true) {
+            ! $new->supportsDaemonFeature(DaemonFeature::PointInTime) => "{$new->name} needs an update before it can use point-in-time recovery.",
+            $from !== null && $to !== null && $from !== $to => "{$new->name} has a different processor type, and archived changes only work on the same one.",
+            default => null,
+        };
+    }
+
+    /**
      * POSTGRES_USER, POSTGRES_PASSWORD and POSTGRES_DB of an instance's
      * active deployment (the replay adopts its password; verifications
-     * connect as its role). Secrets: never log the result.
+     * connect as its role). While a password change (D180) still waits for
+     * the database's restart, the password is the new one, like in its apps. Secrets: never log the result.
      *
      * @return array{POSTGRES_USER: string, POSTGRES_PASSWORD: string, POSTGRES_DB: string}|null
      */
@@ -246,7 +344,7 @@ final readonly class PointInTimeRecovery
             return null;
         }
 
-        $env = $this->keyring->decryptSnapshot($deployment->environment->project, $deployment->public_id, $deployment->env_snapshot);
+        $env = $this->snapshots->carried($deployment->environment->project, $deployment);
         $user = is_string($env['POSTGRES_USER'] ?? null) && $env['POSTGRES_USER'] !== '' ? $env['POSTGRES_USER'] : 'postgres';
         $db = is_string($env['POSTGRES_DB'] ?? null) && $env['POSTGRES_DB'] !== '' ? $env['POSTGRES_DB'] : $user;
         $password = is_string($env['POSTGRES_PASSWORD'] ?? null) ? $env['POSTGRES_PASSWORD'] : '';

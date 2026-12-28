@@ -6,8 +6,6 @@ namespace App\Services\Api;
 
 use App\Enums\ApiAbility;
 use App\Enums\ApiTokenClient;
-use App\Enums\Permission;
-use App\Enums\TeamRole;
 use App\Exceptions\DomainRuleViolation;
 use App\Models\ApiToken;
 use App\Models\Project;
@@ -20,9 +18,10 @@ use SensitiveParameter;
 
 /**
  * Writes one token row for personal and robot tokens alike (docs/16 §1.1,
- * §1.4): an offered lifetime, `read` always included, nothing $role
- * couldn't use, only the hash stored. A full-access token (D113) records
- * every ability $role can use today; it gets later ones by its flag.
+ * §1.4): an offered lifetime, `read` always included, nothing $ceiling
+ * (the person, or who creates a robot) couldn't use, only the hash stored. A full-access token (D113) records
+ * every ability $ceiling can use today and gets later ones by its flag;
+ * abilities chosen by name (D182) only when $abilities has them.
  * Returns the plaintext once. Callers authorize, run it in their
  * transaction and audit.
  */
@@ -34,7 +33,7 @@ final class ApiTokenIssuer
     public function issue(
         User $holder,
         Team $team,
-        TeamRole $role,
+        User $ceiling,
         string $name,
         array $abilities,
         int $expiresInDays,
@@ -49,11 +48,17 @@ final class ApiTokenIssuer
         }
 
         $abilities = $fullAccess
-            ? array_values(array_filter(ApiAbility::cases(), static fn (ApiAbility $ability): bool => $role->can($ability->grants() ?? Permission::View)))
+            ? array_values(array_filter(ApiAbility::cases(), static fn (ApiAbility $ability): bool => $ability->chosenByName()
+                ? in_array($ability, $abilities, true)
+                : $ability->heldBy($client) && $ceiling->mayHoldAbility($team, $ability)))
             : $this->withAlwaysGranted($abilities);
 
         foreach ($abilities as $ability) {
-            if (! $role->can($ability->grants() ?? Permission::View)) {
+            if (! $ability->heldBy($client)) {
+                throw DomainRuleViolation::on('abilities', "\"{$ability->label()}\" is for your own tokens and CLI sign-ins only.");
+            }
+
+            if (! $ceiling->mayHoldAbility($team, $ability)) {
                 throw DomainRuleViolation::on('abilities', "Your role in {$team->name} can't use \"{$ability->label()}\", so a token can't either.");
             }
         }

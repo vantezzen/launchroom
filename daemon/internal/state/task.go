@@ -89,6 +89,8 @@ func newSpec(t TaskType) (TaskSpec, error) {
 		return &ScreenshotSpec{}, nil
 	case TaskDbMaintenance:
 		return &DbMaintenanceSpec{}, nil
+	case TaskDbPassword:
+		return &DbPasswordSpec{}, nil
 	case TaskStorageSetup:
 		return &StorageSetupSpec{}, nil
 	case TaskVolumeCopy:

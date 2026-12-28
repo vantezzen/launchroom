@@ -72,7 +72,13 @@ test('the query language parses like the client', function (): void {
         ->and($q->negative('level'))->toBe(['debug'])
         ->and($q->positive('level'))->toBe(['error'])
         ->and($q->positive('environment'))->toBe(['my env'])
-        ->and($q->text)->toBe(['connection refused', 'timeout', 'nope:x']);
+        ->and($q->text)->toBe(['connection refused', 'timeout', 'nope:x'])
+        ->and($q->excluded)->toBe([]);
+
+    $q = LogSearchQuery::parse('boom -Timeout -"Connection refused" "-1" --force - -level:debug');
+    expect($q->text)->toBe(['boom', '-1', '--force', '-'])
+        ->and($q->excluded)->toBe(['timeout', 'connection refused'])
+        ->and($q->negative('level'))->toBe(['debug']);
 });
 
 test('text search, filters, histogram and counts run on the server', function (): void {
@@ -196,4 +202,53 @@ test('web server lines are tagged and blank lines left out (D125)', function ():
         '{"level":"warn","ts":1795362170.62,"logger":"http","msg":"HTTP/3 skipped because it requires TLS"}' => true,
         'Server listening on port 3000' => false,
     ]);
+});
+
+test('a term after a minus leaves lines out of the list, the count and the histogram', function (): void {
+    $world = DeploymentUi::make();
+    searchLines($world, $world->latest($world->web), ['GET /orders 200', 'GET /health 200', 'GET /health 503 upstream timeout']);
+    $url = route('projects.logs.entries', $world->envArgs());
+
+    $page = $this->actingAs($world->member(TeamRole::Viewer))->getJson($url.'?q='.urlencode('get -/health'))->assertOk()->json();
+
+    expect(array_column($page['entries'], 'message'))->toBe(['GET /orders 200'])
+        ->and($page['matches'])->toBe(1)
+        ->and(array_sum(array_column($page['buckets'], 'total')))->toBe(1);
+});
+
+test('health check lines can be left out, except errors, and are counted', function (): void {
+    $world = DeploymentUi::make();
+    searchLines($world, $world->latest($world->web), [
+        'GET /orders 200',
+        '"GET / HTTP/1.1" 200 "launchroom-health/1"',
+        '"GET / HTTP/1.1" 200 "launchroom-health/1"',
+        'Error: "GET / HTTP/1.1" 500 "launchroom-health/1"',
+    ]);
+    $viewer = $world->member(TeamRole::Viewer);
+    $url = route('projects.logs.entries', $world->envArgs());
+    $facts = static fn (array $page): array => [count($page['entries']), $page['matches'], array_sum(array_column($page['buckets'], 'total')), array_sum(array_column($page['buckets'], 'errors')), $page['hiddenHealthChecks']];
+
+    $all = $this->actingAs($viewer)->getJson($url)->json();
+    expect($facts($all))->toBe([4, 4, 4, 1, 0])
+        ->and(array_column($all['entries'], 'healthCheck'))->toBe([false, true, true, true]);
+
+    // From the chunk counts, and line by line (a text search).
+    expect($facts($this->actingAs($viewer)->getJson($url.'?healthChecks=0')->json()))->toBe([2, 2, 2, 1, 2])
+        ->and($facts($this->actingAs($viewer)->getJson($url.'?healthChecks=0&q=get')->json()))->toBe([2, 2, 2, 1, 2])
+        ->and($facts($this->actingAs($viewer)->getJson($url.'?healthChecks=0&q='.urlencode('level:error'))->json()))->toBe([1, 1, 2, 1, 0])
+        ->and($facts($this->actingAs($viewer)->getJson($url.'?healthChecks=0&q=nothing')->json()))->toBe([0, 0, 0, 0, 0]);
+
+    $file = $this->actingAs($viewer)->get(route('projects.logs.download', $world->envArgs()).'?healthChecks=0')->streamedContent();
+    expect(substr_count($file, 'launchroom-health/'))->toBe(1);
+});
+
+test('blank lines count neither in the total nor in the histogram', function (): void {
+    $world = DeploymentUi::make();
+    searchLines($world, $world->latest($world->web), ['', '  ', 'listening']);
+
+    $page = $this->actingAs($world->member(TeamRole::Viewer))->getJson(route('projects.logs.entries', $world->envArgs()))->json();
+
+    expect($page['entries'])->toHaveCount(1)
+        ->and($page['matches'])->toBe(1)
+        ->and(array_sum(array_column($page['buckets'], 'total')))->toBe(1);
 });

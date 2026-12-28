@@ -1,0 +1,92 @@
+---
+title: Email
+description: Send launchroom's invitations, alerts and password resets through Resend, Postmark, Amazon SES or your own SMTP server, also on hosts that block mail ports.
+---
+
+launchroom sends email for invitations, alerts, password resets and security notices. A new installation has no way to send them yet, so an instance owner chooses a provider under **Settings → Email**.
+
+This page is about launchroom's own email. To send email from your apps, add an [external service](/docs/projects/external-services).
+
+## Why a provider
+
+Many hosting providers block outgoing connections on ports 25, 465 and 587, the usual ports for email. Mail sent straight from a new server also often ends up in spam. launchroom therefore sends through a provider or a mail server you already have.
+
+| Provider | What you enter | How it sends |
+|---|---|---|
+| Resend | API key | HTTPS |
+| Postmark | Server API token | HTTPS |
+| Amazon SES | Region, access key ID, secret access key | HTTPS |
+| SMTP server | Host, port, username, password | SMTP with TLS, on the port you enter |
+
+HTTPS works on hosts that block mail ports.
+
+## Set up email
+
+<Steps>
+<Step>
+### Verify your sender
+
+At Resend, Postmark or Amazon SES, verify the domain or address you want to send from. A new Amazon SES account only sends to verified addresses until AWS moves it out of the sandbox.
+</Step>
+<Step>
+### Create a key
+
+- **Resend**: an API key that may send. If you limit it to one domain, use an address on that domain.
+- **Postmark**: the Server API token of the server that sends.
+- **Amazon SES**: an access key of an IAM user with the `ses:SendRawEmail` permission. If you only have SES SMTP credentials, choose **SMTP server** with port 2587.
+</Step>
+<Step>
+### Save it
+
+Open **Settings → Email**, choose the provider and enter the key, the from address and the from name. launchroom checks the values before it saves them, without sending an email. If the provider refuses them, the previous settings stay.
+</Step>
+<Step>
+### Send a test
+
+**Send test email** sends one message to your own address and shows the result, including the provider's reason when it refuses the message.
+</Step>
+</Steps>
+
+Changes apply right away, without a restart. Keys and passwords are stored encrypted and never shown again. Leave the field empty to keep the saved one. When you change the SMTP host, port or username, enter the password again: the saved one is only used with the server and login it was saved for.
+
+## Use an SMTP server
+
+Port 465 uses TLS from the start. On every other port the server has to offer STARTTLS, since launchroom never sends without TLS. The server has to be on the public internet.
+
+If launchroom reports that it could not reach the server on port 25, 465 or 587, your host probably blocks that port. You can:
+
+- use another port. Many mail servers also listen on 2525 or 2587.
+- choose Resend, Postmark or Amazon SES, which send over HTTPS.
+- ask your host to open the port. Some do this on request.
+
+## Settings in .env
+
+Before **Settings → Email** existed, email was set up with the `MAIL_*` values in the `.env` file of the install folder. They still work:
+
+- Without a provider in the dashboard, launchroom uses `.env`. The Email page then shows **Set in .env**.
+- A provider saved in the dashboard replaces them. **Remove** goes back to `.env`.
+
+Use `.env` for a mail server on a private network, which the dashboard doesn't connect to:
+
+```bash
+MAIL_MAILER=smtp
+MAIL_HOST=10.0.0.5
+MAIL_PORT=587
+MAIL_USERNAME=launchroom
+MAIL_PASSWORD=…
+MAIL_FROM_ADDRESS=launchroom@example.com
+```
+
+Then run `sudo docker compose up -d` in the install folder.
+
+Settings saved in the dashboard are part of launchroom's own backup and come back when you restore or move it. The `MAIL_*` values are not, so copy them yourself.
+
+## Without email
+
+launchroom works without email, with these differences:
+
+- Invitations show a link that you copy and send yourself. See [Invite people](/docs/teams-and-security/teams-and-roles#invite-people).
+- To join a second team, a person needs a [confirmed email address](/docs/teams-and-security/teams-and-roles#confirm-an-email-address). Without email, that takes a link created on the server.
+- Email notification channels don't deliver and say so. Slack, Discord and webhook channels work.
+- **Forgot password?** can't send a link. Create one on the server with [`./launchroom reset-password`](/docs/operations/when-the-dashboard-is-down#launchroom-reset-password-email).
+- Nobody can change the email address of their account, because the new address has to be confirmed.

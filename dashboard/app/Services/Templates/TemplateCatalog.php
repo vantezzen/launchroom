@@ -7,6 +7,7 @@ namespace App\Services\Templates;
 use App\Data\Blueprints\BlueprintNote;
 use App\Data\Blueprints\BlueprintPreviewData;
 use App\Data\Templates\TeamTemplateFactsData;
+use App\Data\Templates\TemplateFirstStepData;
 use App\Data\Templates\TemplateSummaryData;
 use App\Drivers\DatabaseEngines\DatabaseEngines;
 use App\Enums\BlueprintNoteKind;
@@ -76,6 +77,22 @@ final class TemplateCatalog
     public function template(string $id): ?TemplateDefinition
     {
         return $this->all()[$id] ?? null;
+    }
+
+    /**
+     * What a template (`services.from_template`) asks for once it runs
+     * (D185): launchroom's own, else the team's.
+     */
+    public function firstStep(string $id, Team $team): ?TemplateFirstStepData
+    {
+        $template = $this->template($id);
+
+        if (! $template instanceof TemplateDefinition) {
+            $own = TeamTemplate::query()->where('team_id', $team->id)->where('slug', $id)->first();
+            $template = $own instanceof TeamTemplate ? $this->teamTemplate($own) : null;
+        }
+
+        return $template?->firstStep;
     }
 
     /**

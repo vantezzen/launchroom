@@ -1,0 +1,118 @@
+---
+title: Work on it locally
+description: Start an app on your laptop with the variables and databases of an environment, and keep your own values in .env.local.
+---
+
+`launchroom run` starts your app on your laptop with the variables and databases of an environment. Your own values, such as the address of a local database, go into `.env.local` and win over launchroom's.
+
+## Before you start
+
+- You are a member of the team. An owner or admin can [invite you](/docs/teams-and-security/teams-and-roles#invite-people).
+- The project has an environment other than production, for example `staging`. See [Environments](/docs/projects/environments).
+- If you are a developer, an owner or admin ticks two things for you in **Settings → Members**: **Secrets outside production**, so the app gets its secret values, and **Data**, so it can use the environment's databases. Without them, `run` names what it left out.
+
+## Set up the project
+
+<Steps>
+<Step>
+### Install the CLI and sign in
+
+[Install the CLI](/docs/reference/cli#install), then run this in the project's folder:
+
+```sh
+launchroom login --url https://launchroom.example.com --abilities read,env:read,secrets:read,databases:connect
+```
+
+The page in your browser names **Read secret values** and **Connect to databases**. Tick both under **Custom**. **Full access** includes the first, and you tick the second below it.
+</Step>
+<Step>
+### Link the folder
+
+```sh
+launchroom link
+```
+
+Pick the project, `staging` and your app's service. The CLI asks again before it links to production.
+</Step>
+<Step>
+### Start the app
+
+```sh
+launchroom run -- npm run dev
+```
+
+The variables come from the last deployed version of the service. Nothing is written to disk.
+</Step>
+</Steps>
+
+## Use your own values
+
+Create `.env.local` in the linked folder:
+
+```sh
+DATABASE_URL=postgresql://postgres:postgres@localhost:5432/shop
+REDIS_URL=redis://localhost:6379
+```
+
+- `launchroom run` uses these values instead of launchroom's and prints their names.
+- It takes the nearest `.env.local`, from the folder you are in up to the linked one.
+- Add `.env.local` to `.gitignore`. The CLI warns when git would commit it.
+- Put a value here too when `run` leaves out a secret you can't read, for example your own test key.
+- A `.env.local` that `launchroom env pull` wrote doesn't count as your own values. `run` skips it and says so.
+
+`launchroom env pull` writes launchroom's values to `.env`. Many frameworks read `.env.local` after `.env`, so your own values win there too.
+
+## Databases
+
+Addresses such as `postgres:5432` work inside the environment only.
+
+### The environment's database
+
+`launchroom run` opens the PostgreSQL, Redis and Valkey databases your app's variables point to and puts a local address into the variables. The app needs no changes.
+
+- Your app can read and change rows. `launchroom run --databases read` allows reading only, `--databases off` opens nothing.
+- Tables can't be changed. Run migrations against a local database. They reach the environment when you deploy, or with [`launchroom exec`](/docs/projects/run-a-command).
+- Production is never opened this way.
+- The database answers to your current address only and closes when the command ends. It also closes after 15 minutes without data, and 2 hours after it was opened. Start `launchroom run` again to open it.
+- You can have five databases open at a time, counted over all your running `launchroom run` commands. [Temporary accesses](/docs/observability/temporary-access) you open in the dashboard don't count. `run` names the ones it couldn't open.
+- A database takes 300 new connections a minute from you. An app that opens a new one for every request, as PHP does by default, can answer 300 requests a minute. Servers with an older launchroom version take 20, and `run` names the number when you reach it.
+- PostgreSQL takes up to 25 connections at a time from each `launchroom run`. That is at most a quarter of what the database allows, and less when several people use it. If your app's pool is larger, make it smaller. `run` names the number when you reach it. Servers with an older launchroom version take 10.
+- MySQL, MariaDB, MongoDB and ClickHouse can't be opened yet. Use a local one.
+
+If the server doesn't answer, allow TCP 40100-40199 in its firewall and in your provider's firewall.
+
+Anyone who gets your sign-in can use these databases until you revoke it in **Settings → Tokens & CLI**. If you don't need them, leave **Connect to databases** off.
+
+### A local database
+
+Use one for migrations, or to keep your test data to yourself. For PostgreSQL in Docker:
+
+```sh
+docker run --name shop-db -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=shop -p 127.0.0.1:5432:5432 -d postgres:17
+```
+
+Put its address into `.env.local`, then run your migrations through the CLI so they use it:
+
+```sh
+launchroom run -- npx prisma migrate dev
+```
+
+`run` doesn't open the environment's database when `.env.local` has the variable.
+
+## Secrets
+
+`run` and `env pull` name the secrets they left out and the reason:
+
+| Message | What to do |
+|---|---|
+| Your role can't read secrets | Ask an owner or admin for **Secrets outside production** |
+| This sign-in can't read secrets | Run `launchroom login` again and tick **Read secret values** |
+| You can read secrets outside production only | Link the folder to another environment |
+| Production uses them or used them | Give the environment its own values, or put your own into `.env.local` |
+
+Each time secrets are read, the [audit log](/docs/teams-and-security/audit-log) records it.
+
+<Cards>
+  <Card title="CLI" href="/docs/reference/cli" description="Every command and option." />
+  <Card title="Variables" href="/docs/projects/variables" description="Types, references and shared variables." />
+</Cards>

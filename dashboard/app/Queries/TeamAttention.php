@@ -18,13 +18,16 @@ use App\Enums\HealthCheckState;
 use App\Enums\NodeStatusReason;
 use App\Enums\Permission;
 use App\Enums\Previews\PreviewStatus;
+use App\Enums\ServerRole;
 use App\Enums\ServerStatus;
 use App\Enums\ServiceKind;
 use App\Enums\StatusTone;
 use App\Models\Alerts\Alert;
+use App\Models\Alerts\AlertChannel;
 use App\Models\AppUpdates\AppUpdateCheck;
 use App\Models\Deployment;
 use App\Models\Environment;
+use App\Models\Placement;
 use App\Models\Previews\Preview;
 use App\Models\Server;
 use App\Models\ServiceInstance;
@@ -42,7 +45,8 @@ use Illuminate\Contracts\Database\Query\Builder;
  * fixes it. Failed services come from the project summaries (no second
  * status pass); then servers that are down, waiting for approval or almost
  * full, known problems live apps log (G12), backups that failed or are
- * overdue (open backup alerts; Backups sits in Settings since D114), open
+ * overdue (open backup alerts; Backups sits in Settings since D114),
+ * notification channels whose last message didn't arrive (D175), open
  * security findings that need action, app updates as one row (D106),
  * staged changes waiting to deploy, paused auto-deploy and fork pull requests waiting for approval.
  * Healthy, deploying and idle things never show up here, nor problems
@@ -96,6 +100,7 @@ final readonly class TeamAttention
             ...$this->runtimeFindings($team),
             ...($suggestions ? $this->replicaHints($team) : []),
             ...$this->backups($team),
+            ...($user->hasTeamPermission($team, Permission::ManageAlerts) ? $this->channels($team) : []),
             ...$this->security($team),
             ...$this->updates($team),
             ...$this->environments($team, $suggestions),
@@ -275,13 +280,15 @@ final readonly class TeamAttention
             $href = route('servers.show', [$server->public_id], absolute: false);
 
             if ($server->status->isDown()) {
+                // No services and no public traffic: nobody is affected.
+                $empty = ! $server->hasRole(ServerRole::Edge) && ! Placement::query()->present()->where('server_id', $server->id)->exists();
                 $items[] = new AttentionItemData(
                     key: "server:{$server->public_id}",
                     kind: 'server',
-                    state: StatusTone::Failed,
+                    state: $empty ? StatusTone::Warning : StatusTone::Failed,
                     title: "{$server->name} is ".strtolower($server->status->label()),
                     context: null,
-                    detail: 'Services placed there may be down.',
+                    detail: $empty ? 'Nothing runs there.' : 'Services placed there may be down.',
                     at: $server->last_seen_at,
                     href: $href,
                     action: 'Open',
@@ -364,6 +371,35 @@ final readonly class TeamAttention
                     action: 'See why',
                 );
             })
+            ->all());
+    }
+
+    /**
+     * Enabled notification channels whose last message didn't arrive
+     * (D175): alerts go nowhere until someone fixes them. No time on the
+     * row, so it stays for as long as the channel is broken.
+     *
+     * @return list<AttentionItemData>
+     */
+    private function channels(Team $team): array
+    {
+        return array_values(AlertChannel::query()
+            ->where('team_id', $team->id)
+            ->where('enabled', true)
+            ->where('last_delivery_ok', false)
+            ->orderBy('id')
+            ->get()
+            ->map(static fn (AlertChannel $channel): AttentionItemData => new AttentionItemData(
+                key: "channel:{$channel->public_id}",
+                kind: 'channel',
+                state: StatusTone::Warning,
+                title: "Notifications to {$channel->name} don’t arrive",
+                context: null,
+                detail: $channel->last_error,
+                at: null,
+                href: route('notifications.edit', absolute: false),
+                action: 'See why',
+            ))
             ->all());
     }
 

@@ -27,6 +27,7 @@ import {
 import { useNow } from '@/hooks/use-now';
 import { cn } from '@/lib/utils';
 import { shortSha } from '@/lib/format';
+import { comparePromoteHref } from './compare-promote';
 import { DeploymentStatus } from './deployment-status';
 
 type Summary = App.Data.Deployments.DeploymentSummaryData;
@@ -150,6 +151,13 @@ function RowActions({
                     </Link>
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
+                {deployment.canCompare && (
+                    <DropdownMenuItem asChild>
+                        <Link href={comparePromoteHref(deployment)}>
+                            Compare & promote
+                        </Link>
+                    </DropdownMenuItem>
+                )}
                 {deployment.status === 'ready' && (
                     <DropdownMenuItem
                         onSelect={() =>
@@ -165,7 +173,9 @@ function RowActions({
                             onAction({ kind: 'redeploy', deployment })
                         }
                     >
-                        Redeploy
+                        {deployment.commitSha
+                            ? 'Redeploy this commit'
+                            : 'Redeploy'}
                     </DropdownMenuItem>
                 )}
                 {!running && canRebuildWithoutCache(deployment) && (
@@ -250,8 +260,15 @@ export function CommitGroupCard({
                         name={head.commitAuthor ?? head.actorName}
                         avatarUrl={head.commitAuthorAvatarUrl}
                     />
-                    <span className="min-w-0 truncate type-body font-medium">
-                        {deploymentTitle(head)}
+                    <span className="flex min-w-0 flex-col">
+                        <span className="truncate type-body font-medium">
+                            {deploymentTitle(head)}
+                        </span>
+                        {head.note && (
+                            <span className="truncate type-small text-muted-foreground">
+                                {head.note}
+                            </span>
+                        )}
                     </span>
                 </span>
                 <span className="flex items-center gap-x-3 type-small text-muted-foreground">
@@ -404,6 +421,11 @@ function SingleDeploymentRow({
                     )}
                     <TimeAgo value={deployment.queuedAt} />
                 </span>
+                {deployment.note && (
+                    <span className="truncate type-small text-muted-foreground">
+                        {deployment.note}
+                    </span>
+                )}
                 {deployment.status === 'failed' &&
                     deployment.failureSummary && (
                         <span className="truncate type-small text-status-error">

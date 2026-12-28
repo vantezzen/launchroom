@@ -101,6 +101,31 @@
                 }
             }
         },
+        "firstStep": {
+            "description": "What to do once the app runs, such as creating the admin account. Shown with Site is live after the first deploy.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["title"],
+            "properties": {
+                "title": {
+                    "description": "The step as an instruction, for example: Create your admin account.",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60
+                },
+                "text": {
+                    "description": "One or two sentences on how to do it.",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 240
+                },
+                "open": {
+                    "description": "Where the step leads: a path on the app's address, for example /setup, or logs for the service's logs.",
+                    "type": "string",
+                    "pattern": "^(logs|/(?!/)[A-Za-z0-9._~/-]{0,120}(#[A-Za-z0-9._~/-]{1,80})?)$"
+                }
+            }
+        },
         "notes": {
             "description": "Requirements and limits on the detail sheet.",
             "type": "array",

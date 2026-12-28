@@ -8,6 +8,8 @@ use App\Data\Alerts\AlertMessage;
 use App\Models\Alerts\AlertChannel;
 use App\Notifications\AlertEmailNotification;
 use App\Services\Alerts\DeliveryFailed;
+use App\Services\Mail\InstanceMail;
+use App\Support\Auth\OutgoingMail;
 use Illuminate\Support\Facades\Notification;
 use Throwable;
 
@@ -25,20 +27,16 @@ final readonly class EmailSender implements AlertSender
             throw DeliveryFailed::because('This channel has no email addresses.');
         }
 
+        if (! OutgoingMail::configured()) {
+            throw DeliveryFailed::because('Email isn’t set up on this launchroom.');
+        }
+
         foreach ($recipients as $address) {
             try {
                 Notification::route('mail', $address)->notifyNow(new AlertEmailNotification($message));
-            } catch (Throwable) {
-                throw DeliveryFailed::because('The mail server did not accept the message for '.$address.'.');
+            } catch (Throwable $e) {
+                throw DeliveryFailed::because(InstanceMail::explain($e));
             }
         }
-    }
-
-    /**
-     * Whether this launchroom can send email at all (Settings says so otherwise).
-     */
-    public static function configured(): bool
-    {
-        return ! in_array(config()->string('mail.default'), ['log', 'array'], true);
     }
 }

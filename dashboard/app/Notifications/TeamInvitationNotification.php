@@ -17,7 +17,7 @@ use SensitiveParameter;
  * what that role can do, one line on what launchroom is, the link and when
  * it expires. Its own plain templates (`mail.team-invitation`), so neither
  * part carries the framework's greeting or "trouble clicking" footer. The
- * token travels only here; the queued payload is encrypted (docs/10 §2.1).
+ * queued payload is encrypted because it holds the token (docs/10 §2.1).
  */
 final class TeamInvitationNotification extends Notification implements ShouldBeEncrypted, ShouldQueue
 {

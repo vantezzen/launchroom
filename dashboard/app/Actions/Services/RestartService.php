@@ -16,6 +16,7 @@ use App\Models\ServiceInstance;
 use App\Models\User;
 use App\Queries\ServiceProcesses;
 use App\Services\Deployments\DeploymentFactory;
+use App\Support\Audit\AuditNames;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -90,7 +91,7 @@ final readonly class RestartService
                 subjectType: 'service',
                 subjectId: $instance->service->public_id,
                 meta: [
-                    'environment' => $instance->environment_id,
+                    ...AuditNames::instance($instance),
                     'instance' => $instance->public_id,
                     'deployments' => array_map(static fn (Deployment $deployment): string => $deployment->public_id, $deployments),
                 ],

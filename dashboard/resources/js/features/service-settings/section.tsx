@@ -16,6 +16,7 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { plural } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { SettingsPage as SharedSettingsPage } from '@/components/settings/settings-page';
 import { deployStaged } from '@/features/staged-changes/staged-changes-sheet';
@@ -247,7 +248,10 @@ export function SaveRow({
                     title={changed.map((field) => field.label).join(', ')}
                     className="mr-2 truncate rounded-sm type-label underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-signal focus-visible:outline-none"
                 >
-                    {message}
+                    <span className="@md:hidden">
+                        {plural(changed.length, 'change')}
+                    </span>
+                    <span className="hidden @md:inline">{message}</span>
                 </button>
             ) : (
                 <span className="mr-2 truncate type-label">{message}</span>

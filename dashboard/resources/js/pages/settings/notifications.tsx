@@ -1,6 +1,6 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link } from '@inertiajs/react';
 import { BellOff, ChevronRight, KeyRound, Plus } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { CopyValue } from '@/components/copy-value';
 import { EmptyState } from '@/components/patterns/empty-state';
 import { Section } from '@/components/patterns/section';
@@ -9,11 +9,13 @@ import { StatusIcon } from '@/components/status';
 import { TimeAgo } from '@/components/time-ago';
 import { Button } from '@/components/ui/button';
 import { AddChannel } from '@/features/alerts/add-channel';
+import { OutsideMonitor } from '@/features/alerts/outage-coverage';
 import { ChannelRow } from '@/features/alerts/channel-row';
 import type { TestResult } from '@/features/alerts/channel-row';
 import { RulesCard } from '@/features/alerts/rules-card';
 import { SettingsCard, SettingsRow } from '@/components/settings/settings-card';
 import SettingsLayout from '@/features/settings/settings-layout';
+import { useFlash } from '@/hooks/use-flash';
 import { index as activityIndex } from '@/routes/activity';
 
 type Props = {
@@ -23,34 +25,17 @@ type Props = {
     openAlertCount: number;
     canManage: boolean;
     mailConfigured: boolean;
+    /** Instance owners: Settings → Email. */
+    canSetUpEmail: boolean;
     defaultEmail: string;
     /** Instance owners of the main server's team: the fallback channel (OD7). */
     canSetFallback: boolean;
     fallbackEmailAvailable: boolean;
+    /** Instance owners: who reports an outage of the dashboard's server. */
+    outage: App.Data.Alerts.OutageCoverageData | null;
 };
 
 type Kind = App.Enums.Alerts.AlertChannelKind;
-
-/** Flash data that arrives once after adding a channel. */
-function useFlash<T>(key: string): T | null {
-    const [value, setValue] = useState<T | null>(null);
-
-    useEffect(
-        () =>
-            router.on('flash', (event) => {
-                const flash = (event as CustomEvent).detail?.flash as
-                    | Record<string, unknown>
-                    | undefined;
-
-                if (flash && key in flash) {
-                    setValue(flash[key] as T);
-                }
-            }),
-        [key],
-    );
-
-    return value;
-}
 
 /**
  * Open alerts live in Activity (docs/15 §3.6): here one row says how many
@@ -154,9 +139,11 @@ export default function NotificationSettings({
     openAlertCount,
     canManage,
     mailConfigured,
+    canSetUpEmail,
     defaultEmail,
     canSetFallback,
     fallbackEmailAvailable,
+    outage,
 }: Props) {
     const [adding, setAdding] = useState(false);
     const [kind, setKind] = useState<Kind | null>(null);
@@ -211,6 +198,7 @@ export default function NotificationSettings({
                                 onKindChange={setKind}
                                 defaultEmail={defaultEmail}
                                 mailConfigured={mailConfigured}
+                                canSetUpEmail={canSetUpEmail}
                             />
                         </div>
                     </Section>
@@ -248,6 +236,11 @@ export default function NotificationSettings({
                                 canSet: canSetFallback,
                                 emailAvailable: fallbackEmailAvailable,
                             }}
+                            noEmail={
+                                channel.kind === 'email' && !mailConfigured
+                                    ? { canSetUp: canSetUpEmail }
+                                    : null
+                            }
                             highlight={
                                 channel.id === created &&
                                 channel.lastDeliveryAt === null
@@ -257,6 +250,12 @@ export default function NotificationSettings({
                             }
                         />
                     ))}
+                </SettingsCard>
+            )}
+
+            {outage && outage.outsideServerName === null && (
+                <SettingsCard title="Server outages">
+                    <OutsideMonitor outage={outage} />
                 </SettingsCard>
             )}
 
@@ -275,6 +274,7 @@ export default function NotificationSettings({
                         onKindChange={setKind}
                         defaultEmail={defaultEmail}
                         mailConfigured={mailConfigured}
+                        canSetUpEmail={canSetUpEmail}
                         onAdded={() => setAdding(false)}
                     />
                 </SheetSection>

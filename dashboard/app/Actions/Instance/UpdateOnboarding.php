@@ -20,9 +20,9 @@ use Illuminate\Support\Facades\DB;
  */
 final class UpdateOnboarding
 {
-    public function handle(?Team $team, ?bool $dismissed, ?string $skip, ?string $unskip): InstanceSettings
+    public function handle(?Team $team, ?bool $dismissed, ?string $skip, ?string $unskip, ?bool $manualUpdates = null): InstanceSettings
     {
-        return DB::transaction(static function () use ($team, $dismissed, $skip, $unskip): InstanceSettings {
+        return DB::transaction(static function () use ($team, $dismissed, $skip, $unskip, $manualUpdates): InstanceSettings {
             $settings = InstanceSettings::lockedForUpdate();
             $onboarding = clone ($settings->onboarding ?? new OnboardingStateData);
             $scope = $team instanceof Team ? OnboardingScope::Team : OnboardingScope::Instance;
@@ -51,6 +51,7 @@ final class UpdateOnboarding
             } else {
                 $onboarding->skipped = $skipped;
                 $onboarding->dismissedAt = $dismissedAt;
+                $onboarding->manualUpdates = $manualUpdates ?? $onboarding->manualUpdates;
             }
 
             $settings->forceFill(['onboarding' => $onboarding])->save();

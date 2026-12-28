@@ -17,7 +17,7 @@ use Spatie\LaravelData\Data;
 final class ApproveSignInInput extends Data
 {
     /**
-     * @param  list<string>  $abilities  ApiAbility values (ignored with full access)
+     * @param  list<string>  $abilities  ApiAbility values; with full access only those it leaves out count (ApiAbility::chosenByName())
      */
     public function __construct(
         #[PublicIdOf('team')]

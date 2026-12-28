@@ -89,7 +89,7 @@
         ],
         "test": [
             "@php artisan config:clear --ansi",
-            "pest --parallel --processes=${LR_TEST_PROCESSES:-4}"
+            "pest --parallel --processes=${LR_TEST_PROCESSES:-4} --max-batch-size=40"
         ],
         "ci:static": [
             "Composer\\Config::disableProcessTimeout",

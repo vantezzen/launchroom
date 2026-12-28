@@ -1,0 +1,15 @@
+{
+  "name": "vite-functions",
+  "version": "1.0.0",
+  "private": true,
+  "description": "launchroom dev fixture: a static Vite site with a function in api/ (warning functions-not-run)",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "devDependencies": {
+    "vite": "^7.1.0"
+  }
+}

@@ -1,0 +1,49 @@
+---
+title: My site is under attack
+description: What to check and turn on when bots, scrapers or a flood of requests slow your site down, and what only your provider or a proxy can stop.
+---
+
+## See what is happening
+
+1. Open **Analytics** and pick the service. Compare requests with a normal day, and look at **Top paths** and **Clients**.
+2. Open **Security**. The web firewall section shows how many requests it blocked, of which kind and for which service.
+3. Open the server's **Resources** to see whether CPU, memory or network is the limit.
+
+More visitors than usual can also be real ones, for example after a link was shared. **Referrers** in Analytics shows where they come from.
+
+## Turn on protection
+
+Rate limits and bot protection work per custom domain. They don't cover generated addresses. Open the service's **Settings → Network → Domains** and the domain's **Routing** section. Changes apply within seconds, without a deploy.
+
+| What you see | What to turn on |
+|---|---|
+| A few visitors send most requests | **Rate limit**, **Whole site** at 600 per minute, on **Block** |
+| Many attempts to sign in | **Rate limit**, **Sign-in and forms** on your sign-in path, on **Block** |
+| Scrapers that look like browsers | **Bot protection** on **On** |
+| Requests for `/wp-login.php` or `/.env` | Nothing if they get a 404. The web firewall blocks known attacks |
+| Only your team needs the site | **Access** with your own addresses |
+
+Then check **Settings → Web firewall** of the service: it should be on **Block**.
+
+Many people can share one address in an office or a mobile network. If real visitors get "Too many requests", raise the limit.
+
+launchroom has no list of blocked addresses. **Access** only lists who may enter.
+
+## Put Cloudflare in front
+
+Rate limits and bot protection run on your server, so every request still uses its connection. Against many addresses at once, put a proxy with its own network in front. [Using Cloudflare](/docs/projects/using-cloudflare) has the steps. launchroom keeps seeing each visitor's own address.
+
+Attackers who already know your server's address can still reach it directly.
+
+## When the connection itself is full
+
+A flood that fills your server's network connection can't be stopped on the server. Contact your provider and ask for their protection against DDoS attacks. Some providers include it, and some switch off the address of a server under attack for a while.
+
+## Afterwards
+
+Lower the limits you no longer need. If a service may have been broken into, follow [Responding to a vulnerability](/docs/security/responding-to-a-vulnerability).
+
+<Cards>
+  <Card title="Web firewall" href="/docs/security/web-firewall" description="Modes, rules and rate limits." />
+  <Card title="Bot protection" href="/docs/security/bot-protection" description="Who sees the check page and who doesn't." />
+</Cards>

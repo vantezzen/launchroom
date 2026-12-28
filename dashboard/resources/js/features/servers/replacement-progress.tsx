@@ -1,25 +1,29 @@
+import { router } from '@inertiajs/react';
+import { ConfirmPopover } from '@/components/patterns/confirm-popover';
 import { Status } from '@/components/status';
+import { Button } from '@/components/ui/button';
+import { pointLabel } from '@/features/backups/point-in-time';
 import { useLiveProps } from '@/hooks/use-live-props';
 import { vocabulary } from '@/lib/vocabulary';
 import type { DeviceKind } from '@/components/devices/device-image';
 import { TransferStrip } from '@/features/moves/transfer-strip';
+import { backup } from '@/routes/servers/replace';
 
-/** A snapshot's age: "3 h old", "2 days old". */
-export function snapshotAge(value: string | null): string {
-    if (value === null) {
-        return 'unknown age';
+/** What a service's data goes back to, or went back to. */
+function restoreText(
+    restore: NonNullable<
+        App.Data.Servers.ReplacedServiceProgressData['restore']
+    >,
+): string {
+    if (restore.pointInTime === true) {
+        return restore.restoredTo
+            ? `Restored to its newest archived change, ${pointLabel(restore.restoredTo)}`
+            : 'Restored to its newest archived change';
     }
 
-    const hours = Math.max(
-        0,
-        Math.round((Date.now() - new Date(value).getTime()) / 36e5),
-    );
-
-    return hours < 1
-        ? 'less than an hour old'
-        : hours < 48
-          ? `${hours} h old`
-          : `${Math.round(hours / 24)} days old`;
+    return restore.takenAt === null
+        ? 'Restored from its latest backup'
+        : `Restored from the backup of ${pointLabel(restore.takenAt)}`;
 }
 
 export function ReplacementProgress({
@@ -122,7 +126,7 @@ export function ReplacementProgress({
                                         ? service.status === 'left_out'
                                             ? 'Its place stays on record until you restore it'
                                             : service.restore !== null
-                                              ? `Restoring snapshot ${service.restore.snapshot} (${snapshotAge(service.restore.takenAt)})`
+                                              ? restoreText(service.restore)
                                               : 'Not restored: starts empty'
                                         : 'Re-placed after the data is back'}
                                 </span>
@@ -130,6 +134,30 @@ export function ReplacementProgress({
                                     <span className="type-mono-small break-words text-muted-foreground">
                                         {service.message}
                                     </span>
+                                )}
+                                {service.backupFrom !== null && (
+                                    <ConfirmPopover
+                                        title="Restore the backup instead?"
+                                        consequence={`Changes after ${pointLabel(service.backupFrom)} are lost. What was restored so far is kept as an old copy on ${replacement.newServer}.`}
+                                        confirmLabel="Restore backup"
+                                        align="start"
+                                        onConfirm={() =>
+                                            router.post(
+                                                backup(replacement.oldServerId),
+                                                { instance: service.instance },
+                                                { preserveScroll: true },
+                                            )
+                                        }
+                                    >
+                                        <Button
+                                            variant="outline"
+                                            size="sm"
+                                            className="self-start"
+                                        >
+                                            Restore the backup from{' '}
+                                            {pointLabel(service.backupFrom)}
+                                        </Button>
+                                    </ConfirmPopover>
                                 )}
                             </li>
                         );

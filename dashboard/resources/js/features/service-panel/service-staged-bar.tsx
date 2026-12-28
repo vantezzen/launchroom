@@ -7,6 +7,7 @@ import {
     openStagedChanges,
 } from '@/features/staged-changes/staged-changes-sheet';
 import { EFFECTS } from '@/features/staged-changes/effects';
+import { stagedConsequence } from '@/features/staged-changes/consequence';
 import {
     stagedCountLabel,
     useStagedChanges,
@@ -51,7 +52,7 @@ function useReportShown(visible: boolean): void {
 
 /**
  * The panel's floating bar for staged changes (flows §8, D109): "4 changes
- * in 2 services", "web will restart", Review, Apply. Apply applies
+ * in 2 services", "web and api will restart", Review, Apply. Apply applies
  * everything staged in the environment (the affected services redeploy)
  * and keeps you on the canvas; the count says that scope. Discard sits in
  * the bar only while every change is this service's; otherwise it lives
@@ -92,7 +93,10 @@ export function ServiceStagedBar({
             placement="inline"
             count={Math.max(data.count, 1)}
             countLabel={stagedCountLabel(data)}
-            summary={`${name} ${consequence}`}
+            summary={stagedConsequence(
+                { name, consequence },
+                data.groups.filter((item) => item.serviceId !== service),
+            )}
             onReview={openStagedChanges}
             onDiscard={
                 onlyThisService

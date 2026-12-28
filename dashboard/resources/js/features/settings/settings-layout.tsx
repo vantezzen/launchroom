@@ -10,6 +10,7 @@ import {
     Globe,
     KeyRound,
     LockKeyhole,
+    Mail,
     Network,
     Palette,
     RefreshCw,
@@ -33,6 +34,7 @@ import { index as editBackups } from '@/routes/backups';
 import { edit as editDashboardDomain } from '@/routes/dashboard-domain';
 import { edit as editDns } from '@/routes/dns-settings';
 import { edit as editDockerfileGeneration } from '@/routes/dockerfile-generation';
+import { edit as editEmail } from '@/routes/email-settings';
 import { edit as editGit } from '@/routes/git';
 import { edit as editInstanceSecurity } from '@/routes/instance-security';
 import { edit as editMove } from '@/routes/move';
@@ -63,6 +65,7 @@ const routes = {
     'dockerfile-generation': editDockerfileGeneration,
     system: showSystem,
     updates: editUpdates,
+    email: editEmail,
     network: editNetwork,
     'dashboard-domain': editDashboardDomain,
     registry: editRegistry,
@@ -88,6 +91,7 @@ const descriptions: Partial<Record<AccountPage, string>> = {
         'Suggest a Dockerfile when launchroom can’t detect how to build an app.',
     system: 'Status of launchroom’s own services.',
     updates: 'The version of launchroom and its servers.',
+    email: 'How launchroom sends invitations, alerts and password resets.',
     network: 'Your apps’ domain, the private network and public traffic.',
     'dashboard-domain': 'The address of this dashboard.',
     registry: 'Where app images and the build cache are stored.',
@@ -278,6 +282,21 @@ export default function SettingsLayout({ children }: PropsWithChildren) {
                               : 'Versions and automatic updates',
                           dot: updateAvailable ? 'Update ready' : undefined,
                           keywords: ['version', 'upgrade', 'release'],
+                      },
+                      // D175: launchroom's own mail.
+                      {
+                          id: 'email',
+                          label: 'Email',
+                          icon: Mail,
+                          summary: 'How launchroom sends mail',
+                          keywords: [
+                              'smtp',
+                              'mail',
+                              'resend',
+                              'postmark',
+                              'ses',
+                              'sender',
+                          ],
                       },
                       {
                           id: 'network',

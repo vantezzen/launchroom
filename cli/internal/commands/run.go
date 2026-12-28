@@ -3,38 +3,60 @@ package commands
 import (
 	"context"
 	"errors"
+	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"os/signal"
+	"slices"
 	"sort"
 	"strings"
 	"syscall"
 
 	"github.com/spf13/cobra"
 
+	"github.com/vantezzen/launchroom/cli/internal/api"
 	"github.com/vantezzen/launchroom/cli/internal/exitcode"
 )
 
 func (a *App) runCmd() *cobra.Command {
 	var noSecrets bool
 	var allowEnv []string
+	var databases string
 	cmd := &cobra.Command{
-		Use:   "run [--no-secrets] [--allow-env NAME] -- COMMAND [ARGS...]",
+		Use:   "run [--databases MODE] [--no-secrets] [--allow-env NAME] -- COMMAND [ARGS...]",
 		Short: "Run a local command with the service's variables injected",
 		Long: "Starts COMMAND directly (no shell) with the resolved variables of the last deployed revision on top of your environment. Exits with COMMAND's exit code.\n\n" +
+			"Your own values go into .env.local, in this directory or above it up to the linked one. They win over launchroom's, for example a DATABASE_URL of a local database. Keep the file git-ignored.\n\n" +
+			"Outside production, the PostgreSQL, Redis and Valkey databases the variables point to are opened for your address while COMMAND runs, with temporary credentials. This needs Data access and a sign-in with \"Connect to databases\". Rows only, never the schema: run migrations against a local database.\n\n" +
 			"Variables that change how programs on your machine start (PATH, LD_PRELOAD, NODE_OPTIONS, BASH_ENV, GIT_SSH_COMMAND and the like) keep your own values: " +
 			"anyone who can change the service's variables could otherwise run code on your machine. Pass --allow-env NAME to take one from launchroom anyway.",
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
-			_, env, err := a.fetchEnv(ctx, !noSecrets)
+			if !slices.Contains([]string{databasesWrite, databasesRead, databasesOff}, databases) {
+				return exitcode.Usagef("--databases takes write, read or off")
+			}
+			s, t, env, err := a.fetchEnv(ctx, !noSecrets)
 			if err != nil {
 				return err
 			}
-			if len(env.Withheld) > 0 && !a.Printer.JSON {
-				a.Printer.Warning("Running without %d secret %s (the token needs secrets:read): %s", len(env.Withheld), plural(len(env.Withheld), "value", "values"), strings.Join(env.Withheld, ", "))
+			local, err := a.readLocalEnv()
+			if err != nil {
+				return err
 			}
 			vars, skipped := withoutLaunchVariables(env.Variables, allowEnv)
+			maps.DeleteFunc(vars, func(k, _ string) bool { _, ok := local.values[k]; return ok })
+			a.describeRun(t, env, local)
+			// Only for hints and databases: the command also runs without the list.
+			services, _ := s.Client.Services(ctx, t.Environment.ID)
+			opened := a.openDatabases(ctx, s, t, services, vars, databases)
+			defer opened.close(ctx)
+			if keys := privateAddresses(vars, services); len(keys) > 0 {
+				a.warn("%s %s to a private address, which works inside %s only. Set your own %s in %s: %s", strings.Join(keys, ", "), plural(len(keys), "points", "point"), t.Environment.Name, plural(len(keys), "value", "values"), localEnvFile, workLocallyURL)
+			}
+			maps.Copy(vars, local.values)
+			skipped = slices.DeleteFunc(skipped, func(k string) bool { _, ok := local.values[k]; return ok })
 			if len(skipped) > 0 {
 				// On stderr even with --json: stdout belongs to COMMAND.
 				a.Printer.Warning("Kept your own %s: %s how programs start on your machine. Pass --allow-env NAME to use launchroom's value.", strings.Join(skipped, ", "), plural(len(skipped), "it changes", "they change"))
@@ -49,11 +71,38 @@ func (a *App) runCmd() *cobra.Command {
 			return nil
 		},
 	}
+	cmd.Flags().StringVar(&databases, "databases", databasesWrite, "the environment's databases: write (read and change rows), read, or off")
 	cmd.Flags().BoolVar(&noSecrets, "no-secrets", false, "leave secret values out")
 	cmd.Flags().StringArrayVar(&allowEnv, "allow-env", nil, "take this variable from launchroom even though it changes how programs start (repeatable)")
 	cmd.Flags().SetInterspersed(false)
 	return cmd
 }
+
+// describeRun says on stderr which values COMMAND gets that a person may
+// not expect: production's and their own, and which are missing.
+func (a *App) describeRun(t *target, env api.ResolvedEnv, local localEnv) {
+	p := a.Printer
+	if p.JSON {
+		return
+	}
+	if t.Environment.Kind == api.EnvironmentKindProduction {
+		p.Warning("Running with production's variables.")
+	}
+	if local.pulled {
+		p.Warning("%s was written by `launchroom env pull`, so its values are not used as yours. Replace it with your own values.", local.path)
+	} else if len(local.values) > 0 {
+		p.Info("%s", p.Dim(fmt.Sprintf("Your own values from %s: %s", local.path, strings.Join(slices.Sorted(maps.Keys(local.values)), ", "))))
+	}
+	if warning := notIgnoredWarning(local.path); local.path != "" && warning != "" {
+		p.Warning("%s", warning)
+	}
+	missing := slices.DeleteFunc(slices.Clone(env.Withheld), func(k string) bool { _, ok := local.values[k]; return ok })
+	if len(missing) > 0 {
+		p.Warning("Running without %d secret %s: %s. %s", len(missing), plural(len(missing), "value", "values"), strings.Join(missing, ", "), a.withheldWhy(env, t))
+	}
+}
+
+const workLocallyURL = "https://launchroom.vantezzen.io/docs/projects/work-locally"
 
 // childExit passes the child's exit code through without printing an error.
 type childExit struct{ code int }

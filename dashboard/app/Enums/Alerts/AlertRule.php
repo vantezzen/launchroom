@@ -29,6 +29,8 @@ enum AlertRule: string
     case StorageMoveWaiting = 'storage_move_waiting';
     case CertificateExpiring = 'certificate_expiring';
     case BackupFailed = 'backup_failed';
+    /** A managed Postgres, MySQL or MariaDB runs out of connections (D180). */
+    case ConnectionsHigh = 'connections_high';
     /** A finding of a service instance became "Action needed" (docs/22 §10). */
     case Vulnerability = 'vulnerability';
     /** An edge serves its routes without the web firewall it was asked to run (docs/22 §6.6). */
@@ -69,6 +71,7 @@ enum AlertRule: string
             self::StorageMoveWaiting => 'A move to another storage needs approval',
             self::CertificateExpiring => 'A certificate is about to expire',
             self::BackupFailed => 'A backup fails',
+            self::ConnectionsHigh => 'A database is running out of connections',
             self::Vulnerability => 'A service needs a security update',
             self::WafUnavailable => 'The web firewall stops working on a server',
             self::IngressDown => 'A server stops serving your domains',
@@ -102,6 +105,7 @@ enum AlertRule: string
             self::StorageMoveWaiting => 'The service would be down for longer than expected. It keeps running until you decide.',
             self::CertificateExpiring => 'Renewal starts 30 days before expiry, so this alert means renewal keeps failing.',
             self::BackupFailed => 'Database, volume and launchroom backups.',
+            self::ConnectionsHigh => 'Connections in use out of what PostgreSQL, MySQL or MariaDB allows. At the limit, apps get errors instead of a connection.',
             self::Vulnerability => 'Only for findings marked Action needed on the Security page, and once when an automatic security update doesn’t go live.',
             self::WafUnavailable => 'The server keeps serving requests without the firewall for 5 minutes.',
             self::IngressDown => 'Its web server is down for 2 minutes, for example because another program holds port 80.',
@@ -122,7 +126,7 @@ enum AlertRule: string
             self::DeployFailed, self::ServiceUnhealthy, self::ErrorRateHigh, self::ServiceCrashed, self::CronFailed, self::UpdateAvailable => 'services',
             self::ServerOffline, self::CpuHigh, self::MemoryHigh, self::DiskFull, self::DiskFilling, self::StorageMissing, self::StorageConflict, self::StorageMoveWaiting, self::IngressDown,
             self::ControlPlaneDegraded, self::QueueBacklog => 'servers',
-            self::CertificateExpiring, self::BackupFailed, self::CertificateFailed, self::BucketCopy => 'data',
+            self::CertificateExpiring, self::BackupFailed, self::CertificateFailed, self::BucketCopy, self::ConnectionsHigh => 'data',
             self::Vulnerability, self::WafUnavailable => 'security',
         };
     }
@@ -165,6 +169,7 @@ enum AlertRule: string
             self::ErrorRateHigh => ['min' => 1.0, 'max' => 100.0, 'step' => 1.0, 'unit' => '%', 'default' => 5.0],
             self::CpuHigh, self::MemoryHigh => ['min' => 10.0, 'max' => 100.0, 'step' => 1.0, 'unit' => '%', 'default' => 90.0],
             self::DiskFull => ['min' => 50.0, 'max' => 99.0, 'step' => 1.0, 'unit' => '%', 'default' => 90.0],
+            self::ConnectionsHigh => ['min' => 50.0, 'max' => 99.0, 'step' => 1.0, 'unit' => '%', 'default' => 80.0],
             self::CertificateExpiring => ['min' => 1.0, 'max' => 29.0, 'step' => 1.0, 'unit' => 'days', 'default' => 14.0],
             default => null,
         };
@@ -179,6 +184,7 @@ enum AlertRule: string
     {
         return match ($this) {
             self::ErrorRateHigh => ['min' => 1, 'max' => 30, 'default' => 5],
+            self::ConnectionsHigh => ['min' => 1, 'max' => 30, 'default' => 3],
             self::CpuHigh, self::MemoryHigh => ['min' => 1, 'max' => 30, 'default' => 10],
             default => null,
         };

@@ -142,6 +142,9 @@ interface DatabaseEngineDriver
     /** The engine's command-line client in its image (launchroomd's dbengine.Client), if it has one. */
     public function client(): ?string;
 
+    /** How launchroom gives a running database another password (D180), or null when it can't. */
+    public function passwordChange(): ?PasswordChange;
+
     /** The PHP extension a connected PHP app needs (D71), or none. */
     public function phpExtension(): ?string;
 

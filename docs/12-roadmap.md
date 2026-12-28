@@ -32,7 +32,10 @@ Limits of features that exist. Security limitations are listed in [09](09-securi
   - Request metrics don't cover the dashboard's own route or plain-HTTP redirects.
   - Request analytics lose the open 10-minute window of paths when launchroomd restarts, merge top lists approximately (a path below the top 50 of every window lands in "other") and have no countries (no local GeoIP database).
   - Log filter facet counts cover the loaded page only.
-- **Backups:** restore verification runs on the database's own server. Redis/Valkey can be backed up but not restored.
+- **Backups**
+  - Restore verification runs on the database's own server. Redis/Valkey can be backed up but not restored.
+  - Point-in-time restores don't take over a raised `max_connections` (or the related settings) from a custom Postgres start command, so the replay fails ([14](14-backup-and-restore.md) §10.8). Databases have no start command field today; `replayCommand` in `daemon/internal/backup/pitr.go` has to read the primary's values before they get one.
+- **Permissions:** `exposure.manage` is defined and given to owners and admins, but no code checks it. It is reserved for public databases ([09](09-security.md) R27), which don't exist.
 - **Rootless hosts:** visitor addresses are not preserved (RootlessKit's builtin port driver), and resource limits need cgroup v2 delegation.
 - **dockerd-guard** has to follow every new Engine API call or container field launchroomd uses (R35).
 - **Git providers**

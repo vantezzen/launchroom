@@ -34,11 +34,12 @@ final readonly class AlertConditions
         QueueBacklog $queueBacklog,
         ControlPlaneBackups $controlPlaneBackups,
         BucketCopyBehind $bucketCopy,
+        ConnectionsHigh $connectionsHigh,
     ) {
         $this->all = [
             $serviceUnhealthy, $errorRateHigh, $cpuHigh, $memoryHigh, $diskFull, $diskFilling, $certificateExpiring, $wafUnavailable,
             $ingressDown, $certificateFailed, $serviceCrashed, $cronFailed, $controlPlaneDegraded, $queueBacklog, $controlPlaneBackups,
-            $bucketCopy, $storageMissing, $storageConflict, $storageMoveWaiting,
+            $bucketCopy, $storageMissing, $storageConflict, $storageMoveWaiting, $connectionsHigh,
         ];
     }
 }

@@ -18,6 +18,8 @@ enum DestinationErrorKind: string
     case BucketMissing = 'bucket_missing';
     /** DNS, TLS, connection refused or timed out, or a blocked address. */
     case Unreachable = 'unreachable';
+    /** Plain http, which servers refuse. */
+    case NeedsHttps = 'needs_https';
     case Other = 'other';
 
     public static function classify(?string $error): ?self
@@ -29,6 +31,7 @@ enum DestinationErrorKind: string
         $text = mb_strtolower($error);
 
         return match (true) {
+            self::contains($text, ['plain http']) => self::NeedsHttps,
             self::contains($text, ['wrong password', 'no key found', 'repository password']) => self::WrongRepositoryPassword,
             self::contains($text, ['nosuchbucket', 'bucket does not exist', 'bucket not found', 'specified bucket does not exist']) => self::BucketMissing,
             self::contains($text, ['access denied', 'accessdenied', 'invalidaccesskeyid', 'signaturedoesnotmatch', '403 forbidden', 'forbidden', 'unauthorized', 'invalid access key', 'credentials could not be decrypted']) => self::WrongCredentials,

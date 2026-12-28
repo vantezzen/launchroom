@@ -98,7 +98,8 @@ final readonly class ReplaceServer
                 throw DomainRuleViolation::conflict("{$old->name} is already being replaced.");
             }
 
-            $plan = $this->plan->for($old);
+            $waiting = $this->restores->supersede($old, $new);
+            $plan = $this->plan->for($old, $new);
             $step = $this->restores->storage($old, $new, $plan, $restore, $places, $confirmed);
             $new->forceFill(['is_control_plane' => $new->is_control_plane || $old->is_control_plane])->save();
             // Its services run on the replacement from now on: volumes move
@@ -120,6 +121,8 @@ final readonly class ReplaceServer
             ]);
 
             $services = $this->restores->services($replacement, $plan, $restore, $step, $user);
+            $planned = array_map(static fn (ReplacedServiceData $service): string => $service->instance, $services);
+            $services = [...$services, ...array_filter($waiting, static fn (ReplacedServiceData $service): bool => ! in_array($service->instance, $planned, true))];
             $replacement->forceFill(['services' => $services])->save();
 
             // Disks attached to the new server bring their services along.

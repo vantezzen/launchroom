@@ -73,7 +73,10 @@ const PRESET_LABEL: Record<AccessPreset, string> = {
     custom: 'Custom',
 };
 
-function presetSentence(preset: AccessPreset): string | null {
+function presetSentence(
+    preset: AccessPreset,
+    leftOut: string[],
+): string | null {
     if (preset === 'read') {
         return 'Can see projects, deployments, logs and servers, and change nothing.';
     }
@@ -83,7 +86,9 @@ function presetSentence(preset: AccessPreset): string | null {
     }
 
     if (preset === 'full') {
-        return 'Everything your role allows, including permissions launchroom adds later.';
+        return `Everything your role allows, including permissions launchroom adds later${
+            leftOut.length > 0 ? `, except “${leftOut.join('”, “')}”` : ''
+        }.`;
     }
 
     return null;
@@ -92,8 +97,9 @@ function presetSentence(preset: AccessPreset): string | null {
 /**
  * A token's access (settings dialog, robot dialog, CLI approval): presets
  * first (Deploy, Read only, Full access), the ability boxes only under
- * Custom. Full access is the token's own flag (D113), not a list. Abilities
- * the role can't grant stay disabled.
+ * Custom. Full access is the token's own flag (D113), not a list; what it
+ * leaves out can be ticked under it. Abilities the role can't grant stay
+ * disabled.
  */
 export function AbilityFields({
     legend,
@@ -133,6 +139,16 @@ export function AbilityFields({
         }
     };
 
+    const leftOut = (team?.abilities ?? []).filter(
+        (option) => option.chosenByName,
+    );
+    const boxes =
+        preset === 'custom'
+            ? (team?.abilities ?? [])
+            : preset === 'full'
+              ? leftOut
+              : [];
+
     return (
         <fieldset className="flex flex-col gap-3">
             <legend className="mb-2 type-label">{legend}</legend>
@@ -150,55 +166,50 @@ export function AbilityFields({
                 <p className="type-small text-muted-foreground">
                     {preset === 'full' && fullAccessHint
                         ? fullAccessHint
-                        : presetSentence(preset)}
+                        : presetSentence(
+                              preset,
+                              leftOut.map((option) => option.label),
+                          )}
                 </p>
             )}
-            {preset === 'custom' &&
-                (team?.abilities ?? []).map((option) => {
-                    const id = `${idPrefix}-${option.value}`;
-                    const always = option.locked;
+            {boxes.map((option) => {
+                const id = `${idPrefix}-${option.value}`;
+                const always = option.locked;
 
-                    return (
-                        <div
-                            key={option.value}
-                            className="flex items-start gap-3"
-                        >
-                            <Checkbox
-                                id={id}
-                                checked={always || value.includes(option.value)}
-                                disabled={always || !option.available}
-                                onCheckedChange={(checked) =>
-                                    onChange(
-                                        toggleAbility(
-                                            value,
-                                            option.value,
-                                            checked === true,
-                                        ),
-                                    )
-                                }
-                                className="mt-0.5"
-                            />
-                            <label
-                                htmlFor={id}
-                                className="flex flex-col gap-0.5"
-                            >
-                                <span className="type-body font-medium">
-                                    {option.label}
-                                    {explainUnavailable &&
-                                        !option.available && (
-                                            <span className="font-normal text-muted-foreground">
-                                                {' '}
-                                                (not available with your role)
-                                            </span>
-                                        )}
-                                </span>
-                                <span className="type-small text-muted-foreground">
-                                    {option.description}
-                                </span>
-                            </label>
-                        </div>
-                    );
-                })}
+                return (
+                    <div key={option.value} className="flex items-start gap-3">
+                        <Checkbox
+                            id={id}
+                            checked={always || value.includes(option.value)}
+                            disabled={always || !option.available}
+                            onCheckedChange={(checked) =>
+                                onChange(
+                                    toggleAbility(
+                                        value,
+                                        option.value,
+                                        checked === true,
+                                    ),
+                                )
+                            }
+                            className="mt-0.5"
+                        />
+                        <label htmlFor={id} className="flex flex-col gap-0.5">
+                            <span className="type-body font-medium">
+                                {option.label}
+                                {explainUnavailable && !option.available && (
+                                    <span className="font-normal text-muted-foreground">
+                                        {' '}
+                                        (not available with your role)
+                                    </span>
+                                )}
+                            </span>
+                            <span className="type-small text-muted-foreground">
+                                {option.description}
+                            </span>
+                        </label>
+                    </div>
+                );
+            })}
             {children}
         </fieldset>
     );

@@ -328,7 +328,7 @@ test('health checks time out', function (): void {
         ->and(deploymentOf($web)->failure_class)->toBe(DeploymentFailureClass::HealthTimeout);
 });
 
-test('rollback re-points to the previous image without a rebuild and pauses production auto-deploy', function (): void {
+test('rollback re-points to the previous image without a rebuild', function (): void {
     [, $server, $keypair, $project, $production, , $web] = deployableProject();
     deployEnvironment($production);
     converge($server);
@@ -347,7 +347,7 @@ test('rollback re-points to the previous image without a rebuild and pauses prod
         ->and($rollback->trigger)->toBe(DeploymentTrigger::Rollback)
         ->and($rollback->rollback_of_id)->toBe($first->id)
         ->and($rollback->image)->toBe($first->image)
-        ->and($production->refresh()->auto_deploy_paused)->toBeTrue()
+        ->and($production->refresh()->auto_deploy_paused)->toBeFalse()
         ->and(Projects::openEnv($workload['env']['sealed'], $keypair))->not->toHaveKey('VERSION')
         ->and(Projects::openEnv($workload['env']['sealed'], $keypair)['LAUNCHROOM_DEPLOYMENT_ID'])->toBe($rollback->public_id)
         ->and(fn () => resolve(RollbackDeployment::class)->handle($rollback, null, AuditActor::system()))->toThrow(DomainRuleViolation::class);

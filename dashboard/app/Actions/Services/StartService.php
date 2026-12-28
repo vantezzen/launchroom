@@ -19,6 +19,7 @@ use App\Models\ServiceInstance;
 use App\Models\User;
 use App\Queries\ServiceProcesses;
 use App\Services\Deployments\DeploymentFactory;
+use App\Support\Audit\AuditNames;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -96,7 +97,7 @@ final readonly class StartService
                 teamId: $instance->team_id,
                 subjectType: 'service',
                 subjectId: $instance->service->public_id,
-                meta: ['environment' => $instance->environment_id, 'instance' => $instance->public_id, 'services' => $names],
+                meta: [...AuditNames::instance($instance), 'instance' => $instance->public_id, 'services' => $names],
             ));
 
             return $deployments;

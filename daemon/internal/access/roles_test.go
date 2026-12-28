@@ -96,6 +96,14 @@ func TestPostgresRoleSQL(t *testing.T) {
 	if !strings.Contains(sql, `IF w AND current_setting('server_version_num')::int >= 170000 THEN EXECUTE format('GRANT pg_maintain TO %I', r)`) || strings.Contains(sql, `GRANT "app"`) {
 		t.Fatalf("maintenance grant:\n%s", sql)
 	}
+	if !strings.Contains(sql, " CONNECTION LIMIT 10 ") || strings.Contains(sql, "ALTER ROLE %I CONNECTION LIMIT") {
+		t.Fatalf("limit of a role opened in the dashboard:\n%s", sql)
+	}
+	r.ViaToken = true
+	sql, _ = r.CreateSQL()
+	if !strings.Contains(sql, "greatest(1, allowed / 20, least(25, allowed / 4, allowed / 2 - given))") {
+		t.Fatalf("limit of a role opened with a token:\n%s", sql)
+	}
 	drop, err := r.DropSQL()
 	if err != nil {
 		t.Fatal(err)
@@ -142,10 +150,11 @@ func TestRedisRoleArgs(t *testing.T) {
 }
 
 func TestCreateAndDropRoleRunInTheContainer(t *testing.T) {
-	rec := &envRecorder{}
+	limit := "10\n"
+	rec := &envRecorder{reply: func([]string) (int, string, string) { return 0, limit, "" }}
 	env := map[string]secret.Secret{"POSTGRES_USER": "app", "POSTGRES_DB": "shop", "POSTGRES_PASSWORD": "service-pw-xyz"}
-	info, err := CreateRole(context.Background(), rec, state.EnginePostgres, env, "lr_tmp_abcdef012345", "temp-password-0123456789ab", time.Now().Add(time.Hour), false)
-	if err != nil || info.Database != "shop" {
+	info, err := CreateRole(context.Background(), rec, state.EnginePostgres, env, "lr_tmp_abcdef012345", "temp-password-0123456789ab", time.Now().Add(time.Hour), false, false)
+	if err != nil || info.Database != "shop" || info.Connections != 10 {
 		t.Fatalf("create: %v %+v", err, info)
 	}
 	c := rec.calls[0]
@@ -160,6 +169,11 @@ func TestCreateAndDropRoleRunInTheContainer(t *testing.T) {
 	if strings.Contains(c.stdin, "temp-password") || !strings.Contains(strings.Join(c.env, " "), "PGPASSWORD=service-pw-xyz") {
 		t.Fatalf("stdin or env wrong: %q / %q", c.stdin, c.env)
 	}
+	limit = ""
+	if _, err := CreateRole(context.Background(), rec, state.EnginePostgres, env, "lr_tmp_abcdef012345", "temp-password-0123456789ab", time.Now(), false, true); err == nil {
+		t.Fatal("a role without a connection limit was accepted")
+	}
+	rec.calls = rec.calls[:1]
 	if err := DropRole(context.Background(), rec, state.EnginePostgres, env, "lr_tmp_abcdef012345"); err != nil {
 		t.Fatal(err)
 	}
@@ -169,17 +183,17 @@ func TestCreateAndDropRoleRunInTheContainer(t *testing.T) {
 
 	redis := &envRecorder{}
 	renv := map[string]secret.Secret{"REDIS_PASSWORD": "service-pw"}
-	if _, err := CreateRole(context.Background(), redis, state.EngineValkey, renv, "lr_tmp_abcdef012345", "temp-password-0123456789ab", time.Now(), true); err != nil {
+	if _, err := CreateRole(context.Background(), redis, state.EngineValkey, renv, "lr_tmp_abcdef012345", "temp-password-0123456789ab", time.Now(), true, true); err != nil {
 		t.Fatal(err)
 	}
 	if redis.calls[0].argv[0] != "valkey-cli" || redis.calls[0].env[0] != "REDISCLI_AUTH=service-pw" {
 		t.Fatalf("redis call %+v", redis.calls[0])
 	}
 	failing := &envRecorder{reply: func([]string) (int, string, string) { return 0, "(error) ERR unknown command 'ACL'", "" }}
-	if _, err := CreateRole(context.Background(), failing, state.EngineRedis, renv, "lr_tmp_abcdef012345", "temp-password-0123456789ab", time.Now(), false); err == nil {
+	if _, err := CreateRole(context.Background(), failing, state.EngineRedis, renv, "lr_tmp_abcdef012345", "temp-password-0123456789ab", time.Now(), false, false); err == nil {
 		t.Fatal("a server error was ignored")
 	}
-	if _, err := CreateRole(context.Background(), rec, state.EngineMySQL, env, "lr_tmp_abcdef012345", "x", time.Now(), false); err == nil {
+	if _, err := CreateRole(context.Background(), rec, state.EngineMySQL, env, "lr_tmp_abcdef012345", "x", time.Now(), false, true); err == nil {
 		t.Fatal("mysql has no temporary access")
 	}
 }

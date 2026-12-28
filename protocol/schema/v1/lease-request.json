@@ -46,6 +46,7 @@
           "server_test",
           "screenshot",
           "db_maintenance",
+          "db_password",
           "storage_setup",
           "volume_copy"
         ]

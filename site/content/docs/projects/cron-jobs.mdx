@@ -17,8 +17,8 @@ schedule.
 2. Pick the app or image under **Runs the image of**, a **Service name** and the **Command**, for example
    `php artisan reports:nightly` or `node scripts/cleanup.js`. launchroom splits it into arguments and never runs it
    through a shell. You can change it later under **Settings → Build & deploy → Deploy**.
-3. Open the new service's **Settings → Build & deploy → Schedule** and set when it runs (below). Without a schedule, the
-   command runs continuously.
+3. Choose when it runs: **On a schedule** (see [below](#the-schedule)) or **Runs continuously**. You can change it later
+   under **Settings → Build & deploy → Schedule**.
 4. **Review & apply**.
 
 The cron job appears on the canvas as its own box, linked to its app. It has no build of its own. Every deploy of the
@@ -42,9 +42,9 @@ platform keep the scheduled jobs of their image apps this way.
 Under **Schedule**, **Runs** has two options:
 
 - **On a schedule**: starts the command at every matching minute.
-- **Continuously**: runs the command all the time and restarts it when it exits, like a worker.
+- **Runs continuously**: runs the command all the time and restarts it when it exits, like a worker.
 
-For a schedule, pick a preset (Every 5 minutes, Every 15 minutes, Hourly, Every 6 hours, Daily at 03:00, Weekdays at
+For a schedule, pick a preset (Every minute, Every 5 minutes, Every 15 minutes, Hourly, Every 6 hours, Daily at 03:00, Weekdays at
 09:00, Weekly on Monday, Monthly on the 1st), or build your own with **Simple** or **Cron**:
 
 - **Simple** builds the schedule from fields: every few minutes, every few hours at a given minute, every day at a time

@@ -204,12 +204,15 @@ export function DomainCard({
     domain,
     route,
     edges,
+    noPort = false,
     canUpdate,
     children,
 }: {
     domain: Domain;
     route: Route;
     edges: App.Data.Canvas.EdgeServerData[];
+    /** The service has no port, so nothing answers behind the domain. */
+    noPort?: boolean;
     canUpdate: boolean;
     children?: ReactNode;
 }) {
@@ -227,8 +230,10 @@ export function DomainCard({
     };
     const dns = dnsStep(domain);
     const cert = certificateStep(domain, dns.state === 'active');
-    const third = redirect ? redirectStep(redirect) : edgeStep({ edges });
-    const status = overall(domain, dns, cert);
+    const third = redirect
+        ? redirectStep(redirect)
+        : edgeStep({ edges, noPort, staged: domain.staged });
+    const status = overall(domain, dns, cert, noPort && !redirect);
     const needsDns = custom && domain.verification?.status !== 'ok';
     const check = useDnsCheck(domain, route, editable && needsDns);
     const late =

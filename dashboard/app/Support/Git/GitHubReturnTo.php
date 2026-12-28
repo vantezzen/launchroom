@@ -20,6 +20,7 @@ final class GitHubReturnTo
     public const array ROUTES = [
         'git' => 'git.edit',
         'onboarding' => 'onboarding.show',
+        'new-project' => 'projects.import',
     ];
 
     /** The allow-listed key, or null for anything else. */

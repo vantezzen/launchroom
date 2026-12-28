@@ -45,6 +45,12 @@ final readonly class UpdateProfile
                 throw DomainRuleViolation::on('email', 'Mail isn’t set up on this launchroom, so a new address can’t be confirmed. Set up mail first.');
             }
 
+            // A confirmed change would prove the new address and keep what the
+            // maker of the account set up (ProveAddress).
+            if ($requested && $user->email_vouched_at !== null) {
+                throw DomainRuleViolation::on('email', 'Confirm your current address before you change it.');
+            }
+
             $user->pending_email = $requested ? $email : null;
             $user->save();
 

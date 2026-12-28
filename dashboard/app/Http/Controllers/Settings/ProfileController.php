@@ -24,11 +24,10 @@ use Laravel\Fortify\Features;
 
 final class ProfileController extends Controller
 {
-    public function edit(Request $request, #[CurrentUser] User $user): Response
+    public function edit(#[CurrentUser] User $user): Response
     {
         return Inertia::render('settings/profile', [
             'mustVerifyEmail' => Features::enabled(Features::emailVerification()),
-            'status' => $request->session()->get('status'),
             // A new address waits here until its link is opened (docs/09 R10).
             'pendingEmail' => $user->pending_email,
             'mailConfigured' => OutgoingMail::configured(),

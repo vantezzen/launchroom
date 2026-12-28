@@ -29,7 +29,6 @@ final class ServiceVariablesData extends Data
         public array $scopes,
         public array $environments,
         public bool $canWrite,
-        public bool $canRevealSecrets,
         public string $secretPlaceholder,
         public array $usedBy = [],
         public array $databases = [],

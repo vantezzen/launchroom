@@ -8,7 +8,7 @@ use App\Data\Api\ApiAbilityOptionData;
 use App\Data\Api\ApiTeamOptionData;
 use App\Data\Api\ApiTokenData;
 use App\Enums\ApiAbility;
-use App\Enums\Permission;
+use App\Enums\ApiTokenClient;
 use App\Enums\TeamRole;
 use App\Models\ApiToken;
 use App\Models\Team;
@@ -47,9 +47,10 @@ final class ApiTokenOptions
     }
 
     /**
+     * @param  ApiTokenClient  $for  whose token it will be: some abilities aren't offered to apps and robots
      * @return list<ApiTeamOptionData>
      */
-    public function teams(User $user): array
+    public function teams(User $user, ApiTokenClient $for = ApiTokenClient::Dashboard): array
     {
         $teams = $user->teams()->orderBy('name')->get();
         $options = [];
@@ -66,7 +67,7 @@ final class ApiTokenOptions
                 name: $team->name,
                 role: $role,
                 current: $team->id === $user->current_team_id,
-                abilities: self::abilities($role),
+                abilities: self::abilities($user, $team, $for),
             );
         }
 
@@ -76,16 +77,17 @@ final class ApiTokenOptions
     /**
      * @return list<ApiAbilityOptionData>
      */
-    public static function abilities(TeamRole $role): array
+    public static function abilities(User $user, Team $team, ApiTokenClient $for): array
     {
         return array_map(static fn (ApiAbility $ability): ApiAbilityOptionData => new ApiAbilityOptionData(
             value: $ability,
             label: $ability->label(),
             description: $ability->description(),
-            available: $role->can($ability->grants() ?? Permission::View),
+            available: $user->mayHoldAbility($team, $ability),
             default: in_array($ability, ApiAbility::defaults(), true),
             locked: $ability->alwaysGranted(),
-        ), ApiAbility::cases());
+            chosenByName: $ability->chosenByName(),
+        ), array_values(array_filter(ApiAbility::cases(), static fn (ApiAbility $ability): bool => $ability->heldBy($for))));
     }
 
     /**

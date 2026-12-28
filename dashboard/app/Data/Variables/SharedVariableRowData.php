@@ -16,6 +16,7 @@ final class SharedVariableRowData extends Data
 {
     /**
      * @param  list<string>  $errors
+     * @param  list<VariableTargetChipData>  $targets
      */
     public function __construct(
         public string $id,
@@ -25,6 +26,10 @@ final class SharedVariableRowData extends Data
         public ?string $preview,
         public array $errors,
         public bool $used,
-        public VariableExposure $exposure = VariableExposure::Runtime,
+        public VariableExposure $exposure,
+        public bool $exposureOverridden,
+        public bool $browserInlined,
+        public array $targets,
+        public bool $canEdit,
     ) {}
 }

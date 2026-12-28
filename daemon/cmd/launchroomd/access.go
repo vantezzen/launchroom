@@ -18,7 +18,8 @@ import (
 // Temporary remote access (docs/03 §12, D61): its own runner, heartbeats
 // every 5 s that carry the access status, fail closed after two failed ones.
 const (
-	accessSlots     = 8
+	// The dashboard allows 6 opened there and 6 opened with a token.
+	accessSlots     = 12
 	accessHeartbeat = 5 * time.Second
 	accessHBFails   = 2
 )

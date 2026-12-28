@@ -16,7 +16,8 @@ use Spatie\LaravelData\Data;
  * Query of the log explorer endpoints: `range`, `source` (all; runtime: everything but build output; build: the plan,
  * build and release output of deployments), an optional `service`, the search `q`
  * (App\Support\Logs\LogSearchQuery) and the live cursor `after` (the last
- * chunk id seen).
+ * chunk id seen). `healthChecks=0` leaves out the lines of launchroom's own
+ * health checks (App\Support\Logs\HealthCheckLine), except errors.
  *
  * `from` and `to` (epoch seconds; one alone is ignored) ask for an absolute
  * window instead of the last `range`, so a chart's bucket or an alert can
@@ -40,6 +41,7 @@ final class LogQueryData extends Data
         public ?int $from = null,
         #[Min(0)]
         public ?int $to = null,
+        public bool $healthChecks = true,
     ) {}
 
     public function seconds(): int

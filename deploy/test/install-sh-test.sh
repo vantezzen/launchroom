@@ -54,6 +54,7 @@ info) [ "${STUB_INFO_FAIL:-}" != 1 ] ;;
 "compose up -d --wait --wait-timeout 300"*)
 	printf ' Container launchroom-postgres-1 Started\n'
 	[ "${STUB_DB_FAIL:-}" != 1 ] || { printf 'Error response from daemon: pull access denied for postgres\n' >&2; exit 1; } ;;
+*"launchroom:setup-token --plain") [ "${STUB_SETUP_DONE:-}" != 1 ] || exit 1; printf 'lr_setup_STUB\n' ;;
 "compose"*) ;;
 *) printf 'unexpected: docker %s\n' "$*" >&2; exit 1 ;;
 esac
@@ -144,6 +145,12 @@ EOF
 cat >"$STUBS/systemctl" <<'EOF'
 #!/bin/sh
 printf 'systemctl %s\n' "$*" >>"$STUB_LOG"
+# STUB_APT_BUSY=1: apt's daily job still runs at the first look.
+if [ "$1" = is-active ] && [ "${STUB_APT_BUSY:-}" = 1 ] && [ ! -e "$LR_TEST_ROOT/apt-looked" ]; then
+	: >"$LR_TEST_ROOT/apt-looked"
+	printf 'activating\ninactive\n'
+	exit 3
+fi
 [ "$*" = "restart fail2ban" ] && [ -f "$LR_TEST_ROOT/fail2ban-installed" ] && [ "${STUB_F2B_FAIL:-}" != 1 ] && : >"$LR_TEST_ROOT/fail2ban-running"
 exit 0
 EOF
@@ -194,6 +201,8 @@ ID=%s
 #   STUB_SYSTEMD   0 = no /run/systemd/system (default: there when STUB_OS is set)
 #   STUB_UU, STUB_F2B  1 = unattended-upgrades / fail2ban are already on
 #   STUB_APT_FAIL, STUB_F2B_FAIL  1 = apt-get install fails / fail2ban never starts
+#   STUB_CLOUD_INIT  1 = the installer runs in cloud-init's last stage
+#   STUB_SETUP_DONE  1 = the dashboard has its owner (no setup link)
 #   STUB_PORTS     "PORT:NAME:PID …": programs listening on ports, in a fake
 #                  /proc/net/tcp with their /proc/PID/comm and socket fd; set,
 #                  the port check runs (else --skip-port-check is passed)
@@ -216,6 +225,7 @@ run() {
 	fi
 	[ "${STUB_OWNED:-}" != 1 ] || { mkdir -p "$case/lr" && : >"$case/lr/.env"; }
 	harden_root "$case/root"
+	[ "${STUB_CLOUD_INIT:-}" != 1 ] || { mkdir -p "$case/root/proc/self" && printf '0::/system.slice/cloud-final.service\n' >"$case/root/proc/self/cgroup"; }
 	skip=--skip-port-check
 	if [ -n "${STUB_PORTS:-}" ]; then
 		skip=""
@@ -1003,8 +1013,8 @@ hardened() {
 	has "$WORK/$1/root$UU_FILE" '^Unattended-Upgrade::Automatic-Reboot "false";$'
 	has "$WORK/$1/root$JAIL_FILE" '^\[sshd\]$'
 	has "$WORK/$1/root$JAIL_FILE" '^backend = systemd$'
-	has "$WORK/$1/log" '^apt-get install -y unattended-upgrades$'
-	has "$WORK/$1/log" '^apt-get install -y fail2ban python3-systemd$'
+	has "$WORK/$1/log" '^apt-get .*install -y unattended-upgrades$'
+	has "$WORK/$1/log" '^apt-get .*install -y fail2ban python3-systemd$'
 	has "$WORK/$1/log" '^systemctl restart fail2ban$'
 	has "$WORK/$1.out" 'turned on automatic security updates (security fixes only, no automatic restart)'
 	has "$WORK/$1.out" 'turned on fail2ban for SSH'
@@ -1013,7 +1023,7 @@ hardened() {
 not_hardened() {
 	[ ! -e "$WORK/$1/root$UU_FILE" ] || fail "$1 wrote $UU_FILE"
 	[ ! -e "$WORK/$1/root$JAIL_FILE" ] || fail "$1 wrote $JAIL_FILE"
-	lacks "$WORK/$1/log" 'apt-get install'
+	lacks "$WORK/$1/log" 'apt-get .*install'
 }
 
 # Enter accepts both; one apt-get update for both packages.
@@ -1042,8 +1052,8 @@ checked harden-partial
 asked harden-partial 'Turn on fail2ban for SSH? \[Y/n\]'
 lacks "$WORK/harden-partial/tty" 'Turn on both'
 has "$WORK/harden-partial.out" 'automatic security updates are already on.'
-lacks "$WORK/harden-partial/log" 'apt-get install -y unattended-upgrades'
-has "$WORK/harden-partial/log" '^apt-get install -y fail2ban python3-systemd$'
+lacks "$WORK/harden-partial/log" 'install -y unattended-upgrades'
+has "$WORK/harden-partial/log" '^apt-get .*install -y fail2ban python3-systemd$'
 STUB_OS=ubuntu STUB_UU=1 STUB_F2B=1 STUB_TTY='' run harden-on --bundle /missing
 checked harden-on
 not_asked harden-on
@@ -1094,6 +1104,95 @@ STUB_OS=debian STUB_APT_FAIL=1 run harden-apt-fail --harden --bundle /missing
 checked harden-apt-fail
 has "$WORK/harden-apt-fail.out" "could not install unattended-upgrades (the log has apt's output); automatic security updates stay off."
 has "$WORK/harden-apt-fail.out" "could not install fail2ban (the log has apt's output); it stays off."
+
+# --- --recommended (D179) --------------------------------------------------
+# Everything this server needs, without a question, listed before the first change.
+cp "$STUBS/apt-get" "$STUBS/apt-config" "$STUBS/fail2ban-client" "$STUBS/systemctl" "$WORK/nodocker/"
+STUB_NO_DOCKER=1 STUB_OS=debian STUB_USERNS=1 STUB_MEM_KB=2000000 STUB_INSTANCES=128 STUB_APT_BUSY=1 STUB_TTY=n run rec-full --recommended --bundle /missing
+checked rec-full
+not_asked rec-full
+hardened rec-full
+has "$WORK/rec-full/log" 'get.docker.com ran'
+has "$WORK/rec-full/log" 'mkswap'
+has "$WORK/rec-full/log" 'apparmor_parser -r'
+[ -f "$WORK/rec-full/root$CONF" ] || fail "rec-full didn't raise the inotify limits"
+has "$WORK/rec-full.out" "waiting for this server's own package updates to finish"
+[ "$(grep -n -m1 'makes these changes outside' "$WORK/rec-full.out" | cut -d: -f1)" -lt "$(grep -n -m1 'installing Docker Engine' "$WORK/rec-full.out" | cut -d: -f1)" ] ||
+	fail "rec-full lists its changes after the first one"
+for line in 'install Docker with' 'raise the inotify limits' "allow user namespaces for launchroom's build container" \
+	'create a 2 GB swap file' 'turn on automatic security updates' 'turn on fail2ban for SSH'; do
+	has "$WORK/rec-full.out" "^launchroom: - $line"
+done
+# A second run finds everything in place.
+STUB_OS=debian STUB_USERNS=1 STUB_MEM_KB=2000000 STUB_SWAP_KB=2097148 LR_RECOMMENDED=1 run rec-full --bundle /missing
+checked rec-full
+has "$WORK/rec-full.out" '^launchroom: --recommended: this server needs no changes outside the install folder.$'
+# Explicit refusals win.
+STUB_OS=debian LR_HARDEN=0 run rec-no-harden --recommended --bundle /missing
+checked rec-no-harden
+not_hardened rec-no-harden
+lacks "$WORK/rec-no-harden.out" 'turn on'
+STUB_OS=debian run rec-updates --recommended --harden=updates --bundle /missing
+checked rec-updates
+has "$WORK/rec-updates.out" 'turn on automatic security updates'
+lacks "$WORK/rec-updates.out" 'turn on fail2ban'
+STUB_NO_DOCKER=1 run rec-no-docker --recommended --no-install-docker --bundle /missing
+refused rec-no-docker 'Docker is not installed'
+lacks "$WORK/rec-no-docker.out" 'install Docker with'
+
+# --- the first boot (D179) -------------------------------------------------
+NOTICE=/etc/profile.d/launchroom-setup.sh
+# login NAME [UID]: what the next interactive login shows.
+login() { PATH="$STUBS:$PATH" STUB_UID="${2:-0}" sh -i -c ". '$WORK/$1/root$NOTICE'" >"$WORK/$1.login" 2>/dev/null </dev/null || fail "$1: the login message fails a login"; }
+# A stopped install: the next login says so, and how to go on.
+STUB_CLOUD_INIT=1 run boot-stopped --recommended --bundle "/missing it's"
+[ "$STATUS" != 0 ] || fail "boot-stopped should have failed"
+login boot-stopped 1000
+has "$WORK/boot-stopped.login" 'The launchroom install stopped before it was done.'
+has "$WORK/boot-stopped.login" '    sudo grep launchroom /var/log/cloud-init-output.log'
+has "$WORK/boot-stopped.login" "| sudo sh -s -- --dir $WORK/boot-stopped/lr --domain test.example.com --no-public-ip-detect --skip-port-check --recommended --bundle '/missing it'\\\\''s'\$"
+[ "$(stat -c %a "$WORK/boot-stopped/root$NOTICE")" = 644 ] || fail "the login message isn't readable by everyone"
+[ -z "$(PATH="$STUBS:$PATH" sh -c ". '$WORK/boot-stopped/root$NOTICE'")" ] || fail "the login message shows in a script"
+# While it runs (this shell's process stands in for the installer's).
+sed -i "s#/proc/[0-9][0-9]*#/proc/$$#" "$WORK/boot-stopped/root$NOTICE"
+login boot-stopped
+has "$WORK/boot-stopped.login" 'launchroom is being installed.'
+has "$WORK/boot-stopped.login" '^    tail -f /var/log/cloud-init-output.log'
+# Done: the command for the setup link, never the link itself.
+for name in boot-done boot-flag; do
+	flag=""
+	[ "$name" = boot-done ] || flag=--first-boot
+	STUB_BOOTSTRAP='{"serverId":"srv_1","cpKey":"ed25519:c3R1Yg=="}' STUB_CLOUD_INIT=$([ "$name" = boot-done ] && echo 1 || echo 0) run "$name" --recommended $flag --bundle "$BUNDLE_DIR"
+	[ "$STATUS" = 0 ] || fail "$name: exit $STATUS: $(cat "$WORK/$name.out")"
+	if grep -rq 'lr_setup_\|setup?token' "$WORK/$name.out" "$WORK/$name/lr/install.log" "$WORK/$name/root/etc"; then fail "$name wrote the setup link somewhere"; fi
+	has "$WORK/$name.out" "The setup link isn't printed here, because this output is kept in a log."
+	login "$name" 1000
+	has "$WORK/$name.login" 'launchroom is running at https://'
+	has "$WORK/$name.login" "^    sudo $WORK/$name/lr/launchroom setup-token\$"
+done
+# By hand afterwards: the link, and the message is gone.
+rm "$WORK/boot-done/root/proc/self/cgroup"
+STUB_BOOTSTRAP='{"serverId":"srv_1","cpKey":"ed25519:c3R1Yg=="}' run boot-done --bundle "$BUNDLE_DIR"
+has "$WORK/boot-done.out" 'setup?token=lr_setup_STUB'
+[ ! -e "$WORK/boot-done/root$NOTICE" ] || fail "the login message is still there after the setup link was shown"
+# An image of a server that has its owner, booted as a new one: no message.
+STUB_BOOTSTRAP='{"serverId":"srv_1","cpKey":"ed25519:c3R1Yg=="}' STUB_CLOUD_INIT=1 STUB_SETUP_DONE=1 run boot-owned --recommended --bundle "$BUNDLE_DIR"
+has "$WORK/boot-owned.out" 'Setup is already complete'
+[ ! -e "$WORK/boot-owned/root$NOTICE" ] || fail "boot-owned asks for an owner that exists"
+# A move's token never lands in the message.
+STUB_CLOUD_INIT=1 run boot-move --move lrmv1.secret --bundle /missing
+[ ! -e "$WORK/boot-move/root$NOTICE" ] || fail "boot-move wrote a login message"
+# Without cloud-init nothing is written.
+run no-boot --bundle /missing
+[ ! -e "$WORK/no-boot/root$NOTICE" ] || fail "a run by hand wrote a login message"
+# Unattended runs without --dir go to root's home, not to cloud-init's /.
+(
+	export LR_TEST_ROOT="$WORK/boot-dir" STUB_LOG="$WORK/boot-dir.log" PATH="$STUBS:$PATH"
+	unset HOME
+	sh "$SCRIPT" --first-boot --skip-port-check --bundle /missing >"$WORK/boot-dir.out" 2>&1 || :
+)
+has "$WORK/boot-dir$NOTICE" '--dir /root/launchroom'
+lacks "$WORK/boot-dir$NOTICE" '--first-boot'
 
 # guard/trust.json comes from the installer's own release identity, never
 # from data/…/trust.json, which launchroomd can write (docs/09 §6.4).

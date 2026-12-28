@@ -15,6 +15,7 @@ use App\Models\Backups\BackupDestination;
 use App\Models\Backups\BackupRun;
 use App\Models\Backups\BackupSchedule;
 use App\Models\InstanceSettings;
+use App\Services\Backups\DataToRestore;
 use App\Support\Refusal;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Database\Query\Builder;
@@ -84,6 +85,11 @@ final readonly class RunBackupTick
             // every 6 hours during setup would only raise alerts. The owed
             // slot runs once the passphrase is set (CatchUp).
             if ($schedule->subject === BackupSubject::ControlPlane && InstanceSettings::current()->recovery_public_key === null) {
+                continue;
+            }
+
+            // Its data is being restored: the owed slot runs once it is back.
+            if ($schedule->serviceInstance !== null && DataToRestore::isUnderWay($schedule->serviceInstance)) {
                 continue;
             }
 

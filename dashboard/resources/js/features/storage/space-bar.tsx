@@ -119,6 +119,12 @@ export function SpaceBar({
                     </li>
                 </ul>
             )}
+            {legend && !plain && other > 0 && (
+                <p className="type-small text-muted-foreground">
+                    Other files include the operating system and files
+                    launchroom doesn’t manage.
+                </p>
+            )}
         </div>
     );
 }

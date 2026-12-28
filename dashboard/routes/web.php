@@ -258,6 +258,9 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         ->middleware('throttle:6,1')
         ->name('servers.replace.store');
     Route::post('servers/{server}/replace/storage-step', [ServerReplacementController::class, 'storage'])->middleware('throttle:120,1')->name('servers.replace.storage-step');
+    Route::post('servers/{server}/replace/backup', [ServerReplacementController::class, 'backup'])
+        ->middleware('throttle:6,1')
+        ->name('servers.replace.backup');
     Route::post('servers/{server}/replace/left-out', [ServerReplacementController::class, 'leftOut'])
         ->middleware('throttle:6,1')
         ->name('servers.replace.left-out');

@@ -531,6 +531,7 @@ services:
     volumes:
       - ../daemon:/src/daemon
       - ../cli:/src/cli # launchroom CLI module (make test-cli, docs/16)
+      - ../skills:/src/skills:ro # the agent skill whose commands are checked against the CLI
       - ../dashboard/resources/api:/src/dashboard/resources/api:ro # the API's OpenAPI document the CLI is checked against
       - ../protocol:/src/protocol
       - ../packages/next-adapter:/src/packages/next-adapter:ro # the Next.js adapter source its vendored copy is checked against

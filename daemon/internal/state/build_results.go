@@ -563,7 +563,7 @@ type FailureHint struct {
 	Message string `json:"message" jsonschema:"maxLength=1024"`
 }
 
-// TaskFailure classifies a failed build or plan task.
+// TaskFailure classifies a failed build, plan or point-in-time restore task.
 type TaskFailure struct {
 	Class FailureClass `json:"class"`
 	// Step is the build step that failed ("clone", "plan", "install", "build", "push", …).

@@ -50,3 +50,15 @@ test('generated addresses under the platform domain cannot be claimed as custom 
 
     expect(resolve(AddDomain::class)->handle(webInstance(), 'shop.example.com', AuditActor::system())->hostname)->toBe('shop.example.com');
 });
+
+test('a conflict names the service only within the same team', function (): void {
+    $team = Team::factory()->create();
+    $first = webInstance($team);
+    resolve(AddDomain::class)->handle($first, 'shop.example.com', AuditActor::system());
+    $project = $first->service->project->name;
+
+    expect(fn () => resolve(AddDomain::class)->handle(webInstance($team), 'shop.example.com', AuditActor::system()))
+        ->toThrow(DomainRuleViolation::class, "shop.example.com is already used by web ({$project}). Remove it there first.")
+        ->and(fn () => resolve(AddDomain::class)->handle(webInstance(), 'shop.example.com', AuditActor::system()))
+        ->toThrow(DomainRuleViolation::class, 'This domain is already in use.');
+});

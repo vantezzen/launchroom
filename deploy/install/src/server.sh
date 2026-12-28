@@ -56,6 +56,10 @@
 #                          turns on one (--harden=updates), 0 never offers it
 #                          (--no-harden). Without a terminal and without it
 #                          nothing changes and the script says how to add it.
+#   LR_RECOMMENDED         1 = the recommended choice for all of the above without
+#                          asking, each only where this server needs it, listed
+#                          before the first change; also --recommended.
+#                          LR_NO_INSTALL_DOCKER and LR_HARDEN win
 #   LR_JOIN_TOKEN          single-use join token from "Add server" (required;
 #                          from the environment or typed at the prompt, never
 #                          as an argument, so it does not show up in `ps`)
@@ -134,6 +138,8 @@ NO_INSTALL_DOCKER="${LR_NO_INSTALL_DOCKER:-0}"
 RAISE_INOTIFY="${LR_RAISE_INOTIFY:-0}"
 ALLOW_BUILDKIT_USERNS="${LR_BUILDKIT_APPARMOR:-0}"
 CREATE_SWAP="${LR_CREATE_SWAP:-0}"
+# The recommended answer to every question about this server (D179).
+RECOMMENDED="${LR_RECOMMENDED:-0}"
 # Basic hardening (D164): "" = ask on a new server, none = never, or the
 # measures to turn on without asking; --harden or LR_HARDEN.
 HARDEN=""
@@ -152,11 +158,13 @@ MAC_ENGINE=""
 #include lib/release.sh
 #include lib/host.sh
 #include lib/ports.sh
+#include lib/apt.sh
 #include lib/docker.sh
 #include lib/inotify.sh
 #include lib/apparmor.sh
 #include lib/swap.sh
 #include lib/hardening.sh
+#include lib/recommended.sh
 #include lib/health.sh
 #include lib/server/args.sh
 #include lib/server/checks.sh

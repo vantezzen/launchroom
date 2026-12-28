@@ -16,6 +16,7 @@ use App\Data\Protocol\V1\TaskLease;
 use App\Enums\Backups\BackupHealth;
 use App\Enums\Backups\BackupReason;
 use App\Enums\Backups\BackupRunStatus;
+use App\Enums\Backups\DestinationErrorKind;
 use App\Enums\Backups\DestinationStatus;
 use App\Enums\DaemonTaskStatus;
 use App\Enums\DaemonTaskType;
@@ -143,16 +144,31 @@ test('a successful backup records the snapshot and the canvas status becomes ok'
 test('a failed backup task fails the run and shows the database as failing', function (): void {
     [$team, $server, , $instance] = Backups::runningPostgres();
     $owner = memberOf($team, TeamRole::Owner);
-    Backups::destination($team, $owner);
+    Backups::destination($team, $owner)->markChecked(DestinationStatus::Ok);
 
     $run = resolve(StartDatabaseBackup::class)->handle($instance, BackupReason::Manual, $owner, AuditActor::user($owner));
     completeBackupTask($server, leaseBackupTask($server), 'failed', ['error' => 'backup: pg_dump exited with code 1: connection refused']);
 
     expect($run->refresh()->status)->toBe(BackupRunStatus::Failed)
-        ->and($run->error)->toContain('pg_dump exited with code 1');
+        ->and($run->error)->toContain('pg_dump exited with code 1')
+        // The database refused, not the storage.
+        ->and($run->destination()->sole()->status)->toBe(DestinationStatus::Ok);
 
     $status = resolve(BackupStatuses::class)->forInstance($instance);
     expect($status->status)->toBe(BackupHealth::Failing)->and($status->lastError)->toContain('pg_dump');
+});
+
+test('storage that doesn’t answer is shown on its card until a backup reaches it', function (): void {
+    [$team, $server, , $instance] = Backups::runningPostgres();
+    $owner = memberOf($team, TeamRole::Owner);
+    Backups::destination($team, $owner)->markChecked(DestinationStatus::Ok);
+
+    $run = resolve(StartDatabaseBackup::class)->handle($instance, BackupReason::Manual, $owner, AuditActor::user($owner));
+    completeBackupTask($server, leaseBackupTask($server), 'failed', ['error' => 'restic backup: dial tcp: lookup s3.example.com: no such host']);
+
+    $destination = $run->destination()->sole();
+    expect($destination->status)->toBe(DestinationStatus::Failing)
+        ->and($destination->error_kind)->toBe(DestinationErrorKind::Unreachable);
 });
 
 test('only one backup per database is in flight', function (): void {

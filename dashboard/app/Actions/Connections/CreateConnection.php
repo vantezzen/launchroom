@@ -17,6 +17,7 @@ use App\Models\Connection;
 use App\Models\Service;
 use App\Models\User;
 use App\Services\Variables\VariableStore;
+use App\Support\Audit\AuditNames;
 use App\Support\Connections\ConnectionVariables;
 use Illuminate\Database\UniqueConstraintViolationException;
 
@@ -64,7 +65,7 @@ final readonly class CreateConnection
                     teamId: $from->team_id,
                     subjectType: 'connection',
                     subjectId: $connection->public_id,
-                    meta: ['from' => $from->public_id, 'to' => $to->public_id, 'keys' => array_keys($injected)],
+                    meta: [...AuditNames::service($from), 'from' => $from->public_id, 'to' => $to->public_id, 'toName' => $to->name, 'keys' => array_keys($injected)],
                 ));
                 CanvasChanged::forProject($from->project_id);
 

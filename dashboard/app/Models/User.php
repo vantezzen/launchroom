@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\ApiAbility;
 use App\Enums\Permission;
 use App\Enums\TeamRole;
 use App\Events\Account\AccountSessionsEnded;
@@ -22,6 +23,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
 use Laravel\Fortify\Contracts\PasskeyUser;
 use Laravel\Fortify\PasskeyAuthenticatable;
@@ -34,6 +36,7 @@ use SensitiveParameter;
  * @property string $name
  * @property string $email
  * @property Carbon|null $email_verified_at
+ * @property Carbon|null $email_vouched_at set instead of email_verified_at when the account came from a copied invitation link: it opens the dashboard and proves nothing (docs/09 R10)
  * @property string|null $pending_email an e-mail change waiting for the new address to be confirmed (docs/09 R10)
  * @property string $password
  * @property string|null $two_factor_secret
@@ -64,6 +67,7 @@ final class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
         'robot_team_id' => null,
         'session_epoch' => 0,
         'pending_email' => null,
+        'email_vouched_at' => null,
     ];
 
     /**
@@ -259,6 +263,17 @@ final class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
         return ($this->roleIn($teamId)?->can($permission) ?? false) || $this->hasGrant($teamId, $permission);
     }
 
+    /**
+     * Whether a token of this user may have $ability in $team: their role
+     * plus individual grants must allow something it does (docs/16 §1.2).
+     */
+    public function mayHoldAbility(Team|int $team, ApiAbility $ability): bool
+    {
+        $permissions = $ability->permissions();
+
+        return array_any($permissions === [] ? [Permission::View] : $permissions, fn (Permission $permission): bool => $this->roleAllows($team, $permission));
+    }
+
     public static function membershipsChanged(): void
     {
         self::$membershipVersion++;
@@ -330,6 +345,22 @@ final class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     }
 
     /**
+     * An account from a copied invitation link never gets a verification
+     * link: it would prove the address and leave the password and passkeys
+     * of whoever made the account. It gets a reset link (ProveAddress).
+     */
+    public function sendEmailVerificationNotification(): void
+    {
+        if ($this->email_vouched_at !== null) {
+            Password::sendResetLink(['email' => $this->email]);
+
+            return;
+        }
+
+        parent::sendEmailVerificationNotification();
+    }
+
+    /**
      * @return Attribute<string, string>
      */
     protected function email(): Attribute
@@ -344,6 +375,7 @@ final class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     {
         return [
             'email_verified_at' => 'datetime',
+            'email_vouched_at' => 'datetime',
             'password' => 'hashed',
             'two_factor_confirmed_at' => 'datetime',
             'last_signed_in_at' => 'datetime',

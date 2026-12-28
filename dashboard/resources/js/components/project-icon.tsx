@@ -7,6 +7,7 @@ const tile: Record<LogoSize, string> = {
     20: 'size-5 rounded-[5px] p-[2px]',
     32: 'size-8 rounded-[9px] p-1',
     44: 'size-11 rounded-[11px] p-1.5',
+    56: 'size-14 rounded-[14px] p-2',
 };
 
 /**

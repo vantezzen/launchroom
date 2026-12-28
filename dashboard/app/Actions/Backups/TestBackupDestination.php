@@ -39,7 +39,11 @@ final readonly class TestBackupDestination
         $destination->markChecking();
 
         try {
-            $this->guard->check($destination->endpoint, $destination->allow_private_network);
+            // launchroom's own backup runs here, not on a server: one saved
+            // over plain http before that was refused still works.
+            $destination->isInstanceDestination()
+                ? $this->guard->check($destination->endpoint, $destination->allow_private_network)
+                : $this->guard->checkDestination($destination->endpoint, $destination->allow_private_network);
 
             if (! $restic->available()) {
                 throw ProcessFailed::message('restic is not installed in this dashboard image.');

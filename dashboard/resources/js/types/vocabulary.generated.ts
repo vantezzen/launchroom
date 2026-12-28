@@ -46,6 +46,7 @@ export const vocabulary = {
             storage_move_waiting: { label: 'A move to another storage needs approval' },
             certificate_expiring: { label: 'A certificate is about to expire' },
             backup_failed: { label: 'A backup fails' },
+            connections_high: { label: 'A database is running out of connections' },
             vulnerability: { label: 'A service needs a security update' },
             waf_unavailable: { label: 'The web firewall stops working on a server' },
             ingress_down: { label: 'A server stops serving your domains' },
@@ -78,6 +79,7 @@ export const vocabulary = {
         fix: { label: 'Apply suggested fixes' },
         update: { label: 'Update apps' },
         'projects:import': { label: 'Import projects' },
+        'databases:connect': { label: 'Connect to databases' },
     },
     AppUpdates: {
         AppUpdateStatus: {
@@ -257,6 +259,15 @@ export const vocabulary = {
         cache: { label: 'Cache' },
     },
     Databases: {
+        DatabasePasswordStatus: {
+            changing: { isTerminal: false },
+            restarting: { isTerminal: false },
+            finishing: { isTerminal: false },
+            attention: { isTerminal: false },
+            succeeded: { isTerminal: true },
+            put_back: { isTerminal: true },
+            failed: { isTerminal: true },
+        },
         DatabaseUpgradeStatus: {
             preparing: { isTerminal: false },
             holding: { isTerminal: false },
@@ -562,6 +573,14 @@ export const vocabulary = {
             meilisearch: { label: 'Meilisearch' },
             sqlite: { label: 'SQLite' },
             libsql: { label: 'libSQL' },
+        },
+    },
+    Mail: {
+        MailProvider: {
+            resend: { label: 'Resend' },
+            postmark: { label: 'Postmark' },
+            ses: { label: 'Amazon SES' },
+            smtp: { label: 'SMTP server' },
         },
     },
     Mesh: {

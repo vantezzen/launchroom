@@ -219,7 +219,9 @@ const detail = {
     checks: null,
     canSkipChecks: false,
     securityPatches: [],
+    missingParts: [],
     servedByEdge: { files: 42, bytes: 1_843_200 },
+    undo: null,
 } as unknown as App.Data.Deployments.DeploymentDetailData;
 
 const hibernation = {

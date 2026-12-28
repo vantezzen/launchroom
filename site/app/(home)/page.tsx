@@ -48,7 +48,7 @@ const differences = [
     {
         icon: Database,
         title: 'A database for each preview',
-        text: 'Each pull request gets a new one or a copy from a backup.',
+        text: 'With previews on, each pull request gets a new one or a copy from a backup.',
     },
     {
         icon: Network,
@@ -69,12 +69,12 @@ const faq: { q: string; a: string; more?: { href: string; text: string } }[] = [
     },
     {
         q: 'What do I still take care of?',
-        a: 'You rent the server, point your domain at it and connect S3-compatible storage for the backups. You get an alert when something needs you, for example when a disk fills up or a server stops responding. The installer can turn on automatic security updates for the operating system, and new launchroom versions install from the dashboard or automatically at night.',
-        more: { href: '/docs/operations/updates', text: 'Updates' },
+        a: 'You rent the server, point your domain at it and connect S3-compatible storage for the backups. You get an alert when something needs you, for example when a disk fills up. A server can’t report its own outage, so with one server you also add a free uptime monitor from outside. The installer can turn on automatic security updates for the operating system, and new launchroom versions install from the dashboard or automatically at night.',
+        more: { href: '/docs/observability/alerts#when-the-whole-server-is-down', text: 'Monitor a single server' },
     },
     {
         q: 'Can I keep teams or clients apart?',
-        a: 'Yes. One launchroom can hold several teams, each with its own projects, members and settings. Members get one of four roles, from owner to viewer.',
+        a: 'Yes. One launchroom can hold several teams, each with its own projects, members, settings and servers. A server belongs to one team. Members get one of four roles, from owner to viewer.',
         more: { href: '/docs/teams-and-security/teams-and-roles', text: 'Teams and roles' },
     },
     {
@@ -162,8 +162,8 @@ export default function HomePage() {
                     </h1>
                     <p className="mt-5 max-w-[640px] text-[17px] leading-7 text-pretty text-muted-foreground sm:text-lg">
                         launchroom handles the pain points of self-hosting, so you can concentrate on your product.
-                        HTTPS, daily backups, a web firewall, automatic rollback and pull request previews are set up
-                        for you.
+                        HTTPS, a web firewall and automatic rollback are set up for you. Daily backups start once you
+                        connect storage, and pull requests can get their own preview.
                     </p>
                     <CopyCommand command={installCommand} placement="hero" className="mt-8 w-full max-w-[600px]" />
                     <p className="mt-3 text-[13px] text-muted-foreground">
@@ -284,7 +284,7 @@ export default function HomePage() {
                 id="preview-title"
                 when="The first pull request"
                 title="Try the change before customers do."
-                text="The next change adds saved cards to the checkout. launchroom deploys the pull request to its own address, with its own database, and posts the link."
+                text="The next change adds saved cards to the checkout. With previews switched on, launchroom deploys the pull request to its own address, with its own database, and posts the link."
                 after={<MoreLink href="/docs/projects/previews">Previews</MoreLink>}
             >
                 <div className="mx-auto max-w-[620px]">

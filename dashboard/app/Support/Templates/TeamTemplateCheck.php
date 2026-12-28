@@ -164,7 +164,7 @@ final class TeamTemplateCheck
             preg_match('/^Unknown category/', $problem) === 1 => 'category',
             preg_match('/^The logo /', $problem) === 1 => 'logo',
             preg_match('/^The input ([A-Za-z0-9_]+) /', $problem, $m) === 1 => self::inputPath($data, $m[1]),
-            preg_match('/^(schema|id|name|tagline|description|category|logo|website|license|starter|signIn|services|configs|repositories|inputs|notes) /', $problem, $m) === 1 => $m[1],
+            preg_match('/^(schema|id|name|tagline|description|category|logo|website|license|starter|signIn|firstStep|services|configs|repositories|inputs|notes) /', $problem, $m) === 1 => $m[1],
             default => null,
         };
 

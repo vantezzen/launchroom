@@ -12,7 +12,8 @@ use Spatie\LaravelData\Data;
  * newest matching lines of the range (oldest first, at most LIMIT), the range
  * bounds, the histogram buckets and deploy markers, the number of matching
  * lines and the cursor for live polling (`?after=` returns only newer chunks,
- * without buckets). `truncated` means older matching lines were left out.
+ * without buckets). `truncated` means older matching lines were left out;
+ * with `after`, that newer ones follow after the cursor.
  */
 final class LogExplorerPageData extends Data
 {
@@ -33,5 +34,7 @@ final class LogExplorerPageData extends Data
         public array $buckets = [],
         /** Lines in the range that match the whole query. */
         public int $matches = 0,
+        /** Matching health check lines left out (`healthChecks=0`). */
+        public int $hiddenHealthChecks = 0,
     ) {}
 }

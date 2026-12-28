@@ -34,35 +34,7 @@ final class DeploymentLogs
 
     public function page(Deployment $deployment, int $after = 0, int $maxLines = self::PAGE_LINES): LogPageData
     {
-        $tasks = DaemonTask::query()
-            ->where('team_id', $deployment->team_id)
-            ->where('deployment_id', $deployment->id)
-            ->get(['id', 'type', 'server_id']);
-        $taskTypes = $tasks->mapWithKeys(static fn (DaemonTask $task): array => [$task->id => $task->type])->all();
-
-        // Only servers that ran something of this deployment may have written
-        // its logs (review L1): workload lines from the server of that
-        // placement, deployment lines from a server with a task or placement.
-        $workloads = [];
-        $servers = array_values(array_filter($tasks->pluck('server_id')->all(), is_int(...)));
-
-        foreach (Placement::query()->where('team_id', $deployment->team_id)->where('deployment_id', $deployment->id)->get(['workload_id', 'server_id']) as $placement) {
-            $workloads[] = [$placement->workload_id, $placement->server_id];
-            $servers[] = $placement->server_id;
-        }
-
-        // Servers the rollout placed replicas on: a failed or cancelled
-        // rollout's placements are gone, its lifecycle lines and startup
-        // output stay (D68).
-        $placedOn = $deployment->steps()->where('name', DeploymentStepName::Rollout->value)->value('meta');
-        $placedOn = is_array($placedOn) ? $placedOn : (is_string($placedOn) ? json_decode($placedOn, true) : null);
-
-        if (is_array($placedOn) && is_array($placedOn['servers'] ?? null)) {
-            $ids = Server::query()->where('team_id', $deployment->team_id)->whereIn('public_id', array_values(array_filter($placedOn['servers'], is_string(...))))->pluck('id')->all();
-            $servers = [...$servers, ...array_values(array_filter($ids, is_int(...)))];
-        }
-
-        $servers = array_values(array_unique($servers));
+        [$taskTypes, $workloads, $servers] = $this->sources($deployment);
 
         $number = $after > 0
             ? (int) $this->chunks($deployment, array_keys($taskTypes), $workloads, $servers)
@@ -107,6 +79,69 @@ final class DeploymentLogs
         $hasMore = $this->chunks($deployment, array_keys($taskTypes), $workloads, $servers)->where('id', '>', $cursor)->exists();
 
         return new LogPageData($lines, $cursor, $hasMore);
+    }
+
+    /**
+     * The last lines of a deployment, at least $lines of them when there are
+     * that many, numbered like in {@see page()}: why it failed is at the end.
+     */
+    public function tail(Deployment $deployment, int $lines): LogPageData
+    {
+        [$tasks, $workloads, $servers] = $this->sources($deployment);
+        $after = 0;
+        $found = 0;
+
+        foreach ($this->chunks($deployment, array_keys($tasks), $workloads, $servers)->orderByDesc('id')->limit($lines + 1)->get(['id', 'lines']) as $chunk) {
+            if ($found >= $lines) {
+                $after = $chunk->id;
+
+                break;
+            }
+
+            $found += count($chunk->lines);
+        }
+
+        return $this->page($deployment, $after);
+    }
+
+    /**
+     * What may have written the deployment's lines.
+     *
+     * @return array{array<int, DaemonTaskType>, list<array{string, int}>, list<int>}
+     */
+    private function sources(Deployment $deployment): array
+    {
+        $tasks = DaemonTask::query()
+            ->where('team_id', $deployment->team_id)
+            ->where('deployment_id', $deployment->id)
+            ->get(['id', 'type', 'server_id']);
+        $taskTypes = $tasks->mapWithKeys(static fn (DaemonTask $task): array => [$task->id => $task->type])->all();
+
+        // Only servers that ran something of this deployment may have written
+        // its logs (review L1): workload lines from the server of that
+        // placement, deployment lines from a server with a task or placement.
+        $workloads = [];
+        $servers = array_values(array_filter($tasks->pluck('server_id')->all(), is_int(...)));
+
+        foreach (Placement::query()->where('team_id', $deployment->team_id)->where('deployment_id', $deployment->id)->get(['workload_id', 'server_id']) as $placement) {
+            $workloads[] = [$placement->workload_id, $placement->server_id];
+            $servers[] = $placement->server_id;
+        }
+
+        // Servers the rollout placed replicas on: a failed or cancelled
+        // rollout's placements are gone, its lifecycle lines and startup
+        // output stay (D68).
+        $placedOn = $deployment->steps()->where('name', DeploymentStepName::Rollout->value)->value('meta');
+        $placedOn = is_array($placedOn) ? $placedOn : (is_string($placedOn) ? json_decode($placedOn, true) : null);
+
+        if (is_array($placedOn) && is_array($placedOn['servers'] ?? null)) {
+            $ids = Server::query()->where('team_id', $deployment->team_id)->whereIn('public_id', array_values(array_filter($placedOn['servers'], is_string(...))))->pluck('id')->all();
+            $servers = [...$servers, ...array_values(array_filter($ids, is_int(...)))];
+        }
+
+        $servers = array_values(array_unique($servers));
+
+        return [$taskTypes, $workloads, $servers];
     }
 
     /**

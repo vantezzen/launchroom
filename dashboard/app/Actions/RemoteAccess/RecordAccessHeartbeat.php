@@ -49,6 +49,7 @@ final readonly class RecordAccessHeartbeat
             'host_key' => is_array($status->hostKey) ? AccessHostKeyData::from($status->hostKey) : null,
             'certificate' => is_array($status->certificate) ? AccessCertificateData::from($status->certificate) : null,
             'database_name' => is_string($status->database) ? $status->database : null,
+            'connection_limit' => is_int($status->connectionLimit) ? $status->connectionLimit : null,
             'private_addresses' => is_array($status->privateAddresses) ? array_slice($status->privateAddresses, 0, 4) : null,
             'behind_nat' => is_bool($status->behindNat) ? $status->behindNat : null,
             'volume_owner' => is_array($status->owner) ? new VolumeOwnerData($status->owner['uid'], $status->owner['gid']) : null,

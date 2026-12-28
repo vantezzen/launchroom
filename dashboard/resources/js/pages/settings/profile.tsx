@@ -1,11 +1,11 @@
-import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
+import { Head, router, useForm, usePage } from '@inertiajs/react';
 import ProfileController from '@/actions/App/Http/Controllers/Settings/ProfileController';
+import { ConfirmAddress } from '@/features/account/confirm-address';
 import DeleteUser from '@/features/account/delete-user';
 import InputError from '@/components/input-error';
 import { UnsavedBar } from '@/components/patterns/unsaved-bar';
 import { Status } from '@/components/status';
 import { Input } from '@/components/ui/input';
-import { send } from '@/routes/verification';
 import { SettingsCard, SettingsRow } from '@/components/settings/settings-card';
 import SettingsLayout from '@/features/settings/settings-layout';
 
@@ -17,12 +17,10 @@ import SettingsLayout from '@/features/settings/settings-layout';
  */
 export default function Profile({
     mustVerifyEmail,
-    status,
     pendingEmail,
     mailConfigured,
 }: {
     mustVerifyEmail: boolean;
-    status?: string;
     pendingEmail: string | null;
     mailConfigured: boolean;
 }) {
@@ -103,18 +101,15 @@ export default function Profile({
                                 <span className="flex flex-col gap-1">
                                     <Status
                                         state="warning"
-                                        label="Not verified yet"
+                                        label="Not confirmed yet"
                                     />
-                                    <Link
-                                        href={send()}
-                                        as="button"
-                                        className="w-fit text-signal underline-offset-4 hover:underline"
-                                    >
-                                        Send the verification email again
-                                    </Link>
-                                    {status === 'verification-link-sent' && (
-                                        <span>A new link is on its way.</span>
-                                    )}
+                                    <span>
+                                        You need this to join another team.
+                                    </span>
+                                    <ConfirmAddress
+                                        email={auth.user.email}
+                                        mailConfigured={mailConfigured}
+                                    />
                                 </span>
                             ) : pendingEmail !== null ? (
                                 <span className="flex flex-col gap-1">

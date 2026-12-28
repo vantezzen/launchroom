@@ -21,5 +21,7 @@ final class ApiAbilityOptionData extends Data
         public bool $default,
         /** Every token has it: shown checked, can't be unticked. */
         public bool $locked = false,
+        /** Full access leaves it out: a choice of its own next to it. */
+        public bool $chosenByName = false,
     ) {}
 }

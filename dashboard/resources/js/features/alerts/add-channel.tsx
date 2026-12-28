@@ -1,4 +1,5 @@
 import { useForm } from '@inertiajs/react';
+import type { ReactNode } from 'react';
 import InputError from '@/components/input-error';
 import { Logo } from '@/components/logo';
 import { ChoiceTiles } from '@/components/patterns/choice-tiles';
@@ -6,6 +7,7 @@ import type { ChoiceTile } from '@/components/patterns/choice-tiles';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { SetUpEmail } from '@/features/email-settings/set-up-email';
 import { store } from '@/routes/notifications/channels';
 
 type Kind = App.Enums.Alerts.AlertChannelKind;
@@ -66,15 +68,23 @@ const URL_FIELD: Record<
 export function AddChannel({
     defaultEmail,
     mailConfigured,
+    canSetUpEmail,
     onAdded,
     kind,
     onKindChange,
+    sendTest = false,
+    emailSetup,
 }: {
     defaultEmail: string;
     mailConfigured: boolean;
+    canSetUpEmail: boolean;
     onAdded?: () => void;
     kind: Kind | null;
     onKindChange: (kind: Kind) => void;
+    /** Get started: adding it sends a test at once. */
+    sendTest?: boolean;
+    /** Shown for email instead of the address while this launchroom can't send email. */
+    emailSetup?: ReactNode;
 }) {
     const form = useForm<{
         kind: Kind | null;
@@ -91,6 +101,7 @@ export function AddChannel({
     const submit = () => {
         form.transform((data) => ({
             kind: data.kind,
+            ...(sendTest ? { sendTest } : {}),
             ...(data.kind === 'email'
                 ? {
                       recipients: data.recipients
@@ -109,6 +120,7 @@ export function AddChannel({
         });
     };
 
+    const needsEmail = kind === 'email' && !mailConfigured;
     const errors = form.errors as Record<string, string | undefined>;
     const recipientsError =
         errors.recipients ??
@@ -126,7 +138,9 @@ export function AddChannel({
                 columns={4}
             />
 
-            {kind !== null && (
+            {needsEmail && emailSetup}
+
+            {kind !== null && !(needsEmail && emailSetup) && (
                 <form
                     className="flex animate-enter flex-col gap-4"
                     onSubmit={(event) => {
@@ -153,9 +167,15 @@ export function AddChannel({
                                 }
                             />
                             <p className="type-small text-muted-foreground">
-                                {mailConfigured
-                                    ? 'Separate several with commas. Up to 10.'
-                                    : 'This launchroom has no mail server set up yet, so emails stay unsent until MAIL_* is configured.'}
+                                {mailConfigured ? (
+                                    'Separate several with commas. Up to 10.'
+                                ) : (
+                                    <>
+                                        Email isn’t set up on this launchroom,
+                                        so nothing arrives here yet.{' '}
+                                        <SetUpEmail canSetUp={canSetUpEmail} />
+                                    </>
+                                )}
                             </p>
                             <InputError message={recipientsError} />
                         </div>
@@ -188,9 +208,13 @@ export function AddChannel({
                     <InputError message={errors.kind} />
                     <div>
                         <Button type="submit" disabled={form.processing}>
-                            {kind === 'email'
-                                ? 'Send alerts by email'
-                                : `Add ${CHANNEL_KINDS.find((k) => k.value === kind)?.label}`}
+                            {sendTest
+                                ? form.processing
+                                    ? 'Sending…'
+                                    : 'Add and send a test'
+                                : kind === 'email'
+                                  ? 'Send alerts by email'
+                                  : `Add ${CHANNEL_KINDS.find((k) => k.value === kind)?.label}`}
                         </Button>
                     </div>
                 </form>

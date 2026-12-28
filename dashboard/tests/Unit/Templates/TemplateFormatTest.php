@@ -14,7 +14,9 @@ use App\Support\Compose\ComposeTranslator;
 use App\Support\Compose\TranslationOptions;
 use App\Support\Security\FirewallExceptionRules;
 use App\Support\Templates\TemplateCompiler;
+use App\Support\Templates\TemplateDefinition;
 use App\Support\Templates\TemplateDiff;
+use App\Support\Templates\TemplateInvalid;
 
 /*
 | D137: firewall exceptions, health checks on another port, private ports
@@ -272,4 +274,19 @@ test('a template process with a schedule is a cron, also of an image service (D1
         ->and($report->schedule?->timeZone)->toBe('Europe/Berlin')
         ->and($report->schedule?->timeoutSeconds)->toBe(600)
         ->and(implode("\n", formatProblems(str_replace("'@hourly'", "'0 25 * * *'", $services))))->toContain('cleanup: Its schedule is not valid: hour 25 is outside 0-23.');
+});
+
+test('a first step has a title, an optional text and leads to the app or its logs (D185)', function (): void {
+    $parse = static fn (string $step): TemplateDefinition => TemplateCompiler::parse(formatTemplate(FMT_FIREWALL)."\n".$step, 'fmt');
+
+    expect($parse('firstStep: {title: Create your admin account, open: "/_/#/setup"}')->firstStep?->open)->toBe('/_/#/setup')
+        ->and($parse("firstStep:\n  title: Create your admin account\n  text: |\n    Open the link\n    from the logs.\n  open: logs")->firstStep?->text)->toBe('Open the link from the logs.')
+        ->and($parse('website: https://example.com')->firstStep)->toBeNull();
+
+    foreach (['//evil.example', 'https://evil.example', '/a?b=c', '/a b', 'javascript:alert(1)'] as $open) {
+        expect(fn (): TemplateDefinition => $parse('firstStep: {title: Go, open: "'.$open.'"}'))->toThrow(TemplateInvalid::class);
+    }
+
+    expect(fn (): TemplateDefinition => $parse('firstStep: {text: No title}'))->toThrow(TemplateInvalid::class)
+        ->and(fn (): TemplateDefinition => $parse('firstStep: {title: Go, url: /x}'))->toThrow(TemplateInvalid::class);
 });

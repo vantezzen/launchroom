@@ -10,7 +10,6 @@ use App\Data\Audit\AuditEntryData;
 use App\Enums\AuditAction;
 use App\Enums\DeploymentStatus;
 use App\Enums\DeploymentTrigger;
-use App\Enums\EnvironmentKind;
 use App\Exceptions\DomainRuleViolation;
 use App\Models\Deployment;
 use App\Models\Environment;
@@ -22,7 +21,7 @@ use Illuminate\Support\Facades\DB;
  * Instant rollback (docs/04 §8): a previous deployment's retained image
  * and env snapshot run again ({@see DeploymentFactory::rerun()}), applied
  * immediately (no staging). Rolling back production pauses auto-deploy for
- * the environment. Database migrations are not reverted.
+ * the environment when a push could deploy to it. Database migrations are not reverted.
  *
  * `$reason`: launchroom rolls back by itself (CheckProbation, OD1); kept as
  * the new deployment's `rollback_reason` and in the audit entry.
@@ -51,7 +50,7 @@ final readonly class RollbackDeployment
 
             $environment = Environment::query()->whereKey($target->environment_id)->lockForUpdate()->firstOrFail();
 
-            if ($environment->kind === EnvironmentKind::Production && ($reason === null || ! $this->undoesSecurityUpdate($target))) {
+            if ($environment->rollbackPausesAutoDeploy() && ($reason === null || ! $this->undoesSecurityUpdate($target))) {
                 // "Production is rolled back. New pushes won't go live." (docs/04 §8)
                 $environment->forceFill(['auto_deploy_paused' => true])->save();
             }

@@ -47,9 +47,11 @@ Tags on every snapshot: `instance:<id>`, `kind:{control-plane|database|volume|ba
 - **Removing storage keeps the backups** (D98). Remove soft-deletes the destination (`removed_at`) and wipes its access credentials. Its repository password stays, sealed under the row's DEK as before (that is what reconnects it, and what reads the backups with plain restic); KEK rotation includes removed rows (`BackupDestination::sealedRows`). Nothing in the bucket is deleted; that stays the user's own step. Runs, restores, point-in-time archives and verifications keep pointing at it (foreign keys `NO ACTION`, history relations `withTrashed()`) and show "Storage removed", read-only. Its schedules keep cron and retention and move to the team's next default destination; without one they wait (no runs, failures or overdue alerts) and the next storage added takes them over. Point-in-time recovery to it is turned off. A backup running to it at that moment fails, because its credentials are gone.
 - **Reconnecting.** Adding storage of the same scope (same team, or the instance) at the same endpoint, bucket and folder again reconnects that history (`DestinationHistory::reconnect`) and reuses the repository password the removed row kept (`DestinationSecrets::adoptRepositoryPassword`, newest removal first): "Add again" prefills the location and asks only for new access keys. The removed row hands the password over and keeps no copy. Another team at the same location never gets it. A password given explicitly wins (Advanced → "Use an existing repository password", for repositories made elsewhere); "Add again" on storage removed before passwords were kept (`passwordKept` false) asks for it. The create audit entry records `repositoryPassword: given|kept|generated`.
 - **Repository password for disaster recovery.** `POST /backups/storage/{bkd}/repository-password` (current or removed storage; `throttle:secret-reveal`, `Cache-Control: no-store`) returns the password so the backups can be read with plain restic if launchroom is gone. Policy `revealRepositoryPassword`: team storage needs `backups.manage` and `secrets.reveal` (owners and admins), launchroom's own storage instance owners (its password is also in the recovery kit). Audited `backup.repository_password_revealed` (`scope`, `removed`; never the value). The page carries only the URL (`repositoryPasswordUrl`); the storage card's `⋯` menu and the removed row open a panel that fetches it on request, with the restic repository string.
-- **Errors by cause.** A failed test or backup marks the destination with `error_kind`: `wrong_credentials`, `wrong_repository_password`, `bucket_missing`, `unreachable` or `other` (`DestinationErrorKind::classify` on restic's message). The page shows the cause and its fix instead of one "Unreachable".
-- **Endpoint check.** The endpoint is validated with the `SafeHttpClient` rules ([09](09-security.md) R5: https, public addresses only, no credentials or path).
-  - An **instance-owner-only**, audited per-destination override allows a LAN or mesh endpoint and plain http. Team admins can't set it, and can keep an existing override only on the endpoint it was granted for.
+- **Errors by cause.** A failed test or backup marks the destination with `error_kind`: `wrong_credentials`, `wrong_repository_password`, `bucket_missing`, `unreachable`, `needs_https` or `other` (`DestinationErrorKind::classify` on restic's message). The page shows the cause and its fix instead of one "Unreachable". Only restic's own error marks the destination: "connection refused" from `pg_dump` is the database's.
+- **Endpoint check.** The endpoint is validated with the `SafeHttpClient` rules ([09](09-security.md) R5: https, public addresses only, no credentials or path). Editing a destination keeps blank access keys only at the same host and port; another endpoint asks for them again, and so does the registry's storage (§9.11).
+  - **Always https** (`EndpointGuard::checkDestination`, `BackupDestination::needsHttps`): servers refuse plain http, so create, edit and the copy for launchroom itself refuse it at the endpoint field, also with the override below. The one exception is the dev S3 server: `launchroom.backups.insecure_hosts` is `versitygw` when `APP_ENV=local` and empty otherwise, with no environment variable of its own; the shipped Compose file sets `APP_ENV: production`.
+  - A **team destination saved over plain http earlier** keeps its row and can be edited. Its card shows "Needs https" with the fix whatever its last test said (that test ran on the control plane, which could reach it), and "Back up now", scheduled runs and turning on point-in-time recovery refuse with that reason instead of starting a task the server rejects. launchroom's own destination is the exception: its backup runs on the control plane and works over plain http, so an existing one keeps running; saving it again needs https.
+  - An **instance-owner-only**, audited per-destination override allows a LAN or mesh endpoint. Team admins can't set it, and can keep an existing override only on the endpoint it was granted for.
   - Even with the override, loopback, link-local and cloud-metadata, unspecified and multicast addresses and the control plane's own compose services (`postgres`, `valkey`, `reverb`, `dashboard`, …, `*.internal`, `*.localhost`) are refused.
   - restic, not launchroom's HTTP client, connects, so the check runs before saving and again before every dashboard-side restic run.
   - **launchroomd checks the addresses again** (`internal/backup/endpoint.go`, feature `backupEndpointCheck`): a name that resolved to a public address when it was saved could later resolve to loopback, the mesh or the LAN (DNS rebinding), and restic would reach them from launchroomd's network namespace. Before restic starts, launchroomd resolves the endpoint and refuses it unless every address is allowed; restic then runs with `HTTPS_PROXY` pointing at a loopback CONNECT proxy for that one run (random credentials, so other local processes can't use it) that resolves each host restic connects to (AWS also uses `<bucket>.` and regional names) and dials only an address it checked, so the address checked is the address connected to. Allowed: public addresses; private ones (RFC 1918, ULA, CGNAT/mesh) only when the signed destination carries `privateNetwork` (the instance owner's override, rendered only for servers with the feature) or `LR_FIREWALL_ALLOW_PRIVATE` lists them; loopback, link-local and metadata, unspecified, multicast, reserved and IPv4-embedding IPv6 ranges never. Hosts in `LR_BACKUP_INSECURE_HOSTS` are the operator's own choice and skip the check (dev). A server without the feature gets no `privateNetwork` and checks nothing, as before.
@@ -129,7 +131,8 @@ Downloading a backup is §12.5. Filling another environment with this data (refr
       → the new server inherits the old one's roles and labels, and the old server is marked replaced (its keys are revoked)
    b. DNS: "Point dash.example.com and *.apps.example.com to <new IP>" (or update the edge list), with live checks
    c. Workloads that lived on the old server are re-placed here (and on other runtime servers if allowed)
-   d. Stateful services that lived on the old server are restored from their latest backups
+   d. Stateful services that lived on the old server are restored: Postgres with point-in-time recovery to its
+      newest archived change (§9.14), everything else from its latest backup; the checklist shows the loss per service
       → restore tasks run in parallel → dependent apps start after them
    e. Images: pulled from the registry if its storage was on S3; otherwise launchroom rebuilds each active
       deployment from its recorded commit SHA (build inputs are in the revision, so the result is equivalent)
@@ -146,19 +149,19 @@ Recommendation shown during setup: use a **stable hostname** for the dashboard (
 
 ### 5.3 Any other server died
 
-The same as steps 3c–3e, through Servers → (dead server) → **Replace server**: pick a replacement (an existing server or a newly enrolled one). Stateless workloads have usually already been re-placed automatically ([02](02-architecture.md) §6). Stateful ones are restored from their latest backups. See §9.14.
+The same as steps 3c–3e, through Servers → (dead server) → **Replace server**: pick a replacement (an existing server or a newly enrolled one). Stateless workloads have usually already been re-placed automatically ([02](02-architecture.md) §6). Stateful ones are restored from their latest backups, a Postgres database with point-in-time recovery to its newest archived change. See §9.14.
 
-**Replace vs move.** Replace is for a server that is gone: data comes from the latest backups, so writes after them are lost. A server that still runs is moved instead (Servers → server → **Move to another server**, §13.2): its databases and volumes are copied live, each stopped only for its own copy.
+**Replace vs move.** Replace is for a server that is gone: data comes from the latest backups or the archived changes, so writes after them are lost. A server that still runs is moved instead (Servers → server → **Move to another server**, §13.2): its databases and volumes are copied live, each stopped only for its own copy.
 
 ### 5.4 Recovery objectives (defaults)
 
 | Scenario | Data loss (RPO) | Time to recover (RTO, rough) |
 |---|---|---|
 | Single DB restore | ≤ 24 h (≤ 1 h with an hourly schedule) | minutes, depending on size |
-| Main server lost | control plane ≤ 6 h; DBs per schedule | ~15–30 min plus DB restore time plus DNS TTL |
-| Non-main server lost | per schedule for its stateful services; none for stateless | stateless: automatic within ~2 min; stateful: minutes after confirming |
+| Main server lost | control plane ≤ 6 h; DBs per schedule, about a minute with point-in-time recovery | ~15–30 min plus DB restore time plus DNS TTL |
+| Non-main server lost | per schedule for its stateful services, about a minute with point-in-time recovery; none for stateless | stateless: automatic within ~2 min; stateful: minutes after confirming |
 
-With point-in-time recovery on (Postgres 15+, §10) a database's RPO drops to about a minute: WAL is archived continuously and any second inside the window (7 days by default) can be restored.
+With point-in-time recovery on (Postgres 15+, §10) a database's RPO drops to about a minute, also when its server or the main server is lost (D176): WAL is archived continuously and any second inside the window (7 days by default) can be restored.
 
 ## 6. Reuse: preview cloning
 
@@ -211,7 +214,7 @@ restic is pinned at **0.19.1** (SHA-256 per architecture) in the launchroomd ima
 ### 9.2 Destinations
 
 - `backup_destinations`: S3 only in the UI; `team_id` null = the single instance (control-plane) destination, managed by instance owners only. Team destinations need `backups.manage` (owner/admin). The instance destination may carry `copied_from_id` (created as a copy of a team destination, §3); it stays owner-only and independent of the team row. Removed destinations keep their row with `removed_at` (SoftDeletes), empty credentials and their sealed repository password (until the location is added again); `error_kind` holds the classified cause of the last failed test or run.
-- Endpoint grammar = launchroomd's `S3Endpoint` (`http(s)://host[:port]`, nothing else). Without the private-network override: https and every DNS record public (UrlGuard). With it (audited `backup.destination_private_network_allowed`): any host, http allowed; launchroomd still refuses plain http unless the host is in its local `LR_BACKUP_INSECURE_HOSTS`.
+- Endpoint grammar = launchroomd's `S3Endpoint` (`http(s)://host[:port]`, nothing else). Without the private-network override: https and every DNS record public (UrlGuard). With it (audited `backup.destination_private_network_allowed`): private hosts too, still over https (§3); launchroomd refuses plain http unless the host is in its local `LR_BACKUP_INSECURE_HOSTS`. That setting is dev only: listed hosts skip the whole address check (loopback and metadata too, against [09](09-security.md) R5) and its values have no grammar, so the shipped Compose files don't pass it on. On an install a backup destination therefore needs https.
 - Secrets: a per-destination DEK wrapped by the KEK (`backup_destination:<id>`), values bound to `backup_destination|<team|instance>|<id>|<field>`. The restic repository password is the given one, else the one kept by removed storage of the same scope at the same location, else generated (256 bit, URL-safe). Columns are `$hidden`; Data objects never contain them.
 - Repository: `s3:<endpoint>/<bucket>[/<prefix>]`. Bucket, prefix and region grammars match launchroomd's.
 - Provider guides: [Cloudflare R2](https://launchroom.vantezzen.io/docs/databases/backups-cloudflare-r2), [Hetzner Object Storage](https://launchroom.vantezzen.io/docs/databases/backups-hetzner).
@@ -380,14 +383,34 @@ By default Zot keeps images in `data/zot/storage` on the control-plane disk: aft
 
 ### 9.14 Replace server
 
-- **Wizard**: Servers → (unreachable or offline server, not the control plane) → **Replace server** (`/servers/{srv}/replace`, `servers.manage`; starting it is authorized). It shows what lived there (`ServerReplacementPlan`: every non-removed instance with a placement or a volume there; stateful = has a volume there, with its latest successful backup and age, "starts empty" otherwise), online candidates, and a link to enroll a new server. Removed services are excluded from the plan.
+- **Wizard**: Servers → (unreachable or offline server, not the control plane) → **Replace server** (`/servers/{srv}/replace`, `servers.manage`; starting it is authorized). It shows what lived there (`ServerReplacementPlan`: every non-removed instance with a placement or a volume there; stateful = has a volume there, with what it goes back to and what that loses, "starts empty" otherwise), online candidates, and a link to enroll a new server. Removed services are excluded from the plan.
 - **ReplaceServer** (one transaction, audited `server.replaced`):
   - the replacement inherits roles (union), labels (the dead server's; the replacement's own win) and the control-plane flag;
   - volumes pinned to the dead server move to it (they are restored or start empty); the dead server's placements are dropped;
   - the dead server gets an empty **decommission** NodeState (no roles → no system containers, no workloads, no routes; volumes are never deleted), is revoked (`RevokeServer`: key denied, pinned tasks cancelled, mesh node removed) and marked `replaced_by_server_id/replaced_at`. Roles, labels, decommission and revoke are `App\Actions\Servers\RetireServer`, the same step a finished server move and the control-plane take-over use (§13); it refuses (nothing changed) while a current service still has a serving placement or a volume there, or when the empty state can't be rendered;
   - `AuthenticateDaemon` still lets a replaced server `GET /daemon/v1/state`, which only serves that last state: if it ever comes back it stops everything. Leases, reports, nudges and registry tokens answer 401;
   - allow and deny lists naming the dead server stand for the replacement (`Placer::serverIds`).
-- **Restores**: for each chosen stateful service one in-place `restore_run` per database or volume (latest snapshot, no safety snapshot, `server_replacement_id`), waiting for the service to run on the replacement (`AdvanceRestores`; volume restores hold it, §9.12).
+- **Restores**: for each chosen stateful service one in-place `restore_run` per database or volume (no safety snapshot, `server_replacement_id`), waiting for the service to run on the replacement (`AdvanceRestores`; volume restores hold it, §9.12).
+- **What is restored** (D176, `ReplacementSource`): a Postgres database with point-in-time recovery goes back to its newest archived change (`PointInTimeRecovery::newestPoint`: base backup plus every archived WAL file, a `base_backup` restore run with `point_in_time` null), anything else to its latest backup. The latest backup is also used, and the page says why, when
+  - there is no finished base backup, or nothing was archived, since the archive began (`chainStart`: turned on, last in-place restore or major upgrade);
+  - its destination was deleted, or archiving stopped before the latest backup was taken;
+  - the replacement can't replay the engine's own files (`replayRefusal`: another processor architecture, or no `pointInTime` feature);
+  - the archive turns out to be unusable during the replay (below).
+
+  That backup is chosen once: the confirmed plan's fallback is stored with the replacement (`ReplacedServiceData::$fallback`: snapshot, time, destination) and never looked up again.
+- **Until the data is back** (`DataToRestore`) the service holds nothing worth keeping, whatever its engine, and this goes for volumes too:
+  - a backup of a service with an open in-place restore, or whose replacement still works on it, is refused (except the safety snapshot a restore takes itself). Due schedules wait and run once the data is back; no failed run, no alert;
+  - retention (`forget`), base backups and the archive's cleanup pause, so the stored backup and the archive stay;
+  - what the empty database archives isn't recorded (`RecordWalArchives`), so it never counts as the newest change, also when the replacement server fails too.
+
+  When the restore failed for good, all of this stays paused until a restore succeeds or someone takes a manual backup, which makes what the service holds its data.
+- **A replay that ends early starts over**: it empties the volume first and the database stays held, so repeating it is safe. A lost lease or a restart of launchroomd puts the same task back (up to 10 leases); any other failure (network, storage, disk space) starts a new attempt right away, then after 1, 2, 5, 10 and 15 minutes (`restore_runs.attempts`, `retry_at`): for 24 hours on a replacement, up to 5 attempts for other in-place or new-service replays (`launchroom.backups.point_in_time`). The page shows the last error, and between attempts offers **Restore the backup from …** (`RestoreReplacementBackup`, `POST servers/{srv}/replace/backup`, the `replace` policy, audited). Without that choice nothing falls back by itself; after 24 hours the restore has failed and needs attention.
+- **Only an unusable archive falls back by itself**: launchroomd classes the failure `archive_unusable` ([03](03-daemon-protocol.md) §7) when the base backup is missing, empty or unsafe, or Postgres itself stops during the replay (exit code 1, not out of memory or disk space). A repository that can't be found isn't one: an unreachable store can look the same.
+- **What the replay left is kept**: the backup goes into a fresh volume, and the replayed one stays on the server as an old copy (`volume_copies`) until someone deletes it.
+- **The replacement fails too**: replacing it closes the open restores of the first replacement (`ReplacementRestores::supersede`), and apps that still waited for their data are carried over to the new one.
+
+
+  The wizard and the recovery checklist show per service the point it goes back to and the loss before anyone confirms ("Loses about the last minute", "Loses the last 14 h"). For an archive that is the real time of its newest change. How much is lost counts from `completeTo`: about a minute before the server last checked the archive, when nothing was waiting then. A status up to 15 minutes older than the server's last contact still counts as current, and the page then says "up to the last N min". The database starts empty on the replacement and archives there under the same tags before its data is back; those segments can't end up in the replay's way, because the files are laid oldest snapshot first, the first of a name wins, and Postgres refuses segments of another system identifier (`TestPointInTimeRecoveryOnReplacement`).
 - **Progress** (`server_replacements`, `AdvanceServerReplacements`, right away and every backup tick): stateful services are redeployed first (pinned by their volumes) and restored; once all are restored, done or failed, stateless services that ran there are redeployed (re-placed by the scheduler), unless they already run elsewhere (automatic rescheduling); then the run completes ("N of M need attention" when something failed). Each service's progress is a `ReplacedServiceStatus`; when a restart, rollback or push supersedes a redeploy (D77), the run follows `superseded_by_id` to the deployment that took over, and a superseded one that had gone live counts as done. The page polls while it runs. Redeploys reuse the registry image (the registry is on the control plane); in recovery mode lost images are rebuilt (§9.15).
 - **Verified in dev**: Postgres + PostgREST pinned to server-2 by a label; server-2 stopped; after it turned unreachable, the replacement took about 2.5 min: server-1 got the label, Postgres and an uploads volume were restored on server-1, PostgREST was re-placed after them and served the backed-up rows (rows written after the backup are gone, as expected). When server-2 started again, its launchroomd fetched the decommission state, removed every workload and system container except the mesh client within 5 s, and every other request got 401; volumes stayed on its disk.
 
@@ -395,7 +418,7 @@ By default Zot keeps images in `data/zot/storage` on the control-plane disk: aft
 
 - **Entering**: `install.sh --restore` restores the database, keys, `.env` and Headscale state (§9.7, §9.6), starts the stack and enrolls the new server's launchroomd with `launchroom:servers:bootstrap-local --force --recovery`. The previous control-plane server stays in the restored database (no longer `is_control_plane`, not revoked) and `instance_settings.recovery_state` `{startedAt, previousControlPlaneServerId, replacementId}` is set. The installer prints the `/recovery` link.
 - **Dashboard**: instance owners land on `/recovery` (and see a banner everywhere) until they finish. Checklist (`RecoveryChecklist`):
-  - (a) replace the previous control-plane server with this one: `ReplaceServer` with `recovery: true` (allowed while the old row still says online), restoring every stateful service that has a backup;
+  - (a) replace the previous control-plane server with this one: `ReplaceServer` with `recovery: true` (allowed while the old row still says online), restoring every stateful service that has a backup (§9.14, with the loss per service shown first);
   - (b) DNS: live checks that the dashboard host and `*.<apps domain>` point at the edge addresses;
   - (c/d) the replacement's progress;
   - (e) images: active deployments whose image is gone from the registry (`RegistryManifests` HEAD on Zot) are listed and rebuilt from their recorded commits ("Rebuild N images": the lost images are marked pruned and no longer reusable, then `RedeployService` builds at the same commit); services re-placed by (a) do the same automatically;
@@ -476,13 +499,14 @@ Raised again at most every 30 minutes while it lasts (the alerts API dedups); te
 ### 10.7 Verified
 
 - `TestPointInTimeRecoveryRoundTrip` (ITEST, real restic 0.19.1 + versitygw + postgres:18-alpine): archiving with `basic_archive`, shipping WAL files, a base backup; restore to the newest point into another volume with another password (all rows over TCP with the new password); restore in place to a time between two inserts (only the earlier rows; the new timeline's `.history` archived and shipped afterwards; no replay container left); verification of the base backup with WAL (`restoredTo` set) and of a dump (amcheck passed, no throwaway left).
+- `TestPointInTimeRecoveryOnReplacement` (D176): a database is lost after a base backup and archived changes, an empty one on another volume archives under the same tags past the lost one's last segment, and the replay to the newest point brings back every row.
 - `TestVerifyRedisMySQLAndVolume`: `redis-check-rdb`, MySQL 8.4 restore + `CHECK TABLE`, a volume snapshot read.
 - In dev: point-in-time recovery on a busy Postgres stored WAL about every 30 s; rows inserted and then deleted 10 s later; a restore as a new service to a time between the two brought back the inserted rows, served with the copy's own generated password.
 
 ### 10.8 Known limits
 
 - **Clean stops (D42).** Database workloads and the throwaway containers run without an init process and with a typed stop ([03](03-daemon-protocol.md) §8), so Docker's stop is a clean engine shutdown and the replay needs no `pg_ctl stop`. With an init, the init ran as root without `CAP_KILL`, couldn't forward the stop signal to the engine's own user, and the engine was killed (crash recovery on the next start). Verified: `TestDatabaseStopsCleanly` (Postgres, MySQL, Redis, Valkey: drain stop, restart on a new deployment, redeploy while running; `make test-daemon-integration ITEST=pgstop`).
-- Point-in-time recovery needs Postgres 15+ and the image's default start command; other engines keep daily dumps.
+- Point-in-time recovery needs Postgres 15+ and the image's default start command; other engines keep daily dumps. A custom start command that begins with `postgres` still archives (`PointInTimeRecovery::archivingArgs` appends its flags), but the restore fails when it raised `max_connections`, `max_worker_processes`, `max_wal_senders`, `max_prepared_transactions` or `max_locks_per_transaction`: Postgres refuses a replay with a lower value than the primary had ("recovery aborted because of insufficient parameter settings", checked with postgres:18-alpine and `max_connections=300`), and the replay (`replayCommand` in `daemon/internal/backup/pitr.go`) doesn't take over those flags. Settings made with `ALTER SYSTEM` are in the data directory, so a base backup taken after the change restores. The dashboard, API and `launchroom.json` have no start command field for databases, and the docs don't recommend one.
 - Verification runs on the database's own server (resource-capped, lower CPU weight) because the image is there; running it on a build server would need a pull path for engine images.
 
 ## 11. MongoDB and ClickHouse (D47)
@@ -1130,3 +1154,61 @@ launchroom mounts NFS itself ([03](03-daemon-protocol.md) §14.7). `kind` is on 
 - **Loading**: each costs a move plan, so the Storage and server pages defer them (group `suggestions`), and the Volumes settings ask `GET services/{serviceInstance}/storage-suggestion` when they open.
 - **Alerts**: `disk_full` and `disk_filling` end with one sentence of it.
 - **Guides**: `site/content/docs/servers/storage-*.mdx`; `HostingProvider::storageGuide()` picks the link and nothing else.
+
+## 20. Changing a database's password (D180)
+
+One action on a managed database: launchroom generates a password, sets it in the engine and in the variable, and restarts the services that use it. Backups, point-in-time recovery and upgrades read the password from the container's environment, so they follow by themselves.
+
+### 20.1 The run
+
+`database_password_runs`, one open per database, moved by `App\Actions\Databases\AdvanceDatabasePasswords` (after a task or deployment ended, every few seconds while something waits, and from the transfers tick).
+
+| Status | What happens |
+|---|---|
+| `changing` | The task `db_password` ([03](03-daemon-protocol.md) §7) sets the password in the engine. Then one transaction writes the variable and the applied revision and starts the restarts |
+| `restarting` | Every running service whose environment has the password restarts from its own image, then the database. A service that already runs with the right one is skipped |
+| `finishing` | MySQL and MariaDB drop the old password |
+| `attention` | A step failed after the variable changed, or nobody knows which password the engine has. **Try again** or **Put the old password back** (the same steps with the passwords swapped, `restoring`) |
+| `succeeded`, `put_back`, `failed` | `failed` always means that the engine and the variable have the old password |
+
+What apps notice depends on the engine (`PasswordChangeMode`):
+
+| Engine | Between the change and an app's restart |
+|---|---|
+| Postgres, MongoDB (`single`) | One password at a time: open connections stay, new ones fail |
+| MySQL, MariaDB (`both`), Redis, Valkey (`both_until_restart`) | Both work. Redis and Valkey forget the old one when they restart |
+| ClickHouse (`at_start`) | It reads the password at start, so it restarts first and needs no task |
+
+Meilisearch isn't offered: its API keys are made from the master key and may be in browsers.
+
+### 20.2 When a step fails
+
+The rule behind all of them: a run keeps both passwords, encrypted, until it is proven which one the engine accepts. A test walks through the orders in which answers get lost, leases expire and containers disappear.
+
+- **Before the variable changed**, the run turns around by itself. Nothing changed for sure only when no server took the task, or when the first attempt was refused. After a lost result, an expired lease or a container that died, nobody knows: the task is asked again (3 attempts), then the old password is set, and only then the run ends as `failed`. A refusal after such an attempt proves nothing either. If the old password can't be set, the run waits as `attention`.
+- **After it changed**, nothing turns around on its own: some services already run with the new password. The run keeps both passwords and the page shows each service's state.
+- **The database isn't running**: the run waits two minutes for it to come back, before and after the variable changed.
+- **An app doesn't restart**: the database restarts anyway, so its container has the new password for the next reboot and for backups. Then the run waits as `attention`. ClickHouse is the other way round: when it doesn't restart, the apps keep the old password.
+- **The database doesn't restart**: its old container comes back, and Redis and Valkey know only the old password there. The run starts over once, then waits.
+- **Redis and Valkey** get both passwords set once more before the run waits as `attention`, so services with either one keep working.
+
+### 20.3 What it touches
+
+- **Only the applied revision changes**, not staged work: other staged changes of the environment stay staged. A row that covers several environments is split first. A staged change of the password itself refuses the run.
+- **Who restarts**: `PasswordUsers` compares the password with the environment each running deployment was started with, so workers, cron jobs and previews that share the database are found and nothing else restarts. Values someone pasted into other variables of the team are listed in the dialog, by name only.
+- **Rollbacks**: a finished run keeps the password it retired, encrypted under the project's key. Every deployment that carries an earlier environment (rollback, restart, start, promote) goes through `PasswordEnv::current()`, which replaces retired passwords with the current one. Reverting to an older revision and "Undo this change" (D176) keep the current password too, also when the variable was split for the change.
+- **Temporary access** has roles of its own; open sessions end with the database's restart, and the dialog says so.
+- **Blocked while a run is open**: upgrades, maintenance, imports, copies and restores of that database, moving its data to another storage, and moving its server or disk to another server. A server that is being moved doesn't start a run. The run itself is refused while one of them, a backup or a deployment runs, for a stopped or offline database, a database of a fork preview, inside an upgrade's way back, and when an image that has to restart was pruned.
+- **A dead server** can still be replaced (§5.3), and its disk moved (§13.8): recovery doesn't wait for a password change. The run pauses while the backup is loaded or the disk moves, then goes on with the database on the new server, whose container starts with the variable's password.
+- **Older servers**: without the feature `dbPassword` the card says "Update {server} in Settings → Updates".
+
+### 20.4 Security
+
+Permission `changeDatabasePassword`: writing variables and deploying. Both passwords are sealed to the server and task on the way ([09](09-security.md) R13), encrypted under the project key in the run (`ProjectCiphertext::DatabasePasswords`, re-encrypted by key rotation) and are in no answer, broadcast, audit entry or log. Audited: `database.password_change_started`, `_continued`, `_finished`. MySQL's and MariaDB's root password stays as it is.
+
+### 20.5 Known limits
+
+- `mongodump` signs in with the password in the container's environment. A backup of MongoDB that starts between the change and the database's restart fails to sign in. The next one works, unless the database itself couldn't restart: then backups fail until the run is continued.
+- While a run waits as `attention`, Redis and Valkey keep both passwords only until their container restarts again. After that only the password in its environment works: the new one, or the old one when the database couldn't restart. **Try again** sets both.
+- Point-in-time recovery to before the change brings the old password back inside the data. A restore sets the service's current password afterwards, as before (`PointInTimeRecovery::postgresEnv`, also while the database still waits for its restart).
+- The limit of connections isn't a setting: §10.8 (a raised `max_connections` breaks the replay).

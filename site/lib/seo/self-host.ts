@@ -702,7 +702,8 @@ export const selfHostPages: SeoPage[] = [
                 title: 'Backups and updates',
                 body: [
                     'Once backup storage is connected, the database and the volume are backed up every day to your own S3 bucket.',
-                    'launchroom checks the WordPress image for newer releases twice a day and updates it with a backup first. Plugins and themes you install keep their own updates inside WordPress.',
+                    'launchroom checks the WordPress image for newer releases twice a day. An update brings new PHP and Apache versions, with a backup first.',
+                    'WordPress itself lives on the volume and updates in its own admin area under Dashboard → Updates, like plugins and themes. Make a backup in launchroom before a major version.',
                 ],
             },
             {
@@ -799,6 +800,85 @@ export const selfHostPages: SeoPage[] = [
             existingProjectFaq('Grafana'),
         ],
         docs: [templatesDoc, updatesDoc, backupsDoc],
+    },
+    {
+        slug: 'glitchtip',
+        metaTitle: 'Self-host GlitchTip with Postgres, HTTPS and backups',
+        metaDescription:
+            'Run GlitchTip on your own server from a launchroom template: error tracking for the Sentry SDKs with managed Postgres, HTTPS and daily backups.',
+        label: 'GlitchTip',
+        title: 'Self-host GlitchTip on your own server.',
+        lead: 'Start GlitchTip from a template: launchroom runs it with a managed PostgreSQL database on your domain and backs it up every day. Your apps report their errors with the Sentry SDKs.',
+        visual: {
+            kind: 'stack',
+            services: [
+                { name: 'glitchtip', subtitle: 'glitchtip 7.0', kind: 'image', note: 'Public at your domain' },
+                { name: 'db', subtitle: 'PostgreSQL 18', kind: 'database', note: 'Backed up daily' },
+            ],
+        },
+        facts: [
+            {
+                title: 'Works with the Sentry SDKs',
+                text: 'Install the Sentry SDK for your framework and give it the DSN of a GlitchTip project.',
+            },
+            {
+                title: 'Connect on the canvas',
+                text: 'Add the DSN once as an external service. Connected apps get `SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN` or `SENTRY_LARAVEL_DSN`.',
+            },
+            {
+                title: 'Two services',
+                text: 'GlitchTip and PostgreSQL get up to 512 MB of memory each. The queue and cache are in PostgreSQL too.',
+            },
+        ],
+        sections: [
+            {
+                title: 'What the template creates',
+                points: [
+                    'GlitchTip 7 from the official image, pinned to a tested version',
+                    'A managed PostgreSQL 18 for issues, events and accounts',
+                    'A volume for uploaded source maps',
+                    'A generated `SECRET_KEY`, separate for each environment',
+                ],
+            },
+            {
+                title: 'Backups and updates',
+                body: [
+                    'Once backup storage is connected, the database and the volume are backed up every day to your own S3 bucket.',
+                    'launchroom checks the GlitchTip image for newer releases twice a day and updates it with a backup first.',
+                ],
+            },
+            {
+                title: 'Good to know',
+                points: [
+                    'Registration closes after the first account, so register right after the first deploy.',
+                    'GlitchTip deletes events after 90 days. `GLITCHTIP_RETENTION_DAYS` changes that.',
+                    'GlitchTip sends email through your own provider, which you connect on the canvas.',
+                    'GlitchTip is published under the MIT license.',
+                ],
+            },
+        ],
+        steps: templateSteps(
+            'GlitchTip',
+            'Any Linux server with Docker, for example a VPS with 2 vCPU and 4 GB of memory.',
+            'The domain is optional but part of every DSN, so set it now if you have one. Press Deploy, then open the address and register.',
+        ),
+        faq: [
+            {
+                q: 'How much memory does GlitchTip need?',
+                a: 'The template gives GlitchTip and its database up to 512 MB each. GlitchTip’s installation guide recommends 512 MB and names 256 MB as the minimum when it runs as a single service, as it does here.',
+            },
+            {
+                q: 'Which apps can send errors to GlitchTip?',
+                a: 'Apps with a Sentry SDK, such as Next.js, Laravel, Node.js, Django and Rails. The SDK gets the DSN of your GlitchTip project instead of one from Sentry.',
+            },
+            existingProjectFaq('GlitchTip'),
+        ],
+        docs: [
+            { href: '/docs/observability/error-tracking', label: 'Track errors with GlitchTip' },
+            templatesDoc,
+            updatesDoc,
+            backupsDoc,
+        ],
     },
     {
         slug: 'gitea',

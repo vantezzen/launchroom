@@ -17,6 +17,7 @@ use App\Models\Project;
 use App\Models\Service;
 use App\Models\User;
 use App\Models\Variable;
+use App\Support\StartHint;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -46,8 +47,8 @@ final class ServiceController extends Controller
         Toast::success($data->kind === ServiceKind::External
             ? "{$service->name} added. Connected apps get its values with their next deploy."
             : (($data->connectTo ?? []) === []
-            ? "{$service->name} added. Deploy to start it."
-            : "{$service->name} added and connected. Deploy to start it."));
+            ? "{$service->name} added. ".StartHint::for($environment)
+            : "{$service->name} added and connected. ".StartHint::for($environment)));
 
         return to_route('projects.services.show', [$project, $environment, $service, 'settings']);
     }

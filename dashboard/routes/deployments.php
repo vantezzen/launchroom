@@ -14,6 +14,7 @@ use App\Http\Controllers\StagedChanges\StagedChangesController;
 use App\Http\Controllers\Variables\RawVariablesController;
 use App\Http\Controllers\Variables\RevealVariableController;
 use App\Http\Controllers\Variables\ServiceVariablesController;
+use App\Http\Controllers\Variables\SharedVariablesController;
 use App\Http\Controllers\Variables\SharedVariableUsageController;
 use App\Http\Controllers\Variables\VariableImportController;
 use Illuminate\Support\Facades\Route;
@@ -50,6 +51,8 @@ Route::middleware(['web', 'auth', 'verified'])
         Route::post('p/{project}/{environment}/d/{deployment}/skip-checks', [DeploymentController::class, 'skipChecks'])->name('deployments.skip-checks');
         // One-click fix of an explained failure.
         Route::post('p/{project}/{environment}/d/{deployment}/fix', [DeploymentController::class, 'fix'])->name('deployments.fix');
+        // "Undo this change" after a failed settings change (D176).
+        Route::post('p/{project}/{environment}/d/{deployment}/undo', [DeploymentController::class, 'undo'])->name('deployments.undo');
         // "Save and deploy" for the required secrets a deployment stopped for (D118).
         Route::post('p/{project}/{environment}/d/{deployment}/secrets', [DeploymentController::class, 'provideSecrets'])->name('deployments.secrets');
 
@@ -60,6 +63,8 @@ Route::middleware(['web', 'auth', 'verified'])
 
         Route::get('p/{project}/{environment}/-/services/{service}/deployments', [ServiceDeploymentsController::class, 'index'])->name('deployments.service');
         Route::post('p/{project}/{environment}/-/services/{service}/redeploy', [ServiceDeploymentsController::class, 'redeploy'])->name('deployments.service.redeploy');
+        // How a redeploy's settings differ from the live version's, for its dialog (D176).
+        Route::get('p/{project}/{environment}/-/services/{service}/redeploy-preview', [ServiceDeploymentsController::class, 'redeployPreview'])->name('deployments.service.redeploy-preview');
         // Service lifecycle (D68): deploy the latest version, restart, stop, start.
         Route::post('p/{project}/{environment}/-/services/{service}/deploy', [ServiceLifecycleController::class, 'deploy'])->name('services.lifecycle.deploy');
         Route::post('p/{project}/{environment}/-/services/{service}/restart', [ServiceLifecycleController::class, 'restart'])->name('services.lifecycle.restart');
@@ -77,5 +82,6 @@ Route::middleware(['web', 'auth', 'verified'])
         Route::post('p/{project}/{environment}/-/services/{service}/variables/import', [VariableImportController::class, 'store'])->name('variables.import');
         Route::get('p/{project}/{environment}/-/services/{service}/variables/raw', [RawVariablesController::class, 'show'])->name('variables.raw');
         Route::put('p/{project}/{environment}/-/services/{service}/variables/raw', [RawVariablesController::class, 'update'])->name('variables.raw.update');
+        Route::post('p/{project}/{environment}/-/shared-variables', [SharedVariablesController::class, 'store'])->name('variables.shared.store');
         Route::put('p/{project}/{environment}/-/services/{service}/shared/{variable}', SharedVariableUsageController::class)->name('variables.shared.usage');
     });

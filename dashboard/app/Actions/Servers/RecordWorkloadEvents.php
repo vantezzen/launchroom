@@ -26,12 +26,14 @@ use App\Models\Server;
 use App\Services\Deployments\DeploymentLogMasker;
 use App\Services\Deployments\RetiredWorkloads;
 use App\Services\Holds\Holds;
+use App\Services\Logs\StoredLogLines;
 use App\Services\Storage\StorageClaims;
 use App\Support\Deployments\EffectiveDeploy;
 use App\Support\Deployments\LifecycleLines;
 use App\Support\Deployments\LogSections;
 use App\Support\Logs\LogChunkRow;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 use Spatie\LaravelData\Optional;
 
 /**
@@ -50,6 +52,8 @@ use Spatie\LaravelData\Optional;
  * deployment, into the log after the exit line, as do the last lines of a
  * stopped, removed or health-restarted container (G8); while a deployment
  * rolls out, the container's output is in the log already (startup output).
+ * Last lines that are stored as runtime output too stay with the exit, which
+ * is kept for longer, but are marked as a `copy` the log explorer skips.
  * Events of a live deployment also feed the recovery stories (D167,
  * TrackRecoveries).
  */
@@ -58,6 +62,7 @@ final readonly class RecordWorkloadEvents
     public function __construct(
         private DeploymentLogMasker $masker,
         private TrackRecoveries $recoveries,
+        private StoredLogLines $storedLines,
     ) {}
 
     /**
@@ -77,7 +82,8 @@ final readonly class RecordWorkloadEvents
 
         /** @var array<int, Deployment|null> $deployments */
         $deployments = [];
-        $rows = [];
+        /** @var list<array{WorkloadEvent, Deployment, non-empty-list<array<string, mixed>>}> $entries */
+        $entries = [];
         $sources = [];
 
         foreach ($events as $event) {
@@ -160,15 +166,31 @@ final readonly class RecordWorkloadEvents
                 }
             }
 
-            $rows[] = LogChunkRow::build($server->team_id, $server->id, LogSourceKind::Deployment, $deployment->public_id, $event->seq, $lines, false, LogChunkRow::scopeOf($deployment));
+            $entries[] = [$event, $deployment, $lines];
             $sources[$deployment->public_id] = ['kind' => LogSourceKind::Deployment, 'id' => $deployment->public_id];
         }
 
-        if ($rows === []) {
+        if ($entries === []) {
             return;
         }
 
-        LogChunk::query()->insertOrIgnore($rows);
+        DB::transaction(function () use ($server, $entries): void {
+            $ids = array_values(array_unique(array_map(static fn (array $entry): int => $entry[1]->id, $entries)));
+            sort($ids);
+
+            foreach ($ids as $id) {
+                $this->storedLines->hold($server->id, $id);
+            }
+
+            LogChunk::query()->insertOrIgnore(array_map(function (array $entry) use ($server): array {
+                [$event, $deployment, $lines] = $entry;
+                $scope = LogChunkRow::scopeOf($deployment);
+                $known = $this->storedLines->known($server->id, $scope, $lines);
+                $lines = array_map(static fn (array $line, bool $copy): array => $copy ? [...$line, 'copy' => true] : $line, $lines, $known);
+
+                return LogChunkRow::build($server->team_id, $server->id, LogSourceKind::Deployment, $deployment->public_id, $event->seq, $lines, false, $scope);
+            }, $entries));
+        });
         event(new LogChunksStored($server->team_id, $server->id, array_values($sources)));
     }
 

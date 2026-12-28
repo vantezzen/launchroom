@@ -34,6 +34,8 @@ use InvalidArgumentException;
  */
 final readonly class BackupTasks
 {
+    private const int REPLAY_LEASES = 10;
+
     public function __construct(
         private DaemonTasks $tasks,
     ) {}
@@ -93,7 +95,8 @@ final readonly class BackupTasks
      * Replaces a Postgres data volume with a base backup replayed to a point
      * in time (docs/14 §10.3). The database is held (not rendered) while it
      * runs; the replay runs with the target's POSTGRES_USER/PASSWORD/DB,
-     * sealed at lease time too.
+     * sealed at lease time too. It may start over after a lost lease: it
+     * empties the volume first, and the hold keeps everyone else out.
      *
      * @param  'new_service'|'in_place'  $mode
      * @param  list<string>  $walTags
@@ -106,6 +109,7 @@ final readonly class BackupTasks
             $target->team_id,
             new RestoreSpec('base_backup', $snapshotId, new BackupTarget(engine: 'postgres', volume: $volumeId), $this->destination($destination, $server), $mode, $pointInTime, $walTags, $runtime),
             restoreRuntimeEnvOf: $target,
+            attempts: self::REPLAY_LEASES,
         );
     }
 
@@ -187,7 +191,7 @@ final readonly class BackupTasks
         );
     }
 
-    private function create(BackupDestination $destination, Server $server, int $teamId, TaskSpec $spec, ?int $timeoutSeconds = null, ?ServiceInstance $restoreRuntimeEnvOf = null): DaemonTask
+    private function create(BackupDestination $destination, Server $server, int $teamId, TaskSpec $spec, ?int $timeoutSeconds = null, ?ServiceInstance $restoreRuntimeEnvOf = null, ?int $attempts = null): DaemonTask
     {
         if ($destination->team_id !== null && $destination->team_id !== $teamId) {
             throw new InvalidArgumentException('A team can only use its own backup destinations.');
@@ -199,6 +203,7 @@ final readonly class BackupTasks
             $timeoutSeconds ?? config()->integer('launchroom.backups.task_timeout_seconds'),
             pin: $server,
             seal: self::seal($destination, $restoreRuntimeEnvOf),
+            attempts: $attempts,
         );
     }
 }

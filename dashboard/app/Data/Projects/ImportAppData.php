@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Data\Projects;
 
 use App\Support\Protocol\Grammar;
-use SensitiveParameter;
 use Spatie\LaravelData\Attributes\Validation\Between;
 use Spatie\LaravelData\Attributes\Validation\Max;
 use Spatie\LaravelData\Attributes\Validation\Min;
@@ -18,9 +17,9 @@ use Spatie\LaravelData\Data;
 final class ImportAppData extends Data
 {
     /**
-     * @param  list<ImportProcessData>  $processes  suggested processes to add as workers of this app
-     * @param  array<string, string|null>  $secrets  required secrets pasted on import (RAILS_MASTER_KEY): name => value (empty: skipped)
-     * @param  list<ImportVariableData>  $variables  `.env.example` keys filled in on import (U09a; empty values skipped)
+     * @param  list<ImportProcessData>  $processes  workers and cron jobs that run this app's image
+     * @param  list<ImportVariableData>  $variables  variables set on import, typed or pasted (U09a, D184; empty values skipped)
+     * @param  list<string>|null  $startCommand  argv that replaces the detected start command
      * @param  list<string>  $externals  preset ids of outside services its `.env.example` names that become nodes it connects to (D162)
      */
     public function __construct(
@@ -35,12 +34,14 @@ final class ImportAppData extends Data
         public ?string $framework = null,
         #[Max(6)]
         public array $processes = [],
-        /** Created as secret variables of the app in production; never flashed or logged (SensitiveInput). */
-        #[SensitiveParameter]
-        public array $secrets = [],
         #[Max(100)]
         public array $variables = [],
         public array $externals = [],
+        #[Max(4096)]
+        public ?string $installCommand = null,
+        #[Max(4096)]
+        public ?string $buildCommand = null,
+        public ?array $startCommand = null,
     ) {}
 
     /**
@@ -49,11 +50,11 @@ final class ImportAppData extends Data
     public static function rules(): array
     {
         return [
-            'secrets' => ['sometimes', 'array', 'max:8'],
-            'secrets.*' => ['nullable', 'string', 'max:4096'],
             // Without a rule of its own, a list of strings is `required`, which refuses the empty list of an app without any.
             'externals' => ['sometimes', 'array', 'max:12'],
             'externals.*' => ['string', 'max:40'],
+            'startCommand' => ['nullable', 'array', 'list', 'min:1', 'max:256'],
+            'startCommand.*' => ['string', 'max:4096'],
         ];
     }
 
@@ -65,7 +66,6 @@ final class ImportAppData extends Data
         return [
             'name' => $this->name,
             'rootDirectory' => $this->rootDirectory,
-            'secrets' => array_fill_keys(array_keys($this->secrets), '[redacted]'),
             'variables' => array_map(static fn (ImportVariableData $variable): string => $variable->key, $this->variables),
         ];
     }

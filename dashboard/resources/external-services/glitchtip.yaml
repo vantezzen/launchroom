@@ -1,0 +1,21 @@
+schema: launchroom.external-service/v1
+id: glitchtip
+name: GlitchTip
+category: monitoring
+logo: glitchtip
+service_name: glitchtip
+docs: https://launchroom.vantezzen.io/docs/observability/error-tracking
+keywords: [errors, sentry, self-hosted]
+kind: api
+variables:
+    - key: SENTRY_DSN
+      label: DSN
+      secret: false
+      placeholder: https://abc123@errors.example.com/1
+      hint: In GlitchTip, in the settings of your project. Apps use the Sentry SDK.
+      pattern: "^https?://[^@\\s/]+@[^/\\s]+/(.+/)?[0-9]+$"
+      pattern_message: A DSN looks like https://<key>@errors.example.com/1.
+      aliases: [NEXT_PUBLIC_SENTRY_DSN]
+      laravel: [SENTRY_LARAVEL_DSN]
+# Not checked: a DSN is only accepted by sending an event.
+# No detect: a self-hosted DSN looks like a Sentry DSN, which sentry.yaml finds.

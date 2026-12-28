@@ -3,7 +3,7 @@ title: Temporary access
 description: Connect your own SSH, SFTP or database client to one container or volume for a limited time. Limited to your address, with its own credentials, and closed automatically.
 ---
 
-Sometimes the browser isn't enough: you want to `scp` a file into a container, copy uploads out of a volume, run a migration from your laptop, or open a database in TablePlus or DBeaver. **Temporary access** opens a port on the server for you alone, for a limited time, with credentials made for this access.
+Sometimes the browser isn't enough: you want to `scp` a file into a container, copy uploads out of a volume, or open a database in TablePlus or DBeaver. **Temporary access** opens a port on the server for you alone, for a limited time, with credentials made for this access.
 
 - **Connect via SSH** (Console tab): SSH and SFTP into one replica's container.
 - **Connect with SFTP** (a volume in **Settings → Volumes** or in **Settings → Backups**): SFTP into one volume, nothing else.
@@ -24,7 +24,7 @@ Database access creates a **temporary database user** that exists only while the
 
 ## Who can use it
 
-The same people who can use the Console (SSH and volumes) or the Data tab (databases): owners and admins, and developers an owner or admin granted access. API tokens can't start one.
+The same people who can use the Console (SSH and volumes) or the Data tab (databases): owners and admins, and developers an owner or admin granted access. API tokens can't start one, with one exception: [`launchroom run`](/docs/projects/work-locally#databases) opens databases outside production for the person who runs it, if their sign-in has **Connect to databases**.
 
 ## Start an access
 
@@ -51,7 +51,7 @@ Volumes also open **read-only** unless you switch on **Allow changes**.
 <Step>
 ### Start access
 
-After a few seconds the dialog shows the host, port, user and password, each with a copy button, and ready-made commands for `ssh`, `sftp` and `scp`, a `~/.ssh/config` block, or the database's connection URL. For PostgreSQL, Redis and Valkey, a **.env** tab has the same details as variables to paste into your app's `.env`: `DB_*` and `DATABASE_URL` for PostgreSQL, `REDIS_*` and `REDIS_URL` for Redis and Valkey. The password stays masked until you reveal it. The dialog counts down until the access ends.
+After a few seconds the dialog shows the host, port, user and password, each with a copy button, and ready-made commands for `ssh`, `sftp` and `scp`, a `~/.ssh/config` block, or the database's connection URL. For PostgreSQL, Redis and Valkey, a **.env** tab has the same details as variables to paste into your app's `.env.local`: `DB_*` and `DATABASE_URL` for PostgreSQL, `REDIS_*` and `REDIS_URL` for Redis and Valkey. The password stays masked until you reveal it. The dialog counts down until the access ends.
 </Step>
 </Steps>
 
@@ -72,6 +72,10 @@ postgresql://lr_tmp_k3x9q2mfa7b1:PASSWORD@203.0.113.10:40187/app?sslmode=require
 Database connections are always encrypted. Clients that verify the server can download the certificate from the dialog and use it as the root, for example `sslmode=verify-full sslrootcert=launchroom-access.crt` with `psql`, or `--tls --cacert launchroom-access.crt` with `redis-cli`. Connections without TLS are refused.
 
 On first connect, your SSH client shows the server's **host key fingerprint**. Compare it with the one under **Verify the host key**, or add the shown `known_hosts` line before connecting.
+
+## Use the database from your laptop
+
+`launchroom run` opens the databases of an environment other than production while your app runs. Access covers rows only, so run migrations against a local database. See [Work on it locally](/docs/projects/work-locally#databases).
 
 ## Volumes and a running service
 

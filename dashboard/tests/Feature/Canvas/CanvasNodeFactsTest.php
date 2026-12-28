@@ -92,7 +92,7 @@ test('a first deploy shows its steps and newest log line until it is live', func
 
     expect($node['firstDeploy']['deploymentId'])->toBe($deployment->public_id)
         ->and(array_column($node['firstDeploy']['steps'], 'label'))->toBe(['Start', 'Health check', 'Route'])
-        ->and($node['firstDeploy']['lastLine'])->toBe('#5 [2/4] RUN npm ci');
+        ->and($node['firstDeploy']['lastLine'])->toBe('[2/4] RUN npm ci');
 
     for ($i = 0; $i < 4; $i++) {
         Projects::report($world->server);
@@ -159,4 +159,13 @@ test('a service with open action-needed findings says how many security updates 
         ->assertInertia(fn ($page) => $page
             ->where('nodes.0.securityUpdates', 1)
             ->where('nodes.0.securityFinding', $finding->public_id));
+});
+
+test('the last line of a build is what a step wrote, without BuildKit bookkeeping', function (): void {
+    $lines = static fn (string ...$texts): array => array_map(static fn (string $text): array => ['text' => $text], $texts);
+
+    expect(FirstDeployProgress::lastText($lines("#9 \e[32m✓\e[39m 3 modules transformed.", '#9 ', '#9 DONE 1.9s', '#5 CACHED', '#25 time="2026-12-28T17:52:59Z" level=info msg="starting"')))->toBe('✓ 3 modules transformed.')
+        ->and(FirstDeployProgress::lastText($lines('#17 npm install', '#8 DONE 0.6s')))->toBe('npm install')
+        ->and(FirstDeployProgress::lastText($lines('DONE 3 files copied')))->toBe('DONE 3 files copied')
+        ->and(FirstDeployProgress::lastText($lines('#8 DONE 0.6s')))->toBeNull();
 });

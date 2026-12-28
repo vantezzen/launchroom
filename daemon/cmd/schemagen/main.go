@@ -136,7 +136,7 @@ func capabilityAllowList() ([]byte, error) {
 		Version:     jsonschema.Version,
 		ID:          jsonschema.ID(schemaBase + capabilityAllowListFile),
 		Title:       "Capability: one Linux capability launchroomd's default policy floor lets a workload add (docs/03 §8)",
-		Description: "WorkloadSpec.capabilities outside this list are refused unless the server's local policy.yaml allows them.",
+		Description: "WorkloadSpec.capabilities outside this list are always refused; there is no local setting that adds one.",
 		Type:        "string",
 		Enum:        enum,
 	})

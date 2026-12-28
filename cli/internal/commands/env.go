@@ -17,7 +17,6 @@ import (
 	"github.com/vantezzen/launchroom/cli/internal/dotenv"
 	"github.com/vantezzen/launchroom/cli/internal/exitcode"
 	"github.com/vantezzen/launchroom/cli/internal/fsutil"
-	"github.com/vantezzen/launchroom/cli/internal/gitignore"
 	"github.com/vantezzen/launchroom/cli/internal/text"
 )
 
@@ -200,16 +199,16 @@ func (a *App) envRmCmd() *cobra.Command {
 }
 
 // fetchEnv resolves the service's env (secrets when wanted and allowed).
-func (a *App) fetchEnv(ctx context.Context, withSecrets bool) (*target, api.ResolvedEnv, error) {
+func (a *App) fetchEnv(ctx context.Context, withSecrets bool) (*session, *target, api.ResolvedEnv, error) {
 	s, t, err := a.envTarget(ctx)
 	if err != nil {
-		return nil, api.ResolvedEnv{}, err
+		return nil, nil, api.ResolvedEnv{}, err
 	}
 	env, err := s.Client.ResolvedEnv(ctx, t.Environment.ID, t.Service.ID, withSecrets)
 	if env.Variables == nil {
 		env.Variables = map[string]string{}
 	}
-	return t, env, err
+	return s, t, env, err
 }
 
 func (a *App) envPullCmd() *cobra.Command {
@@ -218,7 +217,8 @@ func (a *App) envPullCmd() *cobra.Command {
 		Use:   "pull [FILE]",
 		Short: "Write the service's variables to a .env file",
 		Long: "Writes the resolved variables of the last deployed revision to FILE (default .env, mode 0600). " +
-			"References to other services resolve to their private names (postgres:5432), which work inside the environment only.",
+			"References to other services resolve to their private names (postgres:5432), which work inside the environment only.\n\n" +
+			"Keep your own values in .env.local instead: `launchroom run` and most frameworks let them win over this file.",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -238,7 +238,11 @@ func (a *App) envPullCmd() *cobra.Command {
 				if !p.TTY || p.JSON {
 					return exitcode.Usagef("%s exists; pass --yes to overwrite it", file)
 				}
-				ok, err := a.confirm(fmt.Sprintf("Overwrite %s?", file))
+				question := fmt.Sprintf("Overwrite %s?", file)
+				if current, err := os.ReadFile(file); err == nil && filepath.Base(file) == localEnvFile && !isPulled(current) { //nolint:gosec // the file the person named
+					question = fmt.Sprintf("Overwrite %s? `launchroom run` uses it for your own values.", file)
+				}
+				ok, err := a.confirm(question)
 				if err != nil {
 					return err
 				}
@@ -248,11 +252,11 @@ func (a *App) envPullCmd() *cobra.Command {
 			} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
 				return err
 			}
-			t, env, err := a.fetchEnv(ctx, !noSecrets)
+			_, t, env, err := a.fetchEnv(ctx, !noSecrets)
 			if err != nil {
 				return err
 			}
-			header := fmt.Sprintf("Pulled by launchroom from %s / %s.\nContains secrets: never commit this file.", t.Service.Name, t.Environment.Name)
+			header := fmt.Sprintf(pulledHeader+"%s / %s.\nContains secrets: never commit this file.", t.Service.Name, t.Environment.Name)
 			if err := fsutil.WriteFileAtomic(file, []byte(dotenv.Render(env.Variables, header)), 0o600); err != nil {
 				return err
 			}
@@ -260,20 +264,20 @@ func (a *App) envPullCmd() *cobra.Command {
 			if _, launch := withoutLaunchVariables(env.Variables, nil); len(launch) > 0 {
 				warnings = append(warnings, fmt.Sprintf("%s sets %s, which %s how programs start if a shell or tool loads the file", file, strings.Join(launch, ", "), plural(len(launch), "changes", "change")))
 			}
-			if res, err := gitignore.Check(file); err == nil && res.InRepo && !res.Ignored {
-				warnings = append(warnings, fmt.Sprintf("%s is not git-ignored: add it to .gitignore so it is never committed", file))
+			if warning := notIgnoredWarning(file); warning != "" {
+				warnings = append(warnings, warning)
 			}
 			sort.Strings(env.Withheld)
-			out := map[string]any{"file": file, "count": len(env.Variables), "withheld": env.Withheld, "revision": env.Revision, "warnings": warnings}
+			out := map[string]any{"file": file, "count": len(env.Variables), "withheld": env.Withheld, "withheldReason": env.WithheldReason, "revision": env.Revision, "warnings": warnings}
 			return p.Result(out, func(w io.Writer) {
 				_, _ = fmt.Fprintf(w, "%s Wrote %d %s to %s.\n", p.Good("✓"), len(env.Variables), plural(len(env.Variables), "variable", "variables"), file)
 				if len(env.Withheld) > 0 {
-					p.Warning("Left out %d secret %s (%s): the token needs the secrets:read ability.", len(env.Withheld), plural(len(env.Withheld), "value", "values"), strings.Join(env.Withheld, ", "))
+					p.Warning("Left out %d secret %s: %s. %s", len(env.Withheld), plural(len(env.Withheld), "value", "values"), strings.Join(env.Withheld, ", "), a.withheldWhy(env, t))
 				}
 				for _, warn := range warnings {
 					p.Warning("%s", warn)
 				}
-				p.Info(p.Dim("References to other services use their private names, reachable only inside the environment."))
+				p.Info(p.Dim("References to other services use their private names, reachable only inside the environment. More: " + workLocallyURL))
 			})
 		},
 	}

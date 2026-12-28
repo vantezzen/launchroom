@@ -43,7 +43,7 @@ export function FloatingBarOutlet({ overlay = false }: { overlay?: boolean }) {
         <div
             ref={slot?.setNode}
             className={cn(
-                'pointer-events-none z-30 flex justify-center px-4 pb-5 empty:hidden [&>*]:pointer-events-auto',
+                '@container pointer-events-none z-30 flex justify-center px-4 pb-5 empty:hidden [&>*]:pointer-events-auto',
                 // Full-bleed pages (canvas): float over the surface.
                 overlay
                     ? 'absolute inset-x-0 bottom-0'
@@ -62,7 +62,11 @@ type FloatingBarProps = {
     className?: string;
 };
 
-/** Inverse floating bar (design-system §6): black in light, white in dark. */
+/**
+ * Inverse floating bar (design-system §6): black in light, white in dark.
+ * It never grows past the page or the panel it floats in: its text gives
+ * way (`@container` is that width), its buttons don't.
+ */
 export function FloatingBar({
     placement = 'page',
     label,
@@ -80,7 +84,7 @@ export function FloatingBar({
             aria-label={label}
             aria-live="polite"
             className={cn(
-                'flex max-w-[calc(100vw-2rem)] items-center gap-1 rounded-xl bg-foreground py-1.5 pr-1.5 pl-3.5 text-background shadow-float',
+                'flex max-w-full min-w-0 items-center gap-1 rounded-xl bg-foreground py-1.5 pr-1.5 pl-3.5 text-background shadow-float',
                 'animate-in duration-base ease-enter fade-in-0 slide-in-from-bottom-2',
                 className,
             )}
@@ -91,7 +95,7 @@ export function FloatingBar({
 
     if (placement === 'inline') {
         return (
-            <div className="pointer-events-none absolute inset-x-0 bottom-4 z-20 flex justify-center px-4 [&>*]:pointer-events-auto">
+            <div className="@container pointer-events-none absolute inset-x-0 bottom-4 z-20 flex justify-center px-4 [&>*]:pointer-events-auto">
                 {bar}
             </div>
         );
@@ -115,7 +119,7 @@ export function FloatingBarButton({
         <button
             type="button"
             className={cn(
-                'inline-flex h-8 items-center gap-1.5 rounded-lg px-3 type-label whitespace-nowrap transition-colors duration-fast focus-visible:ring-2 focus-visible:ring-signal focus-visible:outline-none disabled:opacity-60',
+                'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-3 type-label whitespace-nowrap transition-colors duration-fast focus-visible:ring-2 focus-visible:ring-signal focus-visible:outline-none disabled:opacity-60',
                 variant === 'primary'
                     ? 'bg-background text-foreground hover:bg-background/90'
                     : 'text-background/80 hover:bg-background/10 hover:text-background',
@@ -156,7 +160,7 @@ export function FloatingSaveSplit({
         choices.find((choice) => choice.id === defaultId) ?? choices[0];
 
     return (
-        <span className="inline-flex items-center rounded-lg bg-background text-foreground">
+        <span className="inline-flex shrink-0 items-center rounded-lg bg-background text-foreground">
             <FloatingBarButton
                 variant="primary"
                 className="rounded-r-none pr-2.5"
@@ -311,14 +315,15 @@ export function StagedBar({
                     aria-hidden="true"
                     className="size-2 shrink-0 rounded-full border-[1.5px] border-dashed border-background"
                 />
-                <span className="type-label whitespace-nowrap tabular-nums">
+                <span className="min-w-0 truncate type-label tabular-nums @lg:shrink-0">
                     {countLabel ??
                         (count === 1 ? '1 change' : `${count} changes`)}
                 </span>
                 {(disabledReason ?? summary) && (
                     <span
                         id={disabledReason ? reasonId : undefined}
-                        className="hidden min-w-0 items-center gap-2 type-body text-background/70 sm:inline-flex"
+                        title={disabledReason ?? summary}
+                        className="hidden min-w-0 items-center gap-2 type-body text-background/70 @lg:inline-flex"
                     >
                         <MetaDivider className="bg-background/30" />
                         <span className="truncate">

@@ -1,5 +1,11 @@
+import {
+    Tooltip,
+    TooltipContent,
+    TooltipTrigger,
+} from '@/components/ui/tooltip';
 import { router } from '@inertiajs/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { ServiceRolledBackNote } from '@/features/deployments/rolled-back-note';
 import {
     ChevronRight,
     Database,
@@ -17,7 +23,6 @@ import {
     Wrench,
     X,
 } from 'lucide-react';
-import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
@@ -45,11 +50,6 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Skeleton } from '@/components/ui/skeleton';
-import {
-    Tooltip,
-    TooltipContent,
-    TooltipTrigger,
-} from '@/components/ui/tooltip';
 import { Callout } from '@/components/patterns/callout';
 import { EmptyState } from '@/components/patterns/empty-state';
 import { LearnMore } from '@/components/patterns/learn-more';
@@ -63,7 +63,8 @@ import { plural } from '@/lib/format';
 import { destroy, index } from '@/routes/variables';
 import { usage } from '@/routes/variables/shared';
 import { requestJson } from '@/lib/http';
-import { looksLikeEnv } from '@/features/variables/env-paste';
+import { useEnvPaste } from '@/features/variables/use-env-paste';
+import { VariableTag } from '@/features/variables/variable-tag';
 import { ImportDialog } from '@/features/variables/import-dialog';
 import { RawEditor } from '@/features/variables/raw-editor';
 import { MASK, RevealValue } from '@/features/variables/reveal-value';
@@ -91,6 +92,7 @@ type VariablesSectionProps = {
 
 type Data = App.Data.Variables.ServiceVariablesData;
 type Row = App.Data.Variables.VariableRowData;
+type SharedRow = App.Data.Variables.SharedVariableRowData;
 
 function Hint({ label, children }: { label: string; children: ReactNode }) {
     return (
@@ -138,32 +140,6 @@ function BuildHint({
 }
 
 /** A word beside a key (U32): what the icon alone used to hint at. */
-function Tag({
-    icon: Icon,
-    label,
-    title,
-}: {
-    icon: LucideIcon;
-    label: string;
-    title: string;
-}) {
-    return (
-        <Tooltip>
-            <TooltipTrigger asChild>
-                <span
-                    tabIndex={0}
-                    className="inline-flex h-5 max-w-full shrink-0 items-center gap-1 rounded-md bg-hover px-1.5 type-small text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                >
-                    <Icon aria-hidden="true" className="size-3 shrink-0" />
-                    <span className="truncate">{label}</span>
-                    <span className="sr-only">: {title}</span>
-                </span>
-            </TooltipTrigger>
-            <TooltipContent className="max-w-72">{title}</TooltipContent>
-        </Tooltip>
-    );
-}
-
 /**
  * The words beside a key (direction §9.5, U32): secret, where the value
  * comes from ("from postgres"), build time, launchroom.json. Each has its
@@ -175,14 +151,14 @@ function Tags({ row }: { row: Row }) {
     return (
         <span className="flex flex-wrap items-center gap-1">
             {row.type === 'secret' && (
-                <Tag
+                <VariableTag
                     icon={Lock}
                     label="Secret"
                     title="Write-only after saving and masked in logs. Revealing it is recorded."
                 />
             )}
             {row.connection !== null ? (
-                <Tag
+                <VariableTag
                     icon={Plug}
                     label={`from ${row.connection}`}
                     title={
@@ -192,14 +168,14 @@ function Tags({ row }: { row: Row }) {
                     }
                 />
             ) : row.inheritedFrom !== null ? (
-                <Tag
+                <VariableTag
                     icon={Layers}
                     label={`from ${row.inheritedFrom}`}
                     title={`Set on ${row.inheritedFrom}. This service runs ${row.inheritedFrom}'s code, so it gets the same value. Change it on ${row.inheritedFrom}, or override it here.`}
                 />
             ) : (
                 sources.map((source) => (
-                    <Tag
+                    <VariableTag
                         key={source}
                         icon={Link2}
                         label={`from ${source}`}
@@ -208,7 +184,7 @@ function Tags({ row }: { row: Row }) {
                 ))
             )}
             {row.exposure !== 'runtime' && (
-                <Tag
+                <VariableTag
                     icon={Hammer}
                     label={row.browserInlined ? 'Public, build' : 'Build'}
                     title={
@@ -221,7 +197,7 @@ function Tags({ row }: { row: Row }) {
                 />
             )}
             {row.managedByFile && (
-                <Tag
+                <VariableTag
                     icon={FileCode2}
                     label="launchroom.json"
                     title={
@@ -275,7 +251,9 @@ export function VariablesSection({
     }
 
     const [dialog, setDialog] = useState<{
-        variable: Row | null;
+        variable: Row | SharedRow | null;
+        /** A shared variable of the project. */
+        projectWide?: boolean;
         preset?: {
             key: string;
             value: string;
@@ -284,7 +262,11 @@ export function VariablesSection({
         };
     } | null>(null);
     const [importing, setImporting] = useState<string | null>(null);
-    const [deleting, setDeleting] = useState<Row | null>(null);
+    const [deleting, setDeleting] = useState<{
+        id: string;
+        key: string;
+        projectWide?: boolean;
+    } | null>(null);
     const [rawMode, setRawMode] = useState(false);
     const [search, setSearch] = useState('');
     const [fixing, setFixing] = useState<string | null>(null);
@@ -353,34 +335,7 @@ export function VariablesSection({
         }
     }, [canWrite, data]);
 
-    useEffect(() => {
-        if (!canWrite || busy) {
-            return;
-        }
-
-        const onPaste = (event: ClipboardEvent) => {
-            const target = event.target as HTMLElement | null;
-
-            if (
-                target?.closest(
-                    'input, textarea, select, [contenteditable="true"], [role="dialog"]',
-                )
-            ) {
-                return;
-            }
-
-            const text = event.clipboardData?.getData('text') ?? '';
-
-            if (looksLikeEnv(text)) {
-                event.preventDefault();
-                setImporting(text);
-            }
-        };
-
-        document.addEventListener('paste', onPaste);
-
-        return () => document.removeEventListener('paste', onPaste);
-    }, [canWrite, busy]);
+    useEnvPaste(canWrite && !busy, setImporting);
 
     const usedBy =
         data && data.usedBy.length > 0
@@ -420,7 +375,7 @@ export function VariablesSection({
         data.environments.find((item) => item.id === environment)?.name ??
         'this environment';
 
-    const remove = async (row: Row) => {
+    const remove = async (row: { id: string; key: string }) => {
         try {
             await requestJson(
                 'delete',
@@ -572,6 +527,7 @@ export function VariablesSection({
                 )
             }
         >
+            <ServiceRolledBackNote {...urls} />
             <div className="@container flex flex-col gap-8">
                 <section
                     aria-label={`Variables in ${environmentName}`}
@@ -801,11 +757,28 @@ export function VariablesSection({
                         </>
                     }
                     actions={
-                        data.shared.length > 0 && (
-                            <span className="type-small text-muted-foreground tabular-nums">
-                                {usedShared} of {data.shared.length} used
-                            </span>
-                        )
+                        <>
+                            {data.shared.length > 0 && (
+                                <span className="type-small text-muted-foreground tabular-nums">
+                                    {usedShared} of {data.shared.length} used
+                                </span>
+                            )}
+                            {canWrite && (
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() =>
+                                        setDialog({
+                                            variable: null,
+                                            projectWide: true,
+                                        })
+                                    }
+                                >
+                                    <Plus aria-hidden="true" />
+                                    Add shared variable
+                                </Button>
+                            )}
+                        </>
                     }
                     setting="shared-variables"
                 >
@@ -815,47 +788,72 @@ export function VariablesSection({
                         </p>
                     ) : (
                         data.shared.map((row) => (
-                            <label
+                            <div
                                 key={row.id}
                                 className="flex items-start gap-3 px-5 py-3"
                             >
-                                <Checkbox
-                                    className="mt-0.5"
-                                    checked={row.used}
-                                    disabled={!canWrite}
-                                    aria-label={`Use ${row.key} in this service`}
-                                    onCheckedChange={(checked) =>
-                                        void setUsage(row.id, checked === true)
-                                    }
-                                />
-                                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                                    <span className="flex items-center gap-2">
-                                        <span className="type-mono">
-                                            {row.key}
-                                        </span>
-                                        {row.type === 'secret' && (
-                                            <Lock
-                                                aria-label="Secret"
-                                                className="size-3.5 text-muted-foreground"
+                                <label className="flex min-w-0 flex-1 items-start gap-3">
+                                    <Checkbox
+                                        className="mt-0.5"
+                                        checked={row.used}
+                                        disabled={!canWrite}
+                                        aria-label={`Use ${row.key} in this service`}
+                                        onCheckedChange={(checked) =>
+                                            void setUsage(
+                                                row.id,
+                                                checked === true,
+                                            )
+                                        }
+                                    />
+                                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                                        <span className="flex items-center gap-2">
+                                            <span className="type-mono">
+                                                {row.key}
+                                            </span>
+                                            {row.type === 'secret' && (
+                                                <Lock
+                                                    aria-label="Secret"
+                                                    className="size-3.5 text-muted-foreground"
+                                                />
+                                            )}
+                                            <BuildHint
+                                                exposure={row.exposure}
                                             />
-                                        )}
-                                        <BuildHint exposure={row.exposure} />
-                                    </span>
-                                    <span className="type-mono-small [overflow-wrap:anywhere] text-muted-foreground">
-                                        {row.type === 'secret'
-                                            ? MASK
-                                            : (row.preview ?? row.value)}
-                                    </span>
-                                    {row.errors.map((message) => (
-                                        <span
-                                            key={message}
-                                            className="type-small text-status-error"
-                                        >
-                                            {message}
                                         </span>
-                                    ))}
-                                </span>
-                            </label>
+                                        <span className="type-mono-small [overflow-wrap:anywhere] text-muted-foreground">
+                                            {row.type === 'secret'
+                                                ? MASK
+                                                : (row.preview ?? row.value)}
+                                        </span>
+                                        {row.errors.map((message) => (
+                                            <span
+                                                key={message}
+                                                className="type-small text-status-error"
+                                            >
+                                                {message}
+                                            </span>
+                                        ))}
+                                    </span>
+                                </label>
+                                {canWrite && row.canEdit && (
+                                    <RowMenu
+                                        name={row.key}
+                                        onEdit={() =>
+                                            setDialog({
+                                                variable: row,
+                                                projectWide: true,
+                                            })
+                                        }
+                                        onRemove={() =>
+                                            setDeleting({
+                                                id: row.id,
+                                                key: row.key,
+                                                projectWide: true,
+                                            })
+                                        }
+                                    />
+                                )}
+                            </div>
                         ))
                     )}
                 </SettingsCard>
@@ -937,6 +935,7 @@ export function VariablesSection({
                 <VariableDialog
                     key={dialog.variable?.id ?? dialog.preset?.key ?? 'new'}
                     open
+                    projectWide={dialog.projectWide}
                     preset={dialog.preset}
                     onOpenChange={(open) => !open && setDialog(null)}
                     data={data}
@@ -968,9 +967,9 @@ export function VariablesSection({
                 <DialogContent>
                     <DialogTitle>Remove {deleting?.key}?</DialogTitle>
                     <DialogDescription>
-                        The variable is removed from every environment it
-                        targets once you deploy. Until then you can discard the
-                        change.
+                        {deleting?.projectWide
+                            ? 'Every service that uses it loses it, in every environment it applies to, when you apply. Until then you can discard the change.'
+                            : 'The variable is removed from every environment it applies to when you apply. Until then you can discard the change.'}
                     </DialogDescription>
                     <DialogFooter className="gap-2">
                         <DialogClose asChild>
@@ -1239,31 +1238,45 @@ function VariableRow({
                     </DropdownMenu>
                 )}
                 {row.canEdit && (
-                    <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                            <Button
-                                variant="ghost"
-                                size="icon"
-                                className="size-8"
-                                aria-label={`Actions for ${row.key}`}
-                            >
-                                <MoreHorizontal />
-                            </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                            <DropdownMenuItem onSelect={onEdit}>
-                                Edit
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                                variant="destructive"
-                                onSelect={onRemove}
-                            >
-                                Remove
-                            </DropdownMenuItem>
-                        </DropdownMenuContent>
-                    </DropdownMenu>
+                    <RowMenu
+                        name={row.key}
+                        onEdit={onEdit}
+                        onRemove={onRemove}
+                    />
                 )}
             </td>
         </tr>
+    );
+}
+
+/** Edit and Remove of a variable, a service's own or a shared one. */
+function RowMenu({
+    name,
+    onEdit,
+    onRemove,
+}: {
+    name: string;
+    onEdit: () => void;
+    onRemove: () => void;
+}) {
+    return (
+        <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+                <Button
+                    variant="ghost"
+                    size="icon"
+                    className="size-8"
+                    aria-label={`Actions for ${name}`}
+                >
+                    <MoreHorizontal />
+                </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+                <DropdownMenuItem onSelect={onEdit}>Edit</DropdownMenuItem>
+                <DropdownMenuItem variant="destructive" onSelect={onRemove}>
+                    Remove
+                </DropdownMenuItem>
+            </DropdownMenuContent>
+        </DropdownMenu>
     );
 }

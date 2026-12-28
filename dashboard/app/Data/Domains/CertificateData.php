@@ -16,7 +16,8 @@ use Spatie\LaravelData\Data;
  * expiry warning: Caddy renews when a third of the lifetime is left (30 days
  * of 90, 15 of 45; Let's Encrypt moves to 64 days in Feb 2027 and 45 days in
  * Feb 2028). `expiring`: renewal is overdue (a sixth of the lifetime, at
- * least 3 days, left); `expired`: past its end.
+ * least 3 days, but never more than a quarter of it, left); `expired`: past
+ * its end.
  *
  * When issuing fails: why (`failureKind`), when the certificate authority
  * allows the next try (`retryAfter`, its rate limit) and `problem`, what to
@@ -101,10 +102,12 @@ final class CertificateData extends Data
         }
 
         $left = now()->diffInSeconds($expiresAt);
-        $lifetime = $notBefore instanceof CarbonInterface ? max(86400, $notBefore->diffInSeconds($expiresAt)) : 90 * 86400;
+        $lifetime = $notBefore instanceof CarbonInterface ? $notBefore->diffInSeconds($expiresAt) : 90 * 86400;
         // Half of Caddy's renewal window (a third of the lifetime) has passed
-        // without a renewal: 15 days of 90, ~11 of 64, 7.5 of 45; at least 3 days.
-        $threshold = max($lifetime / 6, 3 * 86400);
+        // without a renewal: 15 days of 90, ~11 of 64, 7.5 of 45; at least 3 days. A
+        // short certificate (12 hours from the server's own authority, 6 days
+        // from Let's Encrypt) would start out overdue with that minimum.
+        $threshold = min(max($lifetime / 6, 3 * 86400), $lifetime / 4);
 
         return $left <= $threshold ? 'expiring' : null;
     }

@@ -68,7 +68,7 @@ final class OnboardingController extends Controller
         Gate::authorize('onboard', [$team]);
         $scope = $this->scope($checklist, $user, $team);
 
-        $updateOnboarding->handle($scope === OnboardingScope::Team ? $team : null, $data->dismissed, $data->skip, $data->unskip);
+        $updateOnboarding->handle($scope === OnboardingScope::Team ? $team : null, $data->dismissed, $data->skip, $data->unskip, $data->manualUpdates);
 
         return $data->dismissed === true ? to_route('projects.index') : back();
     }

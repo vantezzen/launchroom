@@ -196,7 +196,7 @@ test('an SMTP server is checked by a login through the address guard; databases 
         ->and($instance->external_check?->host)->toBe('smtp.example.com');
 
     // Private addresses never (docs/09 R5): nothing is dialled.
-    $this->actingAs($this->developer)->put(route('projects.services.external.update', [$this->project, $this->production, $mail]), ['values' => ['SMTP_HOST' => 'smtp.internal-only.example', 'SMTP_PORT' => '587', 'SMTP_USERNAME' => 'me', 'MAIL_FROM_ADDRESS' => 'me@example.com']])->assertSessionHasNoErrors();
+    $this->actingAs($this->developer)->put(route('projects.services.external.update', [$this->project, $this->production, $mail]), ['values' => ['SMTP_HOST' => 'smtp.internal-only.example', 'SMTP_PORT' => '587', 'SMTP_USERNAME' => 'me', 'SMTP_PASSWORD' => 'right', 'MAIL_FROM_ADDRESS' => 'me@example.com']])->assertSessionHasNoErrors();
     expect($probe->calls)->toHaveCount(1)
         ->and($instance->refresh()->external_check?->state)->toBe(ExternalCheckState::Failed);
 
@@ -340,4 +340,27 @@ test('a service without values says so, and the config file names its preset but
     $exported = json_encode(resolve(ConfigExporter::class)->export($this->project, resolve(CurrentEnvironmentSpec::class)->get($this->production->refresh())));
     expect($exported)->toContain('"external":{"preset":"resend"}')
         ->and($exported)->not->toContain('"scaling"');
+});
+
+test('a self-hosted GlitchTip takes a DSN at any host, and GlitchTip itself gets email under the names Django reads (D183)', function (): void {
+    Http::fake(['api.postmarkapp.com/*' => Http::response(['Name' => 'shop'], 200)]);
+    $dsn = 'https://0123456789abcdef0123456789abcdef@errors.shop.example/1';
+
+    $this->actingAs($this->developer)->post(route('projects.services.store', [$this->project, $this->production]), [
+        'kind' => 'external', 'name' => 'errors', 'preset' => 'glitchtip', 'values' => ['SENTRY_DSN' => 'https://errors.shop.example'],
+    ])->assertSessionHasErrors();
+
+    $errors = exAdd($this, ['name' => 'errors', 'preset' => 'glitchtip', 'values' => ['SENTRY_DSN' => $dsn]]);
+    $mail = exAdd($this, ['name' => 'mail', 'preset' => 'postmark', 'values' => ['POSTMARK_API_TOKEN' => EX_TOKEN, 'MAIL_FROM_ADDRESS' => 'shop@example.com']]);
+    $web = Projects::image($this->project, 'web');
+    $glitchtip = Projects::image($this->project, 'glitchtip', port: 8000);
+    $glitchtip->update(['icon' => 'glitchtip']);
+
+    $preview = fn (Service $from, Service $to) => $this->actingAs($this->developer)->getJson(route('projects.connections.preview', [$this->project, $this->production, 'from' => $from->public_id, 'to' => $to->public_id]))->assertOk()->json();
+
+    expect(exValue($errors, $this->production, 'SENTRY_DSN'))->toBe($dsn)
+        ->and(collect($preview($web, $errors)['variables'])->pluck('key')->all())->toContain('SENTRY_DSN', 'NEXT_PUBLIC_SENTRY_DSN')
+        ->and($preview($web, $mail)['style'])->toBe('api')
+        ->and($preview($glitchtip, $mail)['style'])->toBe('smtp')
+        ->and(collect($preview($glitchtip, $mail)['variables'])->pluck('key')->all())->toContain('EMAIL_URL', 'DEFAULT_FROM_EMAIL');
 });

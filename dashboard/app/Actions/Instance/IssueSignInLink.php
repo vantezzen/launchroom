@@ -22,10 +22,10 @@ use Illuminate\Support\Facades\Password;
  * reaching a log. It is the regular password-reset token (single use,
  * expiring after `auth.passwords.users.expire` minutes, an earlier one
  * replaced), on the canonical dashboard origin. Every open session and
- * "remember me" login of the account is signed out now (docs/09 R10), and
- * the address counts as verified (whoever runs this on the server vouches
- * for it, and an unverified address would keep the account out of every
- * page on an install without mail); two-factor still applies at sign-in
+ * "remember me" login of the account is signed out now (docs/09 R10). Using
+ * the link proves an address that wasn't proven (whoever runs this on the
+ * server vouches for it), which removes what was set up before
+ * (ProveAddress), so issuing it alone must not count as proof; two-factor still applies at sign-in
  * (`./launchroom reset-owner-2fa` for an instance owner). Audited.
  */
 final readonly class IssueSignInLink
@@ -54,10 +54,6 @@ final readonly class IssueSignInLink
             }
 
             $token = $broker->createToken($user);
-
-            if ($user->email_verified_at === null) {
-                $user->forceFill(['email_verified_at' => now()])->save();
-            }
 
             $user->endOtherSessions();
 

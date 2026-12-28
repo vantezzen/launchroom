@@ -22,6 +22,8 @@ export type LogEntry = {
     message: string;
     /** Printed by the web server inside the app's image (FrankenPHP, nginx, …), not by the app. */
     webServer?: boolean;
+    /** The app's log of launchroom's own health check request (D178). */
+    healthCheck?: boolean;
 };
 
 /**

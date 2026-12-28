@@ -43,6 +43,22 @@ Ingest cost: building the trigram index over the 5 M lines took 24 s (≈ 5 µs 
 - **Guard rails:** every search runs with `statement_timeout = 15 s`, terms are matched as literal substrings (`%`, `_` escaped), at most 16 terms, query ≤ 512 characters, results capped at the newest 5,000 lines (`matches` still counts them all).
 - Not chosen: `tsvector` full-text search (word stemming is wrong for log tokens such as `ECONNREFUSED`, `10.0.4.12:5432` or ids; users expect substring matches), partitioning by time (pruning deletes in 5,000-row batches through `(created_at) WHERE runtime`; revisit when installs keep hundreds of millions of lines), an external engine (Loki/Elasticsearch: one more stateful service to run and back up).
 
+## D178: order, health checks, copies (2026-12-28)
+
+One run each on a scratch database with 100k chunks (2.5 M lines) over 7 days, one project of ten with 60 % health check lines. Same generator, half the size, so compare the rows with each other rather than with the table above.
+
+| Query | Time |
+|---|---|
+| Team, 7 d, newest 5,000, as before | 45 ms |
+| The same without health checks and copies | 21 ms (the cache was warm by then) |
+| The same sorted by line time in SQL (rejected) | 1,400 ms |
+| Team, 7 d, histogram from chunk counts | 49 ms |
+| Health check count to subtract, project with many | 639 ms |
+| Health check count to subtract, project without any | 7 ms |
+| Lookup of copies at ingest, one deployment, last 5 minutes / 7 days | 2 ms / 3 ms |
+
+So the newest lines are still picked by storage time and then sorted by line time in PHP. A long range in a project whose app logs every health check pays for counting those lines.
+
 ## Reproduce
 
 ```sql

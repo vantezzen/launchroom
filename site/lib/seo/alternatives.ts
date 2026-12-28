@@ -125,7 +125,7 @@ export const alternativePages: SeoPage[] = [
             },
             {
                 q: 'What happens to ISR and the image cache?',
-                a: 'Next.js keeps its ISR and image cache inside the container. With more than one replica, ISR and `revalidateTag` need a shared cache handler.',
+                a: 'Next.js keeps its ISR and image cache inside the container. With more than one replica, launchroom adds a shared cache, from Next.js 15.4.',
             },
             {
                 q: 'How big a server do I need?',

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Data\Api;
 
+use App\Enums\WithheldReason;
 use Spatie\LaravelData\Data;
 
 /**
@@ -21,6 +22,8 @@ final class ResolvedEnvData extends Data
         public array $variables,
         public array $withheld,
         public ?int $revision,
+        /** Why `withheld` isn't empty (null: nothing was left out). */
+        public ?WithheldReason $withheldReason = null,
     ) {}
 
     /**

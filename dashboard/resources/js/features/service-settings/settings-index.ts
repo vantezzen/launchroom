@@ -125,6 +125,16 @@ export function settingsIndex(
             anchor: 'versions',
             when: settings.source.type === 'database',
         },
+        {
+            target: 'source',
+            label: 'Password',
+            hint: 'Change the password of the database',
+            keywords: ['password', 'rotate', 'secret', 'leaked', 'credentials'],
+            anchor: 'password',
+            when:
+                settings.source.type === 'database' &&
+                settings.source.engine !== 'meilisearch',
+        },
 
         {
             target: 'variables',

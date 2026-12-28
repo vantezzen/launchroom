@@ -50,7 +50,10 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $point_in_time base_backup restores: where replay stops (null: as far as the archive goes)
  * @property Carbon|null $restored_to base_backup restores: the last transaction replayed
  * @property FileDetailsMissing|null $details_missing why its files came without their extended attributes
- * @property string|null $error
+ * @property int $attempts base_backup restores: how many ended early ({@see mayTryAgain()})
+ * @property Carbon|null $retry_at when the next attempt starts
+ * @property bool $archive_unusable it failed because the archive can't be used
+ * @property string|null $error of the last attempt
  * @property Carbon|null $started_at
  * @property Carbon|null $finished_at
  * @property Carbon|null $created_at
@@ -74,11 +77,27 @@ final class RestoreRun extends Model
     /** @var array<string, mixed> */
     protected $attributes = [
         'subject' => 'database',
+        'attempts' => 0,
+        'archive_unusable' => false,
     ];
 
     public static function publicIdPrefix(): string
     {
         return 'rsr';
+    }
+
+    /**
+     * Whether a replay that failed may start over. It always starts from an
+     * empty volume, and nothing used the database meanwhile, because it
+     * stays held. On a replacement server the people wait for this data, so
+     * launchroom keeps trying longer and they can pick the backup themselves.
+     */
+    public function mayTryAgain(): bool
+    {
+        return $this->subject === BackupSubject::BaseBackup && match ($this->server_replacement_id) {
+            null => $this->attempts < config()->integer('launchroom.backups.point_in_time.replay_attempts'),
+            default => $this->started_at?->gt(now()->subHours(config()->integer('launchroom.backups.point_in_time.replay_hours'))) !== false,
+        };
     }
 
     /**
@@ -163,6 +182,9 @@ final class RestoreRun extends Model
             'subject' => BackupSubject::class,
             'status' => RestoreRunStatus::class,
             'details_missing' => FileDetailsMissing::class,
+            'attempts' => 'integer',
+            'retry_at' => 'datetime',
+            'archive_unusable' => 'boolean',
             'size_bytes' => 'integer',
             'point_in_time' => 'datetime',
             'restored_to' => 'datetime',

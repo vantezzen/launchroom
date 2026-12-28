@@ -7,6 +7,9 @@ Scaling sets how many copies (replicas) of a service run, how much CPU and memor
 they run on. launchroom places the replicas and spreads them across servers when you have more than one, so one server
 going down leaves the rest serving. On every deploy it replaces them one at a time so your app keeps answering.
 
+launchroom doesn't change the number of replicas by itself. It [suggests one](#when-launchroom-suggests-another-replica)
+when a service is short of CPU, and you apply it. Before a planned peak, raise the number yourself.
+
 <Screenshot id="scaling" />
 
 ## The scaling page
@@ -26,8 +29,9 @@ check it.
 
 **Number of replicas** sets the number of copies, from 0 to 64. Requests to the service's domains are shared between the replicas.
 
-- **One replica**: a deploy or a server restart interrupts it briefly.
-- **Two or more**: deploys roll through them one at a time (below) and a server going down leaves the others serving.
+- **One replica**: a deploy doesn't interrupt an app without a volume. A server restart does.
+- **Two or more**: deploys roll through them one at a time (below). With replicas on several servers, one server going
+  down leaves the others serving.
 - **Zero**: the service is stopped. Nothing runs until you scale it up again.
 
 ### Before you add a second replica
@@ -40,6 +44,9 @@ would break:
 - A worker running `schedule:work`, which would run every scheduled task once per replica.
 - Next.js ISR and `revalidateTag` without a shared cache. A Next.js app built with launchroom's deployment adapter gets
   one in the same change instead ([Next.js](/docs/builds/frameworks/nextjs#more-than-one-replica)).
+
+Every replica opens its own database connections. PostgreSQL accepts 100 by default, so keep the number of replicas
+times the size of each app's connection pool below that, with room for workers and other services.
 
 ### When launchroom suggests another replica
 
@@ -112,6 +119,13 @@ new rules. See [Roles and placement](/docs/servers/roles-and-placement).
 
 ## Zero-downtime deploys
 
+A deploy doesn't interrupt an app without a volume, also with one replica: the new version starts next to the old one
+and takes over once it is healthy. An app with a volume, and every database, stops first and is offline until the new
+version is ready, usually for a few seconds.
+
+Both versions need memory for a moment. When the server only has room for one, the deploy stops and offers **Apply with
+a short gap**.
+
 A service with more than one replica is updated one replica at a time:
 
 1. One new replica starts next to the old ones.
@@ -132,8 +146,8 @@ failure threshold. On the default path `/`, any answer below 500 counts. A path 
 
 Two copies can't share one data directory, so databases and services with a volume always run **one replica**, pinned to
 the server that holds their data. The scaling page shows the other servers dimmed with "Its data lives on …". A deploy of
-a database or a service with a volume stops the old container before starting the new one, with a short interruption. For an app
-that handles two copies on its data, switch on **Two copies during a deploy** under **Settings → Deploy → Rollout**: the
+a database or a service with a volume stops the old container before starting the new one, so it is offline until the
+new one is ready, usually for a few seconds. For an app that handles two copies on its data, switch on **Two copies during a deploy** under **Settings → Deploy → Rollout**: the
 new container then starts next to the old one, and both use the volume for a moment.
 
 The exception is a volume on network storage. You can

@@ -21,7 +21,8 @@ use App\Support\S3\S3Location;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Edits a destination. Blank credentials keep the stored ones; a given
+ * Edits a destination. Blank credentials keep the stored ones, except at
+ * another endpoint (docs/09 R5); a given
  * repository password replaces the stored one (connecting an existing
  * repository). Moving the control-plane repository invalidates the
  * recovery kit (docs/14 §4).
@@ -36,12 +37,12 @@ final readonly class UpdateBackupDestination
 
     public function handle(BackupDestination $destination, BackupDestinationInput $input, User $user, AuditActor $actor): BackupDestination
     {
-        $endpoint = $this->guard->check($input->endpoint, $input->allowPrivateNetwork);
+        $endpoint = $this->guard->checkDestination($input->endpoint, $input->allowPrivateNetwork);
 
         // The private-network override is the instance owner's decision
         // (docs/09 R5): others may keep it only on the endpoint it was granted for.
         if ($input->allowPrivateNetwork && ! $user->is_instance_owner && (! $destination->allow_private_network || $destination->endpoint !== $endpoint)) {
-            throw DomainRuleViolation::on('allowPrivateNetwork', 'Only an instance owner can allow a destination on a private network (docs/09 R5).');
+            throw DomainRuleViolation::on('allowPrivateNetwork', 'Only an instance owner can allow a destination on a private network.');
         }
         $location = S3Location::parse($endpoint, $input->bucket, $input->region, $input->prefix);
         $region = $location->region;
@@ -57,6 +58,11 @@ final readonly class UpdateBackupDestination
             $privateNewlyAllowed = $input->allowPrivateNetwork && ! $destination->allow_private_network;
 
             $newKeys = $input->accessKeyId !== null && $input->accessKeyId !== '' && $input->secretAccessKey !== null && $input->secretAccessKey !== '';
+
+            if (! $newKeys && ! S3Location::sameServer($destination->endpoint, $endpoint)) {
+                throw DomainRuleViolation::on('secretAccessKey', 'Enter the access key and secret again for another endpoint.');
+            }
+
             $credentialsChanged = $newKeys || $input->repositoryPassword !== null;
 
             if ($credentialsChanged) {
