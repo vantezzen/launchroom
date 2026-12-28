@@ -6,7 +6,7 @@ import { cn } from '@/lib/cn';
 import { overviewVideo } from '@/lib/shared';
 
 /**
- * The landing page's 30 second overview: a button under the hero opens it in a
+ * The landing page's one minute overview: a button under the hero opens it in a
  * dialog. The player loads from youtube-nocookie.com only when the dialog
  * opens, so a page view contacts no Google server.
  */

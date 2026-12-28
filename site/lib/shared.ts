@@ -30,12 +30,12 @@ export const demoVideo: { src: string; poster?: string; title: string } | null =
     ? { src: demoVideoUrl, title: 'A server at home joins launchroom and takes its first build' }
     : null;
 
-/** The 30 second overview on YouTube: the button under the landing page's hero opens it. */
+/** The one minute overview on YouTube: the button under the landing page's hero opens it. */
 export const overviewVideo = {
-    id: 'AbxMD7d4I5U',
-    title: 'launchroom in 30 seconds',
+    id: 'cVQtflGI1pM',
+    title: 'launchroom in one minute',
     poster: '/video/overview.jpg',
-    length: '30 s',
+    length: '1 min',
 };
 
 /** The full walkthrough on YouTube: the landing page and the docs start page show it. */

@@ -33,8 +33,8 @@ launchroom is a self-hosted PaaS for your apps and databases, on one server or s
 </picture>
 
 <p align="center">
-  <a href="https://youtu.be/AbxMD7d4I5U"><img src=".github/assets/overview-video.jpg" alt="Watch launchroom in 30 seconds on YouTube" width="480"></a><br>
-  <a href="https://youtu.be/AbxMD7d4I5U">Watch launchroom in 30 seconds</a> or the <a href="https://youtu.be/73LkaA3ZYMk">20 minute walkthrough</a>
+  <a href="https://youtu.be/cVQtflGI1pM"><img src=".github/assets/overview-video.jpg" alt="Watch launchroom in one minute on YouTube" width="480"></a><br>
+  <a href="https://youtu.be/cVQtflGI1pM">Watch launchroom in one minute</a> or the <a href="https://youtu.be/73LkaA3ZYMk">20 minute walkthrough</a>
 </p>
 
 ## Highlights
