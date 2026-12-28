@@ -8,7 +8,7 @@ import { appName, siteUrl } from '@/lib/shared';
 
 const title = '234 million requests in 30 days on a €12 server';
 const summary =
-    'At vantezzen, we deploy dozens of projects with launchroom. Eight of them share this VPS. This is what runs there, how much traffic it gets and what launchroom does for it.';
+    'At vantezzen, I deploy dozens of projects with launchroom, with one server specifically for analytics. During a recent viral moment, it received 234 million requests in 30 days. This case study shows how launchroom handled it and how I kept it running.';
 const date = '2026-12-27';
 
 export const metadata: Metadata = {
@@ -69,19 +69,24 @@ export default function Page() {
 
                     <div className="prose mt-10 max-w-none text-[15.5px] leading-7">
                         <p>
-                            launchroom grew out of hosting our own projects. We used other tools for that before, and
-                            the parts that caused us trouble are the parts launchroom takes care of today. We use it
-                            every day ourselves, so when something in it breaks, we notice it first.
+                            launchroom grew out of hosting my own projects. I used other tools for that before, and the
+                            parts that caused me trouble there are the parts launchroom takes care of today. Important
+                            for me was, that launchroom can work great on multi-server setups, but still have amazing
+                            performance on just a single server, too.
                         </p>
 
                         <h2>The server</h2>
                         <p>
-                            All eight projects share one VPS 1000 G12 from netcup, which costs us €12 a month. It has 4
-                            cores and 8 GB of memory. There is no second server.
+                            I run eight different projects on one shared VPS 1000 G12 from netcup, which costs less than
+                            €12 a month. It has 4 cores and 8 GB of memory.
+                            <br />
+                            There is no second server, but it backs up to CloudFlare R2, so I can instantly deploy a new
+                            server from that if anything fails. For me, the analytics services don't need to be rock
+                            solid reliable - otherwise I'd add a second server here to improve availability.
                         </p>
 
                         <h2>What runs on it</h2>
-                        <p>Two of the projects receive almost all of the traffic:</p>
+                        <p>Most of the traffic comes from Umami Analytics and GlitchTip:</p>
                         <table>
                             <thead>
                                 <tr>
@@ -109,21 +114,24 @@ export default function Page() {
                             </tbody>
                         </table>
                         <p>
-                            Umami and GlitchTip are open source. Every page view on a site that uses our Umami is a
-                            request to this server, and so is every error an app reports to GlitchTip. These requests
-                            are small, but they arrive around the clock.
+                            Umami and GlitchTip are open source. Every page view on a site that uses our Umami also
+                            sends a request to the analytics server, and so does every error an app reports to
+                            GlitchTip. These requests are small, but they arrive around the clock.
+                            <br />
+                            The remaining projects running here are mostly some smaller, personal websites and tools.
                         </p>
 
                         <h2>The traffic</h2>
                         <p>
-                            Between 28 November and 27 December 2026 the server received 234 million requests. That is
-                            about 90 a second on average, and up to 13 million on a single day. In the 30 days before,
-                            it was about 740,000 requests in total.
+                            Start of December 2026, one of my sites went viral on TikTok. Between 28 November and 27
+                            December 2026 the server received 234 million requests. That is about 90 a second on
+                            average, and up to 13 million on a single day. In the 30 days before, it was about 740,000
+                            requests in total.
                         </p>
                         <p>
                             The jump has one cause: <a href="https://wrapped.vantezzen.io/">wrapped.vantezzen.io</a>{' '}
-                            went viral on TikTok in early December. The site counts its visits with our Umami, so its
-                            visitors reached this server as analytics requests.
+                            went viral on TikTok in early December, which uses this Umami and GlitchTip instance
+                            internally.
                         </p>
                     </div>
                     <ProductionTraffic className="my-8" />
@@ -131,19 +139,20 @@ export default function Page() {
                         <h2>How the server coped</h2>
                         <ul>
                             <li>
-                                <strong>CPU:</strong> mostly between 42% and 64%. On the busiest days, from 23 to 26
-                                December, it peaked above 90%.
+                                <strong>CPU:</strong> suprisingly idle, mostly between 42% and 64%. On the busiest days,
+                                from 23 to 26 December, it peaked above 90% because of a larger change I did in the
+                                database.
                             </li>
                             <li>
                                 <strong>Memory:</strong> about 60% in use.
                             </li>
                             <li>
-                                <strong>Disk:</strong> it filled up over the month, because Umami stores every visit. We
-                                moved the Umami database to a separate disk.
+                                <strong>Disk:</strong> it filled up over the month, because Umami stores every visit. I
+                                moved the Umami database to a separate disk using launchroom's Storage feature.
                             </li>
                         </ul>
 
-                        <h2>What launchroom does for these projects</h2>
+                        <h2>Hosting with launchroom</h2>
                         <p>
                             Every request passes through launchroom before it reaches a project. launchroom holds the
                             certificates, checks the request with its{' '}
@@ -151,17 +160,16 @@ export default function Page() {
                             app. In these 30 days the firewall blocked 67,000 requests.
                         </p>
                         <p>
-                            The numbers on this page come from the same place. launchroom counts requests where they
-                            enter the server, so its <Link href="/features/analytics">Analytics</Link> page covers every
-                            project without a tracking script in any of them.
+                            Thanks to launchroom's <Link href="/features/analytics">Analytics</Link> feature, I could
+                            always see exactly what being handled by the server currently.
                         </p>
 
-                        <h2>What one server means</h2>
+                        <h2>Availability</h2>
                         <p>
-                            If this server fails, all eight projects are offline until they run on another one. We
-                            accept that for our own projects. launchroom can{' '}
-                            <Link href="/docs/servers/replace-a-server">replace a server</Link> from its backups, and a
-                            shop that has to stay reachable can add{' '}
+                            If this server fails, all eight projects are offline until they run on another one. I accept
+                            that for these analytics services, since the main pages work without them too. launchroom
+                            can <Link href="/docs/servers/replace-a-server">replace a server</Link> from its backups,
+                            and a shop that has to stay reachable can add{' '}
                             <Link href="/docs/servers/high-availability-ingress">more servers</Link> later without
                             starting over.
                         </p>
