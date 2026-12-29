@@ -2270,6 +2270,11 @@
         "availableMb": {
           "type": "integer",
           "minimum": 0
+        },
+        "swapFreeMb": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "SwapFreeMB is the free swap (omitted without swap). The dashboard\ncounts part of it as room for new services (docs/02 §2.1)."
         }
       },
       "additionalProperties": false,

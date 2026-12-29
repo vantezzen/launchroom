@@ -140,6 +140,25 @@ test('a batch of exclusions is added in one step and respects the limit as a who
     expect($add->handle($this->instance, [new AddWafExclusionData(941100), new AddWafExclusionData(911100, '/v1')], $this->owner, $this->actor))->toHaveCount(1);
 });
 
+test('addresses whose content isn’t inspected reach only edges that know them (D190)', function (): void {
+    $add = resolve(AddWafExclusion::class);
+    $add->handle($this->instance, new AddWafExclusionData(path: '/api/*/envelope/', body: true), $this->owner, $this->actor);
+    $features = $this->server->refresh()->daemon_features ?? [];
+
+    $this->server->forceFill(['daemon_features' => [...$features, DaemonFeature::Waf->value, DaemonFeature::WafUninspectedBodies->value]])->save();
+    expect(wafRoutes($this->server)[0]['waf'])->toBe(['mode' => 'block', 'uninspectedBodies' => ['/api/*/envelope/']]);
+
+    $this->server->forceFill(['daemon_features' => [DaemonFeature::Waf->value]])->save();
+    expect(wafRoutes($this->server)[0]['waf'])->toBe(['mode' => 'block']);
+
+    for ($i = 1; $i < WafExclusion::MAX_BODIES; $i++) {
+        $add->handle($this->instance, new AddWafExclusionData(path: "/api/{$i}/", body: true), $this->owner, $this->actor);
+    }
+
+    expect(fn () => $add->handle($this->instance, new AddWafExclusionData(path: '/api/last/', body: true), $this->owner, $this->actor))
+        ->toThrow(DomainRuleViolation::class, 'at most 8 addresses');
+});
+
 test('edges without the waf feature get no firewall settings', function (): void {
     $this->server->forceFill(['daemon_features' => [DaemonFeature::Inventory->value]])->save();
 

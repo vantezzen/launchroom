@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Actions\Connections\CreateConnection;
 use App\Actions\Daemons\CompleteTask;
 use App\Actions\Daemons\LeaseTasks;
+use App\Actions\Deployments\AdvanceDeployment;
 use App\Actions\Deployments\DeployCommit;
 use App\Actions\Deployments\DeployEnvironment;
 use App\Actions\Deployments\RollbackDeployment;
@@ -38,6 +39,7 @@ use App\Enums\ServicePlanStatus;
 use App\Enums\TeamRole;
 use App\Enums\VariableType;
 use App\Exceptions\DomainRuleViolation;
+use App\Jobs\AdvanceDeploymentJob;
 use App\Models\DaemonTask;
 use App\Models\Deployment;
 use App\Models\Environment;
@@ -58,6 +60,7 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Validation\ValidationException;
 use Tests\Support\GitFixtures;
 use Tests\Support\Projects;
@@ -398,6 +401,25 @@ test('a push of a newer commit supersedes the build of the older one and cancels
         ->and($second?->commit_author)->toBe('ada')
         ->and($second?->refresh()->status)->toBe(DeploymentStatus::Building);
 });
+
+test('workers are advanced once the build of their app is saved, also when it failed', function (bool $succeeds): void {
+    [, $server, , $project, $production, , $app] = bfProject();
+    $worker = resolve(CreateService::class)->handle($project, CreateServiceData::from(['name' => 'queue', 'kind' => ServiceKind::Worker, 'parentServiceId' => $app->public_id]), null, AuditActor::system());
+    bfDeploy($production);
+    $task = bfLease($server)[0]->id;
+    $isWorker = static fn (AdvanceDeploymentJob $job): bool => $job->deploymentId === bfLatest($worker)->id;
+
+    // A job that runs before the app's image is saved finds nothing to do.
+    Queue::fake([AdvanceDeploymentJob::class]);
+    bfComplete($server, $task, $succeeds ? bfBuilt($app) : ['outcome' => 'failed', 'error' => 'npm run build failed']);
+    Queue::assertNotPushed(AdvanceDeploymentJob::class, $isWorker);
+
+    resolve(AdvanceDeployment::class)->handle(bfLatest($app)->id);
+    Queue::assertPushed(AdvanceDeploymentJob::class, $isWorker);
+    resolve(AdvanceDeployment::class)->handle(bfLatest($worker)->id);
+
+    expect(bfLatest($worker)->status)->toBe($succeeds ? DeploymentStatus::RollingOut : DeploymentStatus::Failed);
+})->with(['built' => true, 'failed' => false]);
 
 test('workers run the image of their parent app', function (): void {
     [, $server, , $project, $production, , $app] = bfProject();

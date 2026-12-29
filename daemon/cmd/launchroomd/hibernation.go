@@ -51,7 +51,7 @@ func (rt *daemonRuntime) setupHibernation(admin caddy.Admin) {
 	}
 }
 
-// procMemInfo reads MemAvailable and MemTotal from the host's /proc
+// procMemInfo reads the room for new processes and MemTotal from the host's /proc
 // (launchroomd shares the host's PID namespace).
 func procMemInfo() (availableMB, totalMB int64, ok bool) {
 	raw, err := os.ReadFile("/proc/meminfo")
@@ -62,7 +62,7 @@ func procMemInfo() (availableMB, totalMB int64, ok bool) {
 	if !ok || m.AvailableMB < 0 || m.TotalMB <= 0 {
 		return 0, 0, false
 	}
-	return m.AvailableMB, m.TotalMB, true
+	return m.RoomMB(), m.TotalMB, true
 }
 
 // hibernationFeatures announces "hibernation" while the running Caddy

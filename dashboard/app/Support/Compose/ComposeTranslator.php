@@ -1223,6 +1223,8 @@ final class ComposeTranslator
      * `x-launchroom.firewall.exceptions` (D137): web firewall exceptions the
      * template brings, `[{rules: [911100, …], path: /remote.php/}]`. Each
      * rule under the path becomes one exception like one added by hand;
+     * An entry `{body: true, path: …}` leaves the content of POST requests to
+     * one exact address uninspected (D190).
      * FirewallExceptionRules decides what a template may turn off.
      */
     private function firewall(ServiceDraft $draft, mixed $firewall): void
@@ -1231,7 +1233,7 @@ final class ComposeTranslator
         $entries = is_array($firewall) && array_keys($firewall) === ['exceptions'] ? $firewall['exceptions'] : null;
 
         if (! is_array($entries) || ! array_is_list($entries) || $entries === []) {
-            $draft->note(Note::Refused, 'firewall needs exceptions: a list of {rules, path}.', $base, $this->lines->line($base));
+            $draft->note(Note::Refused, 'firewall needs exceptions: a list of {rules, path} or {body, path}.', $base, $this->lines->line($base));
 
             return;
         }
@@ -1248,16 +1250,19 @@ final class ComposeTranslator
             $rules = is_array($entry) ? ($entry['rules'] ?? null) : null;
             $prefix = is_array($entry) ? ($entry['path'] ?? null) : null;
 
-            if (! is_array($entry) || array_diff(array_keys($entry), ['rules', 'path']) !== [] || ! is_array($rules) || ! array_is_list($rules) || $rules === [] || count($rules) > 8 || ! is_string($prefix)) {
-                $draft->note(Note::Refused, 'A firewall exception needs rules (a list of 1 to 8 rule ids) and a path.', $path, $line);
+            // `{body: true, path: /api/*/envelope/}` (D190): content that isn't inspected.
+            if (is_array($entry) && ($entry['body'] ?? null) === true && is_string($prefix) && array_diff(array_keys($entry), ['body', 'path']) === []) {
+                $rules = [null];
+            } elseif (! is_array($entry) || array_diff(array_keys($entry), ['rules', 'path']) !== [] || ! is_array($rules) || ! array_is_list($rules) || $rules === [] || count($rules) > 8 || ! is_string($prefix)) {
+                $draft->note(Note::Refused, 'A firewall exception needs a path and either rules (a list of 1 to 8 rule ids) or body: true.', $path, $line);
 
                 continue;
             }
 
             foreach ($rules as $rule) {
-                $error = is_int($rule) ? FirewallExceptionRules::error($rule, $prefix) : 'rules are numbers like 911100.';
+                $error = $rule === null || is_int($rule) ? FirewallExceptionRules::error($rule, $prefix) : 'rules are numbers like 911100.';
 
-                if ($error !== null || ! is_int($rule)) {
+                if ($error !== null || ($rule !== null && ! is_int($rule))) {
                     $draft->note(Note::Refused, ucfirst((string) $error), $path, $line);
 
                     continue;

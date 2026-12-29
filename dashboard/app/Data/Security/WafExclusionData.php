@@ -13,7 +13,8 @@ final class WafExclusionData extends Data
 {
     public function __construct(
         public string $id,
-        public int $rule,
+        /** Null: the content of POST requests to `path` isn't inspected (D190). */
+        public ?int $rule,
         public string $message,
         public ?string $path,
         public ?string $target,

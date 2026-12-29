@@ -99,9 +99,14 @@ test('firewall exceptions are refused outside the rules and paths a template may
     'dot segment' => ['{rules: [911100], path: /a/../b/}', 'must be a path prefix below /'],
     'double slash' => ['{rules: [911100], path: //dav/}', 'must be a path prefix below /'],
     'encoded path' => ['{rules: [911100], path: /d%61v/}', 'must be a path prefix below /'],
-    'no path' => ['{rules: [911100]}', 'needs rules'],
-    'a target' => ['{rules: [911100], path: /dav/, target: ARGS:q}', 'needs rules'],
-    'too many rules in one entry' => ['{rules: [911100, 920340, 920640, 921150, 920170, 920180, 920190, 920100, 920120], path: /dav/}', 'needs rules'],
+    'no path' => ['{rules: [911100]}', 'needs a path'],
+    'a target' => ['{rules: [911100], path: /dav/, target: ARGS:q}', 'needs a path'],
+    'too many rules in one entry' => ['{rules: [911100, 920340, 920640, 921150, 920170, 920180, 920190, 920100, 920120], path: /dav/}', 'needs a path'],
+    'rules and content' => ['{rules: [911100], body: true, path: /dav/}', 'needs a path'],
+    'content of the whole service' => ['{body: true, path: /}', 'must be exact'],
+    'content of every address' => ["{body: true, path: '/*/envelope/'}", 'must be exact'],
+    'content below a dot segment' => ['{body: true, path: /api/../login}', 'must be exact'],
+    'half a wildcard' => ["{body: true, path: '/api/v*/envelope/'}", 'must be exact'],
 ]);
 
 test('a database or worker can’t bring firewall exceptions, and a service brings at most 16', function (): void {
@@ -232,6 +237,15 @@ test('a managed database takes a CPU and memory size within the limits people ca
 
     expect(implode("\n", formatProblems($replicas)))->toContain('runs one replica')
         ->and(implode("\n", formatProblems($placement)))->toContain('deploy.placement is ignored');
+});
+
+test('a template can leave the content of one address uninspected (D190)', function (): void {
+    $services = str_replace('rules: [911100, 920340]', 'body: true', str_replace('/dav/', "'/api/*/envelope/'", FMT_FIREWALL));
+    expect(formatProblems($services))->toBe([]);
+    $web = formatService($services, 'web');
+
+    expect(array_map(static fn (BlueprintFirewallException $x): array => [$x->rule, $x->path], $web->firewallExceptions))->toBe([[null, '/api/*/envelope/']])
+        ->and(FirewallExceptionRules::summary($web->firewallExceptions))->toBe(['Doesn’t inspect the content of requests to /api/*/envelope/.']);
 });
 
 test('an update that changes firewall exceptions names them on their own', function (): void {

@@ -32,52 +32,57 @@ export function SmallServerHint({
     return (
         <section
             aria-labelledby="small-server-hint"
-            className="flex flex-col gap-4 rounded-xl border bg-card p-5 shadow-card sm:flex-row sm:items-start"
+            className="@container rounded-xl border bg-card p-5 shadow-card"
         >
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-lg border bg-background text-muted-foreground">
-                <Gauge aria-hidden="true" className="size-5" />
-            </span>
-            <div className="flex min-w-0 flex-1 flex-col gap-1">
-                <h2 id="small-server-hint" className="type-label">
-                    {hint.serverName} is small ({size(hint)})
-                </h2>
-                <p className="max-w-[65ch] type-small text-muted-foreground">
-                    Builds share CPU and memory with your apps, so a heavy build
-                    can slow them down or make them briefly unavailable. A
-                    separate build server avoids this, and a home machine or
-                    laptop works fine for it.
-                </p>
-                <div className="flex flex-wrap gap-x-4 gap-y-1 pt-1">
-                    <LearnMore
-                        className="type-small"
-                        href={docsUrl('servers/home-machines')}
-                    >
-                        Build on a home machine
-                    </LearnMore>
-                    <LearnMore
-                        className="type-small"
-                        href={docsUrl('servers/add-a-server')}
-                    >
-                        Add a server
-                    </LearnMore>
-                </div>
-            </div>
-            <div className="flex shrink-0 items-center gap-2">
-                <Form {...dismiss.form()} options={{ preserveScroll: true }}>
-                    {({ processing }) => (
-                        <Button
-                            type="submit"
-                            variant="ghost"
-                            size="sm"
-                            disabled={processing}
+            <div className="flex flex-col gap-4 @2xl:flex-row @2xl:items-start">
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-lg border bg-background text-muted-foreground">
+                    <Gauge aria-hidden="true" className="size-5" />
+                </span>
+                <div className="flex min-w-0 flex-1 flex-col gap-1">
+                    <h2 id="small-server-hint" className="type-label">
+                        {hint.serverName} is small ({size(hint)})
+                    </h2>
+                    <p className="max-w-[65ch] type-small text-muted-foreground">
+                        Builds share CPU and memory with your apps, so a heavy
+                        build can slow them down or make them briefly
+                        unavailable. A separate build server avoids this, and a
+                        home machine or laptop works fine for it.
+                    </p>
+                    <div className="flex flex-wrap gap-x-4 gap-y-1 pt-1">
+                        <LearnMore
+                            className="type-small"
+                            href={docsUrl('servers/home-machines')}
                         >
-                            Dismiss
-                        </Button>
-                    )}
-                </Form>
-                <Button asChild variant="outline" size="sm">
-                    <Link href={addServer()}>Add a build server</Link>
-                </Button>
+                            Build on a home machine
+                        </LearnMore>
+                        <LearnMore
+                            className="type-small"
+                            href={docsUrl('servers/add-a-server')}
+                        >
+                            Add a server
+                        </LearnMore>
+                    </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                    <Form
+                        {...dismiss.form()}
+                        options={{ preserveScroll: true }}
+                    >
+                        {({ processing }) => (
+                            <Button
+                                type="submit"
+                                variant="ghost"
+                                size="sm"
+                                disabled={processing}
+                            >
+                                Dismiss
+                            </Button>
+                        )}
+                    </Form>
+                    <Button asChild variant="outline" size="sm">
+                        <Link href={addServer()}>Add a build server</Link>
+                    </Button>
+                </div>
             </div>
         </section>
     );

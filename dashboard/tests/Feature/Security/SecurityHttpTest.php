@@ -134,6 +134,21 @@ test('the service firewall: members read, developers change it', function (): vo
     $this->actingAs($this->developer)->deleteJson("{$this->base}/firewall/exclusions/{$exclusion->public_id}")->assertNoContent();
 });
 
+test('the content of requests to one address can be left uninspected', function (): void {
+    $url = "{$this->base}/firewall/exclusions";
+
+    foreach ([['body' => true], ['body' => true, 'path' => '/'], ['body' => true, 'path' => '/*/x'], ['body' => true, 'path' => '/api/*/envelope/', 'rule' => 942100], ['path' => '/api/search'], ['rule' => 942100, 'path' => '/api/*/x']] as $refused) {
+        $this->actingAs($this->developer)->postJson($url, $refused)->assertUnprocessable();
+    }
+
+    $this->actingAs($this->viewer)->postJson($url, ['body' => true, 'path' => '/api/*/envelope/'])->assertForbidden();
+    $this->actingAs($this->developer)->postJson($url, ['body' => true, 'path' => '/api/*/envelope/'])->assertCreated();
+    $this->actingAs($this->developer)->postJson($url, ['body' => true, 'path' => '/api/*/envelope/'])->assertUnprocessable();
+
+    expect($this->actingAs($this->viewer)->getJson("{$this->base}/firewall")->json('exclusions.0'))
+        ->toMatchArray(['rule' => null, 'path' => '/api/*/envelope/', 'message' => 'Request content isn’t inspected']);
+});
+
 test('allow requests like this adds an exception for every rule that scored, all or none', function (): void {
     $allow = "{$this->base}/firewall/exclusions/allow";
     $both = ['exclusions' => [['rule' => 911100, 'path' => '/v1/orders'], ['rule' => 920420, 'path' => '/v1/orders']]];

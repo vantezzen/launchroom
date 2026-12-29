@@ -13,6 +13,12 @@ license: MIT
 repositories:
     - https://github.com/go-gitea/gitea
     - https://gitea.com/gitea/gitea
+firstStep:
+    title: Create the first account
+    text: It becomes the administrator. Until it exists, anyone with the address can register it.
+    open: /user/sign_up
+notes:
+    - Sign-up stays open after the first account. Set GITEA__service__DISABLE_REGISTRATION to true to close it.
 inputs:
     - id: domain
       label: Domain
@@ -45,6 +51,12 @@ services:
             releases: https://github.com/go-gitea/gitea/releases
             name: Gitea
             logo: gitea
+            # Repositories show files like package.json and .gitignore under
+            # any path; the firewall refuses such names in addresses.
+            firewall:
+                exceptions:
+                    - rules: [930130]
+                      path: /
             domain: ${input.domain}
     db:
         x-launchroom:

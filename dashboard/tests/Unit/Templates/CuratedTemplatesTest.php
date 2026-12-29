@@ -188,6 +188,18 @@ test('Nextcloud brings the two WebDAV firewall exceptions under /remote.php/ (D1
     ]);
 });
 
+test('Gitea turns off the rule against file names in addresses, for package.json in a repository (D188)', function (): void {
+    $gitea = curatedBlueprint('gitea')->service('gitea');
+
+    expect(array_map(static fn (BlueprintFirewallException $x): array => [$x->rule, $x->path], $gitea->firewallExceptions))->toBe([[930130, '/']]);
+});
+
+test('GlitchTip leaves only the content of error reports uninspected (D190)', function (): void {
+    $glitchtip = curatedBlueprint('glitchtip')->service('glitchtip');
+
+    expect(array_map(static fn (BlueprintFirewallException $x): array => [$x->rule, $x->path], $glitchtip->firewallExceptions))->toBe([[null, '/api/*/envelope/']]);
+});
+
 test('Langfuse sizes its ClickHouse and Plausible gets more than the default (D137)', function (): void {
     $events = curatedBlueprint('langfuse', ['email' => 'admin@example.com'])->service('events');
     $plausible = curatedBlueprint('plausible')->service('events');

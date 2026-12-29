@@ -427,6 +427,13 @@ func (s *storageEnv) restart(t *testing.T) {
 		s.recon.StopWatchers()
 		s.stop()
 	}
+	// With its own engine, which remembers no containers (docker.known).
+	engine, err := docker.NewEngine(docker.EngineOptions{Host: engineHost, ServerID: string(s.serverID), UserAgent: "launchroom-itest"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = engine.Close() })
+	s.engine = engine
 	s.daemonParts = newDaemonParts(t.Context(), s.engine, s.key, s.c, slog.LevelInfo)
 	s.rec = s.recon
 	ctx, cancel := context.WithCancel(context.Background())
@@ -1341,7 +1348,12 @@ func TestStorageVolumeBackup(t *testing.T) {
 		if err := os.MkdirAll(folder, 0o755); err != nil { //nolint:gosec // a volume folder
 			t.Fatal(err)
 		}
-		if err := unix.Mount("/dev/"+d.name, folder, "ext4", 0, ""); err != nil {
+		err := unix.Mount("/dev/"+d.name, folder, "ext4", 0, "")
+		for i := 0; i < 20 && errors.Is(err, unix.EBUSY); i++ { // launchroomd looks at the disk read-only
+			time.Sleep(250 * time.Millisecond)
+			err = unix.Mount("/dev/"+d.name, folder, "ext4", 0, "")
+		}
+		if err != nil {
 			t.Fatal(err)
 		}
 		defer func() { _ = unix.Unmount(folder, 0) }()

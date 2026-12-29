@@ -66,6 +66,9 @@ type Options struct {
 	AllowPrivateGit []netip.Prefix
 	// Slots are the build slots (shared with builds, D59); nil = none.
 	Slots chan struct{}
+	// Preempt receives when a build waits for a slot (build.HandlerOptions):
+	// the scan stops, lets the build go first and starts again.
+	Preempt chan struct{}
 	// Isolate makes sure the build network's restrictions are in place.
 	Isolate func(ctx context.Context) error
 	// Forget drops cached registry tokens of a finished task.
@@ -98,21 +101,84 @@ func Handler(o Options) tasks.Handler {
 				}
 			}
 		}
-		if o.Slots != nil {
-			select {
-			case o.Slots <- struct{}{}:
-				defer func() { <-o.Slots }()
-			case <-ctx.Done():
-				return state.TaskResults{}, ctx.Err()
-			}
-		}
-		res, err := Run(ctx, o, t.ID, spec, token, key)
+		var res *state.InventoryResult
+		err := inSlot(ctx, o.Slots, o.Preempt, func(ctx context.Context) error {
+			var err error
+			res, err = Run(ctx, o, t.ID, spec, token, key)
+			return err
+		})
 		if err != nil {
 			// Clone credentials never reach an error message.
 			return state.TaskResults{}, errors.New(secret.NewMasker(token.Reveal(), key.Reveal()).Mask(err.Error()))
 		}
 		return state.TaskResults{Inventory: res}, nil
 	}
+}
+
+// maxYields bounds how often one scan makes way for builds, so a server that
+// builds all the time still gets its packages read.
+const maxYields = 3
+
+// settle is how long a scan that gave way waits after the build: the new
+// version starts and passes its health check in that time.
+const settle = 90 * time.Second
+
+var errYield = errors.New("a build needs the slot")
+
+// inSlot runs f in a build slot. A build that waits for the slot stops f,
+// which runs again once a slot is free; after maxYields f runs to its end.
+func inSlot(ctx context.Context, slots, preempt chan struct{}, f func(context.Context) error) error {
+	if slots == nil {
+		return f(ctx)
+	}
+	take := func() error {
+		select {
+		case slots <- struct{}{}:
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	for yields := 0; ; yields++ {
+		if err := take(); err != nil {
+			return err
+		}
+		if yields >= maxYields {
+			preempt = nil
+		}
+		yielded, err := runUntil(ctx, preempt, f)
+		<-slots
+		if !yielded {
+			return err
+		}
+		// A free slot means that the build is done.
+		if err := take(); err != nil {
+			return err
+		}
+		<-slots
+		select {
+		case <-time.After(settle):
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+}
+
+// runUntil runs f and cancels it when stop receives. yielded is true when f
+// failed because of that; a result finished in the meantime counts.
+func runUntil(ctx context.Context, stop <-chan struct{}, f func(context.Context) error) (yielded bool, err error) {
+	fctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	done := make(chan error, 1)
+	go func() { done <- f(fctx) }()
+	select {
+	case err = <-done:
+		return false, err
+	case <-stop:
+		cancel(errYield)
+		err = <-done
+	}
+	return err != nil && ctx.Err() == nil, err
 }
 
 // Run inventories one image.
@@ -163,6 +229,12 @@ func Run(ctx context.Context, o Options, task state.TaskID, spec *state.Inventor
 		return nil, err
 	}
 	res.Dropped = dropped
+	if usesNext(comps, src) {
+		// Into the same folder: the exporter adds files and keeps others.
+		if err := exportNext(ctx, o, task, spec, out); err != nil {
+			return nil, err
+		}
+	}
 	if img, err := root.OpenRoot("image"); err == nil {
 		for _, p := range []string{"etc/os-release", "usr/lib/os-release"} {
 			if b, err := readSmall(img, p, 64<<10); err == nil {
@@ -214,25 +286,19 @@ func analyzeSource(ctx context.Context, o Options, src *state.InventorySource, d
 	return analyze(root, appRel)
 }
 
-// scan runs one BuildKit solve built from LLB (no Dockerfile, no frontend):
-// the SBOM scanner with the image mounted read-only and no network, plus a
-// copy of the image's os-release and Next.js output; everything exported
-// to out with the local exporter.
+// usesNext reports whether the image or its source has the "next" package.
+func usesNext(comps []scanned, src *sourceFacts) bool {
+	return slices.ContainsFunc(comps, func(c scanned) bool { return c.eco == state.EcosystemNpm && c.name == "next" }) ||
+		src != nil && src.npm != nil && src.npm.direct["next"]
+}
+
+// scan runs the SBOM scanner with the image mounted read-only and no
+// network, and exports its output plus the image's os-release to out.
 func scan(ctx context.Context, o Options, task state.TaskID, spec *state.InventorySpec, out string) error {
-	ref, err := buildkitRef(o, spec.Image)
+	img, err := imageState(o, spec)
 	if err != nil {
 		return err
 	}
-	p, err := platforms.Parse(string(spec.Platform))
-	if err != nil {
-		return fmt.Errorf("platform %s: %w", spec.Platform, err)
-	}
-	if o.Isolate != nil {
-		if err := o.Isolate(ctx); err != nil {
-			return err
-		}
-	}
-	img := llb.Image(ref, llb.Platform(p), llb.WithCustomName("Pulling the image"))
 	scanner := llb.Image(build.SBOMGenerator, llb.Platform(platforms.Normalize(platforms.DefaultSpec())), llb.WithCustomName("Pulling the SBOM scanner"))
 	run := scanner.Run(
 		llb.Args([]string{"/bin/syft-scanner"}),
@@ -247,12 +313,51 @@ func scan(ctx context.Context, o Options, task state.TaskID, spec *state.Invento
 	run.AddMount(scanSource, img, llb.Readonly)
 	sbom := run.AddMount(scanDir, llb.Scratch())
 	files := llb.Scratch().
-		File(llb.Copy(sbom, "/", "/sbom/", &llb.CopyInfo{CopyDirContentsOnly: true, CreateDestPath: true})).
-		File(llb.Copy(img, "/", "/image/", &llb.CopyInfo{
-			CopyDirContentsOnly: true, CreateDestPath: true, AllowEmptyWildcard: true,
-			IncludePatterns: []string{"etc/os-release", "usr/lib/os-release", "**/.next/server/**/*.js", "**/.next/static/chunks/**/*.js"},
-			ExcludePatterns: []string{"proc", "sys", "dev", "**/node_modules"},
-		}), llb.WithCustomName("Reading the image's release and Next.js output"))
+		File(llb.Copy(sbom, "/", "/sbom/", &llb.CopyInfo{CopyDirContentsOnly: true, CreateDestPath: true}))
+	// The wildcard lets a missing file pass. Include patterns would do that
+	// too, but with them BuildKit reads every file of the image first.
+	// From the first folder on: a small image may not have it either.
+	for _, f := range [][2]string{{"/et[c]/os-releas[e]", "/image/etc/"}, {"/us[r]/li[b]/os-releas[e]", "/image/usr/lib/"}} {
+		files = files.File(llb.Copy(img, f[0], f[1], &llb.CopyInfo{CreateDestPath: true, AllowWildcard: true, AllowEmptyWildcard: true}),
+			llb.WithCustomName("Reading the image's release"))
+	}
+	return export(ctx, o, task, spec, files, out)
+}
+
+// exportNext adds the Next.js output of the image to out (probeNext).
+func exportNext(ctx context.Context, o Options, task state.TaskID, spec *state.InventorySpec, out string) error {
+	img, err := imageState(o, spec)
+	if err != nil {
+		return err
+	}
+	files := llb.Scratch().File(llb.Copy(img, "/", "/image/", &llb.CopyInfo{
+		CopyDirContentsOnly: true, CreateDestPath: true, AllowEmptyWildcard: true,
+		IncludePatterns: []string{"**/.next/server/**/*.js", "**/.next/static/chunks/**/*.js"},
+		ExcludePatterns: []string{"proc", "sys", "dev", "**/node_modules"},
+	}), llb.WithCustomName("Reading the image's Next.js output"))
+	return export(ctx, o, task, spec, files, out)
+}
+
+func imageState(o Options, spec *state.InventorySpec) (llb.State, error) {
+	ref, err := buildkitRef(o, spec.Image)
+	if err != nil {
+		return llb.State{}, err
+	}
+	p, err := platforms.Parse(string(spec.Platform))
+	if err != nil {
+		return llb.State{}, fmt.Errorf("platform %s: %w", spec.Platform, err)
+	}
+	return llb.Image(ref, llb.Platform(p), llb.WithCustomName("Pulling the image")), nil
+}
+
+// export solves files, built from LLB (no Dockerfile, no frontend), and
+// writes them to out with the local exporter.
+func export(ctx context.Context, o Options, task state.TaskID, spec *state.InventorySpec, files llb.State, out string) error {
+	if o.Isolate != nil {
+		if err := o.Isolate(ctx); err != nil {
+			return err
+		}
+	}
 	def, err := files.Marshal(ctx, llb.Platform(platforms.Normalize(platforms.DefaultSpec())))
 	if err != nil {
 		return err

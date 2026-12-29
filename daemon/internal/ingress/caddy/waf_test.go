@@ -119,11 +119,15 @@ func TestRenderWafGolden(t *testing.T) {
 		"SecRuleEngine On\n",
 		"SecAuditLog http://127.0.0.1:2023/waf\n",
 		"SecAuditLogParts AKZ\n",
-		`SecRule REQUEST_HEADERS:X-Lr-Waf-Route "@streq rt_01J9Z8X7W6V5T4S3R2Q1P0N9N9" "id:10007,phase:1,pass,nolog,chain"` + "\n" +
+		`SecRule REQUEST_HEADERS:X-Lr-Waf-Route "@streq rt_01J9Z8X7W6V5T4S3R2Q1P0N9N9" "id:10010,phase:1,pass,nolog,chain"` + "\n" +
 			`  SecRule REQUEST_FILENAME "@beginsWith /api/search" "ctl:ruleRemoveTargetById=942100;ARGS:q"` + "\n",
-		`SecRule REQUEST_HEADERS:X-Lr-Waf-Route "@streq rt_01J9Z8X7W6V5T4S3R2Q1P0N9N9" "id:10008,phase:1,pass,nolog,ctl:ruleRemoveById=920350"` + "\n",
-		`SecRule REQUEST_HEADERS:X-Lr-Waf-Route "@streq rt_01J9Z8X7W6V5T4S3R2Q1P0N9NA" "id:10009,phase:1,pass,nolog,ctl:ruleEngine=DetectionOnly"` + "\n",
-		`SecRule REQUEST_HEADERS:X-Lr-Waf-Route "@streq rt_01J9Z8X7W6V5T4S3R2Q1P0N9NA" "id:10010,phase:1,pass,nolog,ctl:requestBodyLimit=131072"` + "\n",
+		`SecRule REQUEST_HEADERS:X-Lr-Waf-Route "@streq rt_01J9Z8X7W6V5T4S3R2Q1P0N9N9" "id:10011,phase:1,pass,nolog,ctl:ruleRemoveById=920350"` + "\n",
+		// The POST bodies of one address, for this route only (D190).
+		`SecRule REQUEST_HEADERS:X-Lr-Waf-Route "@streq rt_01J9Z8X7W6V5T4S3R2Q1P0N9N9" "id:10012,phase:1,pass,nolog,chain"` + "\n" +
+			`  SecRule REQUEST_FILENAME "@rx ^/api/[A-Za-z0-9_~-][A-Za-z0-9._~-]*/envelope/$" "t:none,chain"` + "\n" +
+			`  SecRule REQUEST_METHOD "@streq POST" "t:none,ctl:requestBodyProcessor=RAW,`,
+		`SecRule REQUEST_HEADERS:X-Lr-Waf-Route "@streq rt_01J9Z8X7W6V5T4S3R2Q1P0N9NA" "id:10013,phase:1,pass,nolog,ctl:ruleEngine=DetectionOnly"` + "\n",
+		`SecRule REQUEST_HEADERS:X-Lr-Waf-Route "@streq rt_01J9Z8X7W6V5T4S3R2Q1P0N9NA" "id:10014,phase:1,pass,nolog,ctl:requestBodyLimit=131072"` + "\n",
 		"SecRequestBodyLimit 1048576\n",
 		"SecArgumentsLimit 256\n",
 		`SecAction "id:10002,phase:1,pass,nolog,ctl:requestBodyLimit=32768"` + "\n",
@@ -141,7 +145,11 @@ func TestRenderWafGolden(t *testing.T) {
 			`  SecRule REQUEST_HEADERS:Content-Type "@rx ` + wafBinaryContentType + `" "t:none,t:lowercase,ctl:requestBodyProcessor=RAW,ctl:ruleRemoveById=920420"` + "\n",
 		`SecRule REQUEST_METHOD "@streq PUT" "id:10006,phase:1,pass,nolog,chain"` + "\n" +
 			`  SecRule &REQUEST_HEADERS:Content-Type "@eq 0" "ctl:requestBodyProcessor=RAW,ctl:ruleRemoveById=920340,ctl:ruleRemoveById=920640"` + "\n",
-		`SecRule REQUEST_HEADERS:X-Lr-Waf-Route "@streq rt_01J9Z8X7W6V5T4S3R2Q1P0N9NA" "id:10011,phase:1,pass,nolog,setvar:tx.blocking_paranoia_level=2"` + "\n",
+		// JSON under another name is inspected like application/json; git may
+		// compress its fetch requests.
+		`  SecRule REQUEST_HEADERS:Content-Type "@rx ` + wafJSONContentType + `" "t:none,t:lowercase,ctl:requestBodyProcessor=JSON,ctl:ruleRemoveById=920420"` + "\n",
+		`"t:none,t:lowercase,ctl:ruleRemoveTargetById=920450;REQUEST_HEADERS_NAMES:content-encoding"` + "\n",
+		`SecRule REQUEST_HEADERS:X-Lr-Waf-Route "@streq rt_01J9Z8X7W6V5T4S3R2Q1P0N9NA" "id:10015,phase:1,pass,nolog,setvar:tx.blocking_paranoia_level=2"` + "\n",
 	} {
 		if !strings.Contains(dirs, want) {
 			t.Errorf("directives lack %q:\n%s", want, dirs)
@@ -182,6 +190,7 @@ func TestWafBinaryContentType(t *testing.T) {
 		"application/x-7z-compressed", "application/vnd.rar", "application/zstd", "application/msword",
 		"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 		"application/vnd.oasis.opendocument.text", "image/png;name=a.png",
+		"application/x-git-upload-pack-request", "application/x-git-receive-pack-request",
 	} {
 		if !re.MatchString(ct) {
 			t.Errorf("%q is binary", ct)
@@ -191,7 +200,7 @@ func TestWafBinaryContentType(t *testing.T) {
 		"", "application/x-www-form-urlencoded", "multipart/form-data; boundary=x", "application/json",
 		"application/xml", "text/xml", "text/plain", "text/html", "image/svg+xml", "image/svg+xml; charset=utf-8",
 		"application/pdfx", "application/zip+json", "image/", "application/vnd.ms-excel.addin.macroenabled.12+xml",
-		"xapplication/pdf", "application/javascript",
+		"xapplication/pdf", "application/javascript", "application/x-git-receive-pack-requests",
 	} {
 		if re.MatchString(ct) {
 			t.Errorf("%q is not binary", ct)
@@ -290,6 +299,7 @@ func TestWafDirectivesRefuseInvalidValues(t *testing.T) {
 		"init rule":        base(state.RouteWaf{Mode: state.WafModeBlock, Exclusions: []state.WafExclusion{{Rule: 901100}}}),
 		"directive path":   base(state.RouteWaf{Mode: state.WafModeBlock, Exclusions: []state.WafExclusion{{Rule: 942100, Path: "/x\" \"id:1,phase:1,deny"}}}),
 		"directive target": base(state.RouteWaf{Mode: state.WafModeBlock, Exclusions: []state.WafExclusion{{Rule: 942100, Target: "ARGS:q\nInclude /etc/passwd"}}}),
+		"directive body":   base(state.RouteWaf{Mode: state.WafModeBlock, UninspectedBodies: []state.WafBodyPath{"/x\" \"id:1"}}),
 		"mode":             base(state.RouteWaf{Mode: "deny"}),
 		"paranoia":         base(state.RouteWaf{Mode: state.WafModeBlock, Paranoia: 4}),
 		"body limit":       base(state.RouteWaf{Mode: state.WafModeBlock, InspectBodyKiB: 64}),
@@ -574,5 +584,57 @@ func TestManagerWafRefusalNotRetried(t *testing.T) {
 	}
 	if len(admin.loads) != 2 || admin.loads[0] != nil {
 		t.Fatalf("loads %d: the refused config was tried again", len(admin.loads))
+	}
+}
+
+// TestWafJSONContentType: types that end in +json are parsed as JSON.
+func TestWafJSONContentType(t *testing.T) {
+	re := regexp.MustCompile(wafJSONContentType)
+	for ct, want := range map[string]bool{
+		"application/vnd.api+json": true, "application/activity+json; charset=utf-8": true,
+		"application/vnd.git-lfs+json": true, "application/vnd.oci.image.manifest.v1+json": true,
+		"application/json": false, "application/+json": false, "text/x+json": false,
+		"application/vnd.api+jsonx": false, "application/vnd.api+json,text/html": false,
+	} {
+		if re.MatchString(ct) != want {
+			t.Errorf("%q: json = %v", ct, !want)
+		}
+	}
+}
+
+// TestWafGitPath: only git's own addresses below name.git/ skip the rule
+// against published .git folders.
+func TestWafGitPath(t *testing.T) {
+	re := regexp.MustCompile(wafGitPath)
+	oid := strings.Repeat("ab", 32)
+	for path, want := range map[string]bool{
+		"/lab/app.git/info/refs": true, "/app.git/git-upload-pack": true, "/a/b/c.d/app.git/git-receive-pack": true,
+		"/lab/app.git/info/lfs/objects/batch": true, "/lab/app.git/info/lfs/objects/" + oid + "/12": true,
+		"/lab/app.git/info/lfs/locks/verify": true,
+		"/.git/info/refs":                    false, "/.git/config": false, "/app/.git/info/refs": false, "/app.git/config": false,
+		"/app.git/HEAD": false, "/../app.git/info/refs": false, "/app.git/info/lfs/../../config": false,
+		"/app.git/.git/info/refs": false, "/a/%2e%2e/app.git/info/refs": false, "//app.git/info/refs": false,
+	} {
+		if re.MatchString(path) != want {
+			t.Errorf("%q: git = %v", path, !want)
+		}
+	}
+}
+
+func TestWafBodyPath(t *testing.T) {
+	re := regexp.MustCompile(wafBodyPathRegexp("/api/*/envelope/"))
+	for path, want := range map[string]bool{
+		"/api/1/envelope/": true, "/api/my-app/envelope/": true,
+		"/api/1/envelope": false, "/api/1/2/envelope/": false, "/api//envelope/": false, "/api/1/envelope/x": false,
+		"/x/api/1/envelope/": false, "/api/../envelope/": false, "/api/a%2Fb/envelope/": false,
+	} {
+		if got := re.MatchString(path); got != want {
+			t.Errorf("%s: %v (want %v)", path, got, want)
+		}
+	}
+	for _, p := range []state.WafBodyPath{"/", "/*", "/*/envelope/", "/api/**/x", "/api/1*/x", "/api/../x", "/api//x", "api/x", "/api/.git/x"} {
+		if p.Validate() == nil {
+			t.Errorf("%q accepted", p)
+		}
 	}
 }

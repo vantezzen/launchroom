@@ -263,6 +263,14 @@ func TestClassifyAndHints(t *testing.T) {
 	if n.Class != state.FailureTransient || !n.Retryable() {
 		t.Fatalf("transient %+v", n)
 	}
+	gone := classifySolve(errors.New("failed to solve: frontend grpc server closed unexpectedly"), "build", "")
+	if gone.Class != state.FailureTransient || !reFrontendGone.MatchString(gone.Err.Error()) {
+		t.Fatalf("a stopped frontend is not the app's fault: %+v", gone)
+	}
+	lost := classifySolve(errors.New("failed to receive status: rpc error: code = Unavailable desc = error reading from server: EOF"), "build", "")
+	if lost.Class != state.FailureTransient || !lost.Retryable() {
+		t.Fatalf("a lost connection to BuildKit is not the app's fault: %+v", lost)
+	}
 	f := (&Error{Class: state.FailurePlan, Step: strings.Repeat("x", 300), Err: errors.New("x")}).Failure()
 	if len(f.Step) != 128 || f.Retryable {
 		t.Fatalf("failure %+v", f)
@@ -277,7 +285,7 @@ func TestApplyPatchBuildFilesAndDeployOnly(t *testing.T) {
 	p := rpplan.NewBuildPlan()
 	p.Steps = []rpplan.Step{
 		{Name: "install", Commands: []rpplan.Command{rpplan.NewExecCommand("npm ci")}},
-		{Name: "build", Commands: []rpplan.Command{rpplan.NewExecCommand("npm run build")}},
+		{Name: "build", Inputs: []rpplan.Layer{rpplan.NewStepLayer("install")}, Commands: []rpplan.Command{rpplan.NewExecCommand("npm run build")}},
 	}
 	p.Deploy.Inputs = []rpplan.Layer{
 		{Step: "packages:mise", Filter: rpplan.Filter{Include: []string{"/mise/shims"}}},
@@ -296,10 +304,10 @@ func TestApplyPatchBuildFilesAndDeployOnly(t *testing.T) {
 	f0, ok0 := cmds[0].(rpplan.FileCommand)
 	f1, ok1 := cmds[1].(rpplan.FileCommand)
 	if !ok0 || !ok1 || f0.Path != "/opt/lr/a.js" || f1.Path != "/opt/lr/b.js" || p.Steps[1].Assets[f1.Name] != big {
-		t.Fatalf("files must be written first, sorted: %#v", cmds)
+		t.Fatalf("files must be written sorted, in their own step: %#v", cmds)
 	}
-	if _, ok := cmds[2].(rpplan.ExecCommand); !ok {
-		t.Fatalf("npm run build must follow the files: %#v", cmds)
+	if p.Steps[2].Name != "build" || len(p.Steps[2].Commands) != 1 || p.Steps[2].Inputs[1].Step != buildFilesStep {
+		t.Fatalf("the build must take the files over: %+v", p.Steps[2])
 	}
 	if len(p.Deploy.Inputs) != 2 || p.Deploy.Inputs[0].Step != "packages:mise" || p.Deploy.Inputs[1].Step != "build" ||
 		!slices.Equal(p.Deploy.Inputs[1].Include, []string{".next/standalone"}) || len(p.Deploy.Inputs[1].Exclude) != 0 {

@@ -10,6 +10,7 @@ use App\Data\Servers\ServerData;
 use App\Data\Servers\SmallServerHintData;
 use App\Data\SitePreviews\SitePreviewData;
 use App\Data\Updates\UpdatePreferencesData;
+use App\Enums\Git\GitProviderKind;
 use App\Enums\Instance\OnboardingScope;
 use Spatie\LaravelData\Data;
 
@@ -47,6 +48,9 @@ final class OnboardingData extends Data
         /** First connected GitHub account ("acme") and its granted repositories. */
         public ?string $githubAccount = null,
         public int $githubRepositories = 0,
+        /** A connected GitLab or Gitea account, when no GitHub account is. */
+        public ?string $gitConnection = null,
+        public ?GitProviderKind $gitProvider = null,
         /** May create the GitHub App inline (team owner/admin). */
         public bool $canConnectGitHub = false,
         /** Two-factor is off and the user hasn't said "Not now" (D33: recommended, never required). */

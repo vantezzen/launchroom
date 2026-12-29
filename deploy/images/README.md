@@ -36,6 +36,11 @@ Targets:
   `entrypoint.sh` waits for the database (`LR_DB_WAIT_TIMEOUT`, default 60 s),
   runs `migrate --force --isolated` (web only by default; `LR_RUN_MIGRATIONS=auto|true|false`),
   warms the config/route/view/event caches (`artisan optimize`), then execs the command.
+  Roles that don't migrate wait in `wait-for-db.php` until no migration is pending.
+  The structures of the Data classes are cached while the image is built
+  (`DATA_STRUCTURES_STORE=data-structures`, files in `bootstrap/cache/data`), not at start. The 111 MB of PHP signatures in
+  `jetbrains/phpstorm-stubs` are left out: only the TypeScript generator, which
+  runs in development, reads them.
   The image healthcheck probes `GET /up` on :8000; worker services should
   disable or replace it in their compose definition.
 
@@ -74,6 +79,8 @@ The build context is `deploy/images/caddy`:
 ```bash
 docker buildx build --platform linux/amd64,linux/arm64 -t ghcr.io/vantezzen/launchroom-caddy:<version> deploy/images/caddy
 ```
+
+`caddy/patches/` holds launchroom's changes to Caddy itself (D189, docs/05 §4): `config-load-keeps-connections.patch` keeps the listening socket and the connections without a request over a config load. The build applies the patches to the pinned version, runs their tests and fails when one doesn't fit, so check them with every Caddy update. `caddy version` then prints `v2.11.7 => /src/caddy@(devel)`.
 
 Base images (`caddy:2.11.7-builder`, `caddy:2.11.7`) and module versions are pinned in the Dockerfile; the build fails if a module is missing. The request trace module is the Go module in `caddy/lrtrace` (its own `go.mod`, pinned to the same Caddy and Coraza versions), built in with `xcaddy --with …/lrtrace=/src/lrtrace`; the hibernation module `caddy/lrwake`, the rate limit module `caddy/lrratelimit` and the bot check module `caddy/lrbotcheck` likewise (same Caddy pin, `make test-caddy-module` and `make lint-caddy-module` run all four). Its tests (format vectors in `protocol/fixtures/v1/trace`, the handler, the selection policy and the Coraza action) run in the pinned Go image with `deploy/images/caddy/lrtrace` and `protocol/` mounted: `go test -race ./...` from the module directory; `LR_TRACE_FIXTURES_UPDATE=1` rewrites the fixture headers. launchroomd only runs a Caddy image whose digest it knows (docs/09 R31), so **every release pins the multi-arch index digest twice, from the same build** (`.github/workflows/release.yml`, nothing to edit by hand):
 

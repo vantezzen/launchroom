@@ -30,10 +30,8 @@ use App\Jobs\Storage\AdvanceStorageMovesJob;
 use App\Jobs\Transfers\SyncTransferTaskJob;
 use App\Jobs\Updates\AdvanceUpdatesJob;
 use App\Models\DaemonTask;
-use App\Models\Deployment;
 use App\Models\Dockerfiles\DockerfileGeneration;
 use App\Models\Previews\Preview;
-use App\Services\Builds\BuildOrchestrator;
 use Illuminate\Contracts\Database\Query\Builder;
 use Illuminate\Foundation\Bus\PendingDispatch;
 
@@ -108,9 +106,9 @@ final readonly class RouteFinishedDaemonTask
     }
 
     /**
-     * A deployment's build advances it and the worker/cron deployments
-     * waiting for it; a verification build advances its Dockerfile
-     * generation (docs/20 §5).
+     * A deployment's build advances it (AdvanceDeployment then advances the
+     * worker/cron deployments waiting for its image); a verification build
+     * advances its Dockerfile generation (docs/20 §5).
      */
     private function build(DaemonTask $task): void
     {
@@ -121,14 +119,6 @@ final readonly class RouteFinishedDaemonTask
         }
 
         dispatch(new AdvanceDeploymentJob($task->deployment_id));
-
-        $deployment = Deployment::query()->with('serviceInstance')->find($task->deployment_id);
-
-        if ($deployment instanceof Deployment) {
-            foreach (BuildOrchestrator::waitingFor($deployment) as $id) {
-                dispatch(new AdvanceDeploymentJob($id));
-            }
-        }
     }
 
     private function plan(DaemonTask $task): void

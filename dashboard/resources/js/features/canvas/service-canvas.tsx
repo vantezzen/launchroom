@@ -38,6 +38,7 @@ import { canConnect } from './connect';
 import { ConnectPopover } from './connect-popover';
 import { ConnectionEdge } from './connection-edge';
 import { EdgePopover } from './edge-popover';
+import { volumeSpot } from './free-spot';
 import { GroupFrame } from './group-frame';
 import type { GroupFlowNode } from './group-frame';
 import { framesFor, groupIndex, groupOf } from './groups';
@@ -56,6 +57,7 @@ import {
     canMountVolume,
     isVolumeId,
     MountEdge,
+    VOLUME_NODE_HEIGHT,
     VOLUME_NODE_WIDTH,
     VolumeNode,
     VolumePopover,
@@ -270,7 +272,38 @@ export function ServiceCanvas({
     useEffect(() => {
         setVolumeNodes((current) => {
             const existing = new Map(current.map((node) => [node.id, node]));
-            const perOwner = new Map<string, number>();
+
+            const volumeCard = (position: { x: number; y: number }) => ({
+                position,
+                width: VOLUME_NODE_WIDTH,
+                height: VOLUME_NODE_HEIGHT,
+            });
+            const taken = [
+                ...[...byId.values()].flatMap((node) => {
+                    const position =
+                        flow.getNode(node.id)?.position ?? node.position;
+
+                    return position
+                        ? [{ position, width: NODE_WIDTH, height: NODE_HEIGHT }]
+                        : [];
+                }),
+                ...volumes.flatMap((volume) => {
+                    const position =
+                        existing.get(volume.id)?.position ?? volume.position;
+
+                    return position ? [volumeCard(position)] : [];
+                }),
+            ];
+            const place = (owner: { x: number; y: number }) => {
+                const spot = volumeSpot(
+                    owner,
+                    { width: VOLUME_NODE_WIDTH, height: VOLUME_NODE_HEIGHT },
+                    taken,
+                );
+                taken.push(volumeCard(spot));
+
+                return spot;
+            };
 
             return volumes.map((data): VolumeFlowNode => {
                 const previous = existing.get(data.id);
@@ -278,8 +311,6 @@ export function ServiceCanvas({
                     flow.getNode(data.ownerId)?.position ??
                     byId.get(data.ownerId)?.position ??
                     null;
-                const index = perOwner.get(data.ownerId) ?? 0;
-                perOwner.set(data.ownerId, index + 1);
                 const connectable =
                     abilities.manage && abilities.connect && !data.removing;
 
@@ -287,11 +318,10 @@ export function ServiceCanvas({
                     ...previous,
                     id: data.id,
                     type: 'volume',
-                    position: previous?.position ??
-                        data.position ?? {
-                            x: (owner?.x ?? 0) + NODE_WIDTH + 96,
-                            y: (owner?.y ?? 0) + index * 84,
-                        },
+                    position:
+                        previous?.position ??
+                        data.position ??
+                        place(owner ?? { x: 0, y: 0 }),
                     data: {
                         ...data,
                         connectable,

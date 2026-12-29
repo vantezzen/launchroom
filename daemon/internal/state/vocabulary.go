@@ -113,7 +113,7 @@ var AllFeatures = []DaemonFeature{
 	FeatureBotCheck, FeatureBucketMirror, FeatureMeilisearch, FeatureHardeningStatus, FeatureBuildCacheScopes, FeatureBackupEndpointCheck,
 	FeatureHostSteal, FeatureServerTest, FeatureScreenshot, FeatureSystemUsage, FeatureDBMaintenance, FeatureSchemaCounts,
 	FeatureStorage, FeatureStorageClaims, FeatureStreamTransfer, FeatureNetworkStorage, FeatureEdgeAssets,
-	FeatureDBPassword, FeatureAccessRate, FeatureDBConnections,
+	FeatureDBPassword, FeatureAccessRate, FeatureDBConnections, FeatureWafUninspectedBodies,
 }
 
 // ProtocolVocabulary returns the vocabulary of this protocol version;
@@ -157,6 +157,7 @@ func ProtocolVocabulary() Vocabulary {
 			"timezone":             reTimezone.String(),
 			"daemonFeature":        reDaemonFeature.String(),
 			"wafPathPrefix":        reWafPathPrefix.String(),
+			"wafBodyPath":          reWafBodyPath.String(),
 			"forwardAuthUrl":       reForwardAuthURL.String(),
 			"snapshotId":           reSnapshotID.String(),
 			"walSegment":           reWalSegment.String(),
@@ -209,6 +210,7 @@ func ProtocolVocabulary() Vocabulary {
 			"wafExcludableMin":                WafExcludableMin,
 			"wafExcludableMax":                WafExcludableMax,
 			"wafExclusions":                   MaxWafExclusions,
+			"wafUninspectedBodies":            MaxWafUninspected,
 			"listItems":                       maxListItems,
 			"argv":                            maxArgv,
 			"argLength":                       maxArgLen,

@@ -1702,6 +1702,23 @@
             1024
           ],
           "description": "InspectBodyKiB is how much of a request body the firewall inspects:\n32 (default when omitted), 128 or 1024 KiB. The rest of a larger body\npasses uninspected; it is never refused for its size (docs/22 §6.3)."
+        },
+        "uninspectedBodies": {
+          "oneOf": [
+            {
+              "items": {
+                "type": "string",
+                "maxLength": 128,
+                "pattern": "^/[A-Za-z0-9_~-][A-Za-z0-9._~-]*(?:/(?:\\*|[A-Za-z0-9_~-][A-Za-z0-9._~-]*))*/?$"
+              },
+              "type": "array",
+              "maxItems": 8,
+              "description": "UninspectedBodies are addresses whose POST bodies the attack rules\ndon't parse: an error tracker receives reports that quote code and\nqueries, exactly what the rules look for. Method, address, query,\ncookies and headers stay inspected."
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false,

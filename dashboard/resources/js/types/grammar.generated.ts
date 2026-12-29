@@ -58,6 +58,7 @@ export const grammar = {
     timezone: new RegExp("^[A-Za-z][A-Za-z0-9_+-]{0,31}(/[A-Za-z0-9_+-]{1,32}){0,2}$"),
     ulid: new RegExp("[0-7][0-9A-HJKMNP-TV-Z]{25}"),
     urlPrefix: new RegExp("^https?://[a-z0-9.-]+(?::[0-9]{1,5})?/[^\\x00-\\x20\"'\\\\\\x7f]*$"),
+    wafBodyPath: new RegExp("^/[A-Za-z0-9_~-][A-Za-z0-9._~-]*(?:/(?:\\*|[A-Za-z0-9_~-][A-Za-z0-9._~-]*))*/?$"),
     wafLabel: new RegExp("^[A-Za-z0-9][A-Za-z0-9 ._/+-]{0,63}$"),
     wafPathPrefix: new RegExp("^/[A-Za-z0-9._~/-]{0,127}$"),
     walSegment: new RegExp("^[0-9A-F]{24}$"),
@@ -129,6 +130,7 @@ export const limits = {
     wafExclusions: 50,
     wafRuleMax: 999999,
     wafRuleMin: 900000,
+    wafUninspectedBodies: 8,
     wafInspectBodyKib: [32, 128, 1024],
 } as const;
 

@@ -14,6 +14,11 @@ $longTimeout = (int) env('LAUNCHROOM_BACKUP_TIMEOUT', 6 * 3600) + 600;
 // the job they were started for (docs/02 §4.1).
 $workers = max(1, min(10, (int) env('LR_QUEUE_WORKERS', 10)));
 
+// Seconds between starting and stopping extra workers. On a small server the
+// start itself is the cost: with 3 s, one core started a second worker 45
+// times during a 10 minute build, for jobs of 30 ms (D188).
+$cooldown = $workers > 2 ? 3 : 30;
+
 return [
 
     /*
@@ -267,13 +272,15 @@ return [
             'supervisor-1' => [
                 'maxProcesses' => $workers,
                 'balanceMaxShift' => 1,
-                'balanceCooldown' => 3,
+                'balanceCooldown' => $cooldown,
             ],
             'supervisor-alerts' => [
                 'maxProcesses' => min(2, $workers),
+                'balanceCooldown' => $cooldown,
             ],
             'supervisor-long' => [
                 'maxProcesses' => min(4, $workers),
+                'balanceCooldown' => $cooldown,
             ],
         ],
 

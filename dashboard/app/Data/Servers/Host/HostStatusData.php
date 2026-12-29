@@ -150,7 +150,7 @@ final class HostStatusData extends Data
             return null;
         }
 
-        return [$available, $at];
+        return [$this->health->memory->roomMb(), $at];
     }
 
     /**

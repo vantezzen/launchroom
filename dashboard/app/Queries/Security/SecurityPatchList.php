@@ -19,6 +19,7 @@ use App\Models\Service;
 use App\Models\ServiceInstance;
 use App\Support\Protocol\Limits;
 use App\Support\Security\PatchRules;
+use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 
@@ -53,22 +54,24 @@ final class SecurityPatchList
 
         $instances = $this->instances($app);
         $states = array_map(static fn (AutoFixState $state): string => $state->value, self::STATES);
-        $pending = SecurityPatchRecord::query()
+        $attempts = static fn (SecurityPatchStatus $status) => SecurityPatchRecord::query()
             ->whereIn('service_instance_id', array_keys($instances))
-            ->where('status', SecurityPatchStatus::Pending->value)
+            ->where('status', $status->value)
             ->select(['service_instance_id', 'ecosystem', 'name', 'from_version']);
+        $of = static fn (SecurityPatchStatus $status): Closure => static fn (QueryBuilder $rows) => $rows->fromSub($attempts($status), 'p')
+            ->whereColumn('p.service_instance_id', 'security_findings.service_instance_id')
+            ->whereColumn('p.ecosystem', 'security_findings.ecosystem')
+            ->whereColumn('p.name', 'security_findings.name')
+            ->whereColumn('p.from_version', 'security_findings.version');
 
         $findings = SecurityFinding::query()
             ->whereIn('service_instance_id', array_keys($instances))
             ->where('status', SecurityFindingStatus::Open->value)
             ->whereNotNull('fixed_version')
             ->where(static fn (Builder $query) => $query
-                ->whereIn('auto_fix', $states)
-                ->orWhereExists(static fn (QueryBuilder $rows) => $rows->fromSub($pending, 'p')
-                    ->whereColumn('p.service_instance_id', 'security_findings.service_instance_id')
-                    ->whereColumn('p.ecosystem', 'security_findings.ecosystem')
-                    ->whereColumn('p.name', 'security_findings.name')
-                    ->whereColumn('p.from_version', 'security_findings.version')))
+                // The state may be older than the attempt (the image isn't scanned yet).
+                ->where(static fn (Builder $open) => $open->whereIn('auto_fix', $states)->whereNotExists($of(SecurityPatchStatus::Failed)))
+                ->orWhereExists($of(SecurityPatchStatus::Pending)))
             ->orderBy('id')
             ->get(['id', 'service_instance_id', 'ecosystem', 'name', 'version', 'fixed_version']);
 

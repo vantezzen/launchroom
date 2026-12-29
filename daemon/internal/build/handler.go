@@ -25,6 +25,9 @@ type HandlerOptions struct {
 	Client     tasks.Client
 	// Slots bounds concurrent builds and plans (build slots per server).
 	Slots chan struct{}
+	// Preempt is unbuffered: a build that finds no free slot asks a package
+	// scan holding one to stop and start again later (inventory.Options.Preempt).
+	Preempt chan struct{}
 	// Forget drops cached registry tokens of a finished task (optional).
 	Forget func(state.TaskID)
 }
@@ -77,18 +80,13 @@ func Handler(o HandlerOptions) tasks.Handler {
 		defer logs.Close()
 
 		if o.Slots != nil {
-			select {
-			case o.Slots <- struct{}{}:
-				defer func() { <-o.Slots }()
-			default:
+			waiting := func() {
 				logs.Line("queue", state.StreamStdout, "Waiting for a free build slot on this server") //nolint:contextcheck // logs ship on the shipper's own context
-				select {
-				case o.Slots <- struct{}{}:
-					defer func() { <-o.Slots }()
-				case <-ctx.Done():
-					return state.TaskResults{}, &Error{Class: state.FailureTimeout, Step: "queue", Err: ctx.Err()}
-				}
 			}
+			if err := takeSlot(ctx, o.Slots, o.Preempt, waiting); err != nil {
+				return state.TaskResults{}, &Error{Class: state.FailureTimeout, Step: "queue", Err: err}
+			}
+			defer func() { <-o.Slots }()
 		}
 
 		out, err := o.Builder.Run(ctx, Job{Task: t.ID, Inputs: *inputs, Image: image, CloneToken: token, SSHKey: sshKey, Env: env, Sink: logs, Inspect: inspect})
@@ -108,5 +106,27 @@ func Handler(o HandlerOptions) tasks.Handler {
 		return state.TaskResults{Build: &state.BuildResult{
 			Image: out.Image, DurationMs: ms, Summary: &s, SecretsHash: out.SecretsHash, Attestations: out.Attestations,
 		}}, nil
+	}
+}
+
+// takeSlot waits for a build slot. When none is free it calls waiting once
+// and stops one package scan, if one holds a slot: the scan is background
+// work and starts again afterwards.
+func takeSlot(ctx context.Context, slots, preempt chan struct{}, waiting func()) error {
+	select {
+	case slots <- struct{}{}:
+		return nil
+	default:
+	}
+	waiting()
+	for {
+		select {
+		case slots <- struct{}{}:
+			return nil
+		case preempt <- struct{}{}:
+			preempt = nil // one scan is stopping; its slot is enough
+		case <-ctx.Done():
+			return ctx.Err()
+		}
 	}
 }

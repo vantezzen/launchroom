@@ -155,6 +155,9 @@
           {
             "rule": 920350
           }
+        ],
+        "uninspectedBodies": [
+          "/api/*/envelope/"
         ]
       }
     },

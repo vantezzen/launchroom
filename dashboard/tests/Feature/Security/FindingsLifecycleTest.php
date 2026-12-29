@@ -13,6 +13,7 @@ use App\Enums\EnvironmentKind;
 use App\Enums\Security\DismissReason;
 use App\Enums\Security\FindingLevel;
 use App\Enums\Security\InventorySource;
+use App\Enums\Security\InventoryStatus;
 use App\Enums\Security\InvestigationStatus;
 use App\Enums\Security\SecurityFindingStatus;
 use App\Enums\TeamRole;
@@ -128,6 +129,34 @@ test('a new deployment without the version resolves the finding and the alert; a
     expect($finding->refresh()->status)->toBe(SecurityFindingStatus::Open)
         ->and(SecurityFinding::query()->count())->toBe(1);
 });
+
+test('a new deployment keeps the finding and the alert until its image is scanned', function (InventoryStatus $status): void {
+    ($this->evaluate)();
+    $finding = SecurityFinding::query()->sole();
+    $alert = vulnerabilityAlert();
+
+    $next = $this->deployment->replicate(['inventory_id']);
+    $next->forceFill(['public_id' => null, 'status' => 'active', 'image' => '127.0.0.1:5000/apps/x@sha256:'.str_repeat('b', 64)])->save();
+    $this->instance->forceFill(['active_deployment_id' => $next->id])->save();
+
+    // Live, its scan not requested yet.
+    expect(($this->evaluate)())->toBe(['open' => 1, 'actionNeeded' => 1, 'resolved' => 0]);
+
+    $inventory = Security::inventory($next, [Security::component('npm', 'lodash', '4.17.20')]);
+    DB::table('image_inventories')->where('id', $inventory->id)->update(['status' => $status->value]);
+    expect(($this->evaluate)())->toBe(['open' => 1, 'actionNeeded' => 1, 'resolved' => 0]);
+
+    // Scanned: the same finding moves to the new deployment.
+    DB::table('image_inventories')->where('id', $inventory->id)->update(['status' => InventoryStatus::Ready->value]);
+    ($this->evaluate)();
+
+    expect(SecurityFinding::query()->sole()->id)->toBe($finding->id)
+        ->and($finding->refresh()->status)->toBe(SecurityFindingStatus::Open)
+        ->and($finding->deployment_id)->toBe($next->id)
+        ->and($finding->inventory_id)->toBe($inventory->id)
+        ->and(vulnerabilityAlert()?->id)->toBe($alert?->id)
+        ->and(Alert::query()->where('rule', AlertRule::Vulnerability->value)->count())->toBe(1);
+})->with([InventoryStatus::Pending, InventoryStatus::Failed]);
 
 test('missing or failed OSV answers change nothing', function (): void {
     ($this->evaluate)();
@@ -287,6 +316,17 @@ test('a package with more findings than a batch is evaluated in bounded batches'
         ->and($findingUpdates)->toBeLessThanOrEqual((int) ceil(($count + 1) / EvaluateSecurityFindings::BATCH) + 1)
         ->and($most)->toBeLessThanOrEqual(EvaluateSecurityFindings::BATCH)
         ->and(SecurityFinding::query()->where('last_seen_at', '<', '2026-10-20 12:05:00')->count())->toBe(0);
+
+    // A deployment with the same packages: the findings move in bulk too.
+    $next = $this->deployment->replicate(['inventory_id']);
+    $next->forceFill(['public_id' => null, 'status' => 'active', 'image' => '127.0.0.1:5000/apps/x@sha256:'.str_repeat('b', 64)])->save();
+    $this->inventory = Security::inventory($next, [Security::component('npm', 'lodash', '4.17.20'), Security::component('npm', 'kernel-headers', '6.1.0')]);
+    $this->instance->forceFill(['active_deployment_id' => $next->id])->save();
+    $findingUpdates = 0;
+
+    expect(($this->evaluate)())->toMatchArray(['open' => $count + 1, 'resolved' => 0])
+        ->and($findingUpdates)->toBeLessThanOrEqual((int) ceil(($count + 1) / EvaluateSecurityFindings::BATCH) + 1)
+        ->and(SecurityFinding::query()->where('deployment_id', '!=', $next->id)->count())->toBe(0);
 
     // The version leaves the image: its findings resolve, a batch at a time.
     Security::match('npm', 'kernel-headers', '6.1.0', []);

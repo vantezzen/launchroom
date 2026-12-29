@@ -9,6 +9,7 @@ use App\Models\Concerns\BelongsToTeam;
 use App\Models\Concerns\HasPublicId;
 use App\Models\ServiceInstance;
 use App\Models\User;
+use App\Support\Protocol\Limits;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Table;
 use Illuminate\Database\Eloquent\Model;
@@ -17,14 +18,15 @@ use Illuminate\Support\Carbon;
 
 /**
  * A firewall exception of a service instance (docs/22 §6.4): one CRS rule
- * skipped, optionally below a path prefix and for one part of the request.
+ * skipped, optionally below a path prefix and for one part of the request;
+ * or, without a rule, one exact address whose POST bodies aren't inspected.
  * Typed fields only; launchroomd renders the directive.
  *
  * @property int $id
  * @property string $public_id
  * @property int $team_id
  * @property int $service_instance_id
- * @property int $rule_id
+ * @property int|null $rule_id null: the POST bodies of `path_prefix` aren't inspected (D190)
  * @property string|null $path_prefix
  * @property string|null $target
  * @property string|null $note
@@ -42,6 +44,9 @@ final class WafExclusion extends Model
     use BelongsToTeam, HasPublicId;
 
     public const int MAX_PER_INSTANCE = 50;
+
+    /** Addresses whose bodies aren't inspected, per instance. */
+    public const int MAX_BODIES = Limits::WAF_UNINSPECTED_BODIES;
 
     /** @var array<string, mixed> */
     protected $attributes = ['origin' => 'manual'];

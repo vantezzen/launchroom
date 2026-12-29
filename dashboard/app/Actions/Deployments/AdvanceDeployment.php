@@ -579,17 +579,32 @@ final readonly class AdvanceDeployment
         $this->carryImageFacts($deployment, $prefetched->imageFacts);
 
         // Crons of an image service wait for the digest it pinned (D152).
+        $this->advanceWaitingForBuild($deployment);
+
+        return $this->releaseOrRollOut($deployment, $spec);
+    }
+
+    /**
+     * Advances the worker and cron deployments waiting for this deployment's
+     * image, once it is committed: a job that ran before found no image and
+     * waited for the next sweep, up to a minute.
+     */
+    private function advanceWaitingForBuild(Deployment $deployment): void
+    {
         foreach (BuildOrchestrator::waitingFor($deployment) as $id) {
             dispatch(new AdvanceDeploymentJob($id))->afterCommit();
         }
-
-        return $this->releaseOrRollOut($deployment, $spec);
     }
 
     private function afterExternalStep(Deployment $deployment, ServiceSpec $spec, DeploymentStepName $name, StepOutcome $outcome): bool
     {
         if ($outcome->isPending()) {
             return false;
+        }
+
+        // Its workers and crons run this image, or fail with this build.
+        if ($name === DeploymentStepName::Build) {
+            $this->advanceWaitingForBuild($deployment);
         }
 
         if ($outcome->isFailed()) {

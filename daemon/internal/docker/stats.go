@@ -61,14 +61,19 @@ var ownRoles = []string{"control-plane", "launchroomd", "dockerd-guard"}
 func (e *Engine) OwnContainers(ctx context.Context) ([]OwnContainer, error) {
 	ctx, cancel := e.call(ctx)
 	defer cancel()
-	f := client.Filters{}
-	f.Add("label", names.LabelManaged+"=true")
-	res, err := e.api.ContainerList(ctx, client.ContainerListOptions{Filters: f})
-	if err != nil {
-		return nil, wrap("list own containers", err)
+	items, gen, ok := e.own.get()
+	if !ok {
+		f := client.Filters{}
+		f.Add("label", names.LabelManaged+"=true")
+		res, err := e.api.ContainerList(ctx, client.ContainerListOptions{Filters: f})
+		if err != nil {
+			return nil, wrap("list own containers", err)
+		}
+		items = res.Items
+		e.own.put(gen, items)
 	}
 	var out []OwnContainer
-	for _, s := range res.Items {
+	for _, s := range items {
 		if role := s.Labels[names.LabelRole]; slices.Contains(ownRoles, role) {
 			out = append(out, OwnContainer{ID: s.ID, Role: role, Service: s.Labels["com.docker.compose.service"]})
 		}
@@ -81,7 +86,11 @@ func (e *Engine) OwnContainerStats(ctx context.Context, c OwnContainer) (Contain
 	if !slices.Contains(ownRoles, c.Role) {
 		return ContainerStats{}, fmt.Errorf("%w: container %s", ErrNotManaged, shortID(c.ID))
 	}
-	return e.readStats(ctx, c.ID)
+	s, err := e.readStats(ctx, c.ID)
+	if err != nil {
+		e.own.forget() // an update may have replaced it
+	}
+	return s, err
 }
 
 const maxStatsBody = 1 << 20

@@ -117,6 +117,8 @@ const (
 	FeatureContainerInspection DaemonFeature = "containerInspection"
 	// FeatureWaf: RouteSpec.waf, IngressStatus.waf and ReportMetrics.waf.
 	FeatureWaf DaemonFeature = "waf"
+	// FeatureWafUninspectedBodies: RouteSpec.waf.uninspectedBodies (D190).
+	FeatureWafUninspectedBodies DaemonFeature = "wafUninspectedBodies"
 )
 
 // FeatureRequestTrace announces NodeState.ingress.trace, RouteSpec.service

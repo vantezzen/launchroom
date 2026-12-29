@@ -63,6 +63,7 @@ enum DaemonFeature: string
     case ContainerInspection = 'containerInspection';
     /** `RouteSpec.waf`, `Report.ingress.waf` and `Report.metrics.waf`: the web firewall (docs/22 §6, docs/03 §13.3–13.4). */
     case Waf = 'waf';
+    case WafUninspectedBodies = 'wafUninspectedBodies';
     /** `WorkloadSpec.files`: config files written into the container before it starts (D65, docs/03 §6). */
     case ConfigFiles = 'configFiles';
     /** `RouteSpec.stopped`: the edge answers a stopped service's domains with its "stopped" page (D68). */

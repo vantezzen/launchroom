@@ -140,7 +140,7 @@ func TestWafAllowsRestApis(t *testing.T) {
 // as currentURL), never an sslip.io address or a real domain.
 func TestWafBinaryUploads(t *testing.T) {
 	w := setupWafEdge(t)
-	ns, wl := w.wafState(t, 1, &state.RouteWaf{Mode: state.WafModeBlock}, nil)
+	ns, wl := w.wafState(t, 1, &state.RouteWaf{Mode: state.WafModeBlock, UninspectedBodies: []state.WafBodyPath{"/api/*/envelope/"}}, nil)
 	converge(t, w.env, ns, func() bool {
 		_, _, ing := w.rec.Snapshot()
 		return status(w.rec, wl).Phase == state.PhaseHealthy && ing != nil && ing.State == state.IngressApplied
@@ -177,6 +177,12 @@ func TestWafBinaryUploads(t *testing.T) {
 		{"octet-stream with attack text", http.MethodPut, []byte("<script>alert(1)</script> 1' OR 1=1--"), ct("application/octet-stream"), 200},
 		{"png with java payload", http.MethodPut, []byte("\xac\xed\x00\x05sr\x00java.lang.Runtime"), ct("image/png"), 403},
 		{"svg with script", http.MethodPut, []byte(`<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>`), ct("image/svg+xml"), 403},
+		{"git push", http.MethodPost, pngFile, ct("application/x-git-receive-pack-request"), 200},
+		{"compressed git fetch", http.MethodPost, zipFile, map[string]string{"Content-Type": "application/x-git-upload-pack-request", "Content-Encoding": "gzip"}, 200},
+		{"git fetch with a proxy header", http.MethodPost, pngFile, map[string]string{"Content-Type": "application/x-git-upload-pack-request", "Proxy": "http://x"}, 403},
+		{"compressed json", http.MethodPost, zipFile, map[string]string{"Content-Type": "application/json", "Content-Encoding": "gzip"}, 403},
+		{"json:api", http.MethodPost, []byte(`{"data":{"type":"articles"}}`), ct("application/vnd.api+json"), 200},
+		{"json:api with sql injection", http.MethodPost, []byte(`{"q":"1' OR 1=1--"}`), ct("application/vnd.api+json"), 403},
 		{"sign-in from a .localhost address", http.MethodPost, signIn("https://kibana-prod-x7.localhost/login?next=%2F"), ct("application/json"), 403},
 		{"sign-in from an sslip.io address", http.MethodPost, signIn("https://kibana-prod-x7.203-0-113-5.sslip.io/login?next=%2F"), ct("application/json"), 200},
 		{"sign-in from a domain", http.MethodPost, signIn("https://kibana.example.com/login?next=%2F"), ct("application/json"), 200},
@@ -187,6 +193,34 @@ func TestWafBinaryUploads(t *testing.T) {
 			continue
 		}
 		t.Logf("%s: %d", tc.name, code)
+	}
+	// git's addresses below name.git/ are no published .git folder.
+	for path, want := range map[string]int{
+		"/lab/app.git/info/refs?service=git-upload-pack": 200, "/.git/config": 403, "/app/.git/info/refs": 403, "/app.git/config": 403,
+	} {
+		if code, body, err := wafDo(t, c, http.MethodGet, "https://"+testHost+path, nil, nil); err != nil || code != want {
+			t.Errorf("GET %s: %d (want %d) %v %.120q", path, code, want, err, body)
+		}
+	}
+	// Error reports quote code and queries: accepted at the address the
+	// route leaves uninspected, refused anywhere else.
+	report := []byte(`{"dsn":"https://k@errors.example.com/1"}` + "\n" + `{"type":"event"}` + "\n" +
+		`{"exception":"el.innerHTML = '<script>eval(x)</script>'","query":"SELECT * FROM users WHERE id = 1 OR 1=1 UNION SELECT 1"}`)
+	for _, tc := range []struct {
+		name, path string
+		body       []byte
+		hdr        map[string]string
+		want       int
+	}{
+		{"browser report", "/api/1/envelope/?sentry_key=k", report, ct("text/plain;charset=UTF-8"), 200},
+		{"server report", "/api/1/envelope/", report, ct("application/x-sentry-envelope"), 200},
+		{"compressed report", "/api/1/envelope/", zipFile, map[string]string{"Content-Type": "application/x-sentry-envelope", "Content-Encoding": "gzip"}, 200},
+		{"report elsewhere", "/api/1/other/", report, ct("text/plain;charset=UTF-8"), 403},
+		{"attack in a report's query", "/api/1/envelope/?q=1%27%20OR%201=1--", report, ct("text/plain;charset=UTF-8"), 403},
+	} {
+		if code, body, err := wafDo(t, c, http.MethodPost, "https://"+testHost+tc.path, tc.body, tc.hdr); err != nil || code != tc.want {
+			t.Errorf("%s: %d (want %d) %v %.120q", tc.name, code, tc.want, err, body)
+		}
 	}
 	// Two Content-Type headers never count as binary: CRS's own content
 	// type rule (920420) checks each.

@@ -1,5 +1,6 @@
 #!/bin/sh
-# Cuts a launchroom release: writes VERSION, commits, pushes main, then tags
+# Cuts a launchroom release: writes VERSION and the versions named in the docs
+# and the CI action, commits, pushes main, then tags
 # and pushes v<version>. The tag starts .github/workflows/release.yml, which
 # waits for approval in the `release` environment. See RELEASING.md.
 #
@@ -25,6 +26,20 @@ git remote get-url origin >/dev/null 2>&1 || die "no 'origin' remote; add it wit
 
 echo "$version" > VERSION
 git add VERSION
+
+# The docs and the CI action name the latest full release, not a pre-release;
+# deploy/release/check-pins.sh fails when they differ from VERSION.
+case "$version" in
+*-*) ;;
+*)
+	for file in site/content/docs/projects/deploy-from-ci.mdx site/content/docs/projects/preview-in-ci.mdx deploy/actions/launchroom/action.yml; do
+		pinned="$(sed "s|\(vantezzen/launchroom/deploy/actions/launchroom@\)[^ ]*|\1$tag|" "$file")"
+		printf '%s\n' "$pinned" > "$file"
+		git add "$file"
+	done
+	;;
+esac
+
 git commit -m "Release $tag"
 git push origin main
 git tag "$tag"

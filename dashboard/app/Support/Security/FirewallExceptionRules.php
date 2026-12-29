@@ -12,13 +12,24 @@ use App\Support\Protocol\Limits;
  * Web firewall exceptions a template brings (D137, docs/22 §6.4): the
  * exceptions people add by hand, narrowed. A rule must be a detection rule
  * of the pinned CRS (911000–944999 and known by name, so a typo can't slip
- * through), every exception needs a path prefix below `/` (a template never
- * turns a rule off for a whole service), canonical (no `//`, `.` or `..`
- * segments), at most 16 per service. Pure.
+ * through), every exception needs a path prefix below `/` (except for
+ * {@see WHOLE_SERVICE}, a template never turns a rule off for a whole
+ * service), canonical (no `//`, `.` or `..` segments), at most 16 per
+ * service. An exception without a rule leaves the POST bodies of one exact
+ * address uninspected (D190), for apps that receive code or queries as
+ * content, such as an error tracker. Pure.
  */
 final class FirewallExceptionRules
 {
     public const int MAX_PER_SERVICE = 16;
+
+    /**
+     * Rules a template may turn off for the whole service (`path: /`, D188):
+     * 930130 refuses addresses that name files like `package.json` or
+     * `.gitignore`. A code host shows such files under every repository's
+     * own path, and serves none of its own.
+     */
+    public const array WHOLE_SERVICE = [930130];
 
     /**
      * @param  list<BlueprintFirewallException>  $exceptions
@@ -49,10 +60,12 @@ final class FirewallExceptionRules
                 $errors[] = $error;
             }
 
-            $key = $exception->rule.' '.$exception->path;
+            $key = ($exception->rule ?? 'body').' '.$exception->path;
 
             if (isset($seen[$key])) {
-                $errors[] = "the firewall exception for rule {$exception->rule} under {$exception->path} is listed twice.";
+                $errors[] = $exception->rule === null
+                    ? "the firewall exception for the content of {$exception->path} is listed twice."
+                    : "the firewall exception for rule {$exception->rule} under {$exception->path} is listed twice.";
             }
 
             $seen[$key] = true;
@@ -62,10 +75,19 @@ final class FirewallExceptionRules
     }
 
     /** Why one exception isn't allowed, or null. */
-    public static function error(int $rule, string $path): ?string
+    public static function error(?int $rule, string $path): ?string
     {
+        if ($rule === null) {
+            return preg_match(Grammar::WAF_BODY_PATH, $path) === 1 ? null
+                : "the address “{$path}” must be exact, like /api/*/envelope/: * stands for one part between slashes and can’t be the first.";
+        }
+
         if ($rule < Limits::WAF_EXCLUDABLE_MIN || $rule > Limits::WAF_EXCLUDABLE_MAX || ! CrsRules::isKnown($rule)) {
             return "rule {$rule} isn’t a detection rule of the web firewall (".Limits::WAF_EXCLUDABLE_MIN.'–'.Limits::WAF_EXCLUDABLE_MAX.').';
+        }
+
+        if ($path === '/' && in_array($rule, self::WHOLE_SERVICE, true)) {
+            return null;
         }
 
         if ($path === '/' || preg_match(Grammar::WAF_PATH_PREFIX, $path) !== 1 || str_contains($path, '//') || preg_match('#/\.\.?(?:/|$)#', $path) === 1) {
@@ -85,18 +107,23 @@ final class FirewallExceptionRules
     public static function summary(array $exceptions): array
     {
         $byPath = [];
+        $bodies = [];
 
         foreach ($exceptions as $exception) {
-            $byPath[$exception->path][$exception->rule] = true;
+            if ($exception->rule === null) {
+                $bodies[] = "Doesn’t inspect the content of requests to {$exception->path}.";
+            } else {
+                $byPath[$exception->path][$exception->rule] = true;
+            }
         }
 
         $lines = [];
 
         foreach ($byPath as $path => $rules) {
             $count = count($rules);
-            $lines[] = 'Turns off '.($count === 1 ? 'firewall rule '.array_key_first($rules) : "{$count} firewall rules")." under {$path}.";
+            $lines[] = 'Turns off '.($count === 1 ? 'firewall rule '.array_key_first($rules) : "{$count} firewall rules").($path === '/' ? '.' : " under {$path}.");
         }
 
-        return $lines;
+        return [...$lines, ...$bodies];
     }
 }

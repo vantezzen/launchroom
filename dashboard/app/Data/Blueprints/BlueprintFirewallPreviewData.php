@@ -13,7 +13,8 @@ use Spatie\LaravelData\Data;
 final class BlueprintFirewallPreviewData extends Data
 {
     public function __construct(
-        public int $rule,
+        /** Null: the content of POST requests to `path` isn't inspected (D190). */
+        public ?int $rule,
         public string $path,
         /** The rule's CRS message: "Method is not allowed by policy". */
         public string $message,

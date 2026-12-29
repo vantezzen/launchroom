@@ -6,9 +6,46 @@ Changes per release. The release workflow copies the section of the released ver
 
 ### Improved
 
+- Pushes go live faster on small servers. A build no longer waits for the security scan of the previous deployment, which took up to 2.5 minutes on one CPU core.
+- An open project page no longer slows down the deployment it shows, and launchroom checks its own containers less often.
+- Images of Node.js apps are up to 270 MB smaller, so servers download and start them sooner.
+- The first deployment of a Node.js app skips a package installation that took over a minute on a small server.
+- Servers download the build tools after the installation, before the first deployment needs them.
+- The first start after an installation takes about a minute less, and images are downloaded at the same time.
+- The dashboard image is 126 MB smaller.
+- Builds of Laravel apps and other apps with many files are several times faster on small servers. A change to a Laravel app went live after 5 minutes on a server with one CPU core and 2 GB of memory. Before, its build alone took 24.
+- Pushes of Laravel and other PHP apps are much smaller: unchanged Composer packages are no longer uploaded and downloaded again with every push.
+- Queue workers, schedulers and other processes of an app go live together with it. Before, they could wait up to a minute longer.
+- launchroom uses less CPU while nothing happens, most noticeably on servers with one core.
+- The build engine gives its memory back after a build, up to 0.8 GB on a small server.
+- Images of Laravel and Symfony apps no longer contain Node.js and `node_modules`, unless the app needs them while it runs. You can turn this off under **Settings → Build**.
+- Small servers with swap have room for more services, such as a database next to a few apps.
+- Sites and the dashboard load faster for visitors far away from the server. The installer offers to change two network settings; [the docs](https://launchroom.vantezzen.io/docs/getting-started/install#network-settings) have the commands for an existing server.
+- The security scan of images without Next.js no longer reads the whole image twice.
+- A web firewall exception can leave out the content of requests to one address, for services that receive code or queries, such as an error tracker. Templates can bring such exceptions.
+
+### Fixed
+
+- Updating launchroom while a build ran failed that deployment. The build now starts again after the update.
+- Every deployment closed all security findings of the service and opened them again after the scan, with their alerts. They now stay open until the new version is scanned. Matching them also slowed down deployments on small servers.
+- A deployment, a new domain or a changed number of replicas could fail the requests of visitors who were connecting at that moment.
+- New project no longer warns about SQLite when a database is selected.
+- The web firewall blocked `git clone` and `git push` to Gitea and other git servers, and requests with JSON types such as `application/vnd.api+json`.
+- The web firewall blocked error reports sent to GlitchTip. New installs from the template receive them. For a GlitchTip you already run, [add the exception](https://launchroom.vantezzen.io/docs/observability/error-tracking#reports-blocked-by-the-web-firewall) once.
+- Projects can be deployed from a git server that runs on the same server.
+- A build no longer fails when the build engine doesn't answer in time on a busy server. It is started again.
+- Get started recognizes a connected GitLab, Gitea or Git server under **Deploy on every push**.
+- A new volume is no longer placed on top of another card on the project page.
+- The first deployment shows the command that is running instead of an old warning.
+- The Gitea template says that the first account becomes the administrator.
+
+## 0.3.1
+
+### Improved
+
 - Deployments are faster on small servers. On a server with one CPU core, the first deployment of the example website went live after 4 minutes instead of 23.
 - launchroom uses less than half the CPU time when idle.
-- Builds no longer wait for the security scan. It runs once the deployment is live.
+- The security scan runs once a deployment is live, no longer during its build.
 - New projects are inspected once instead of twice.
 
 ### Fixed

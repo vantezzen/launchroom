@@ -18,8 +18,10 @@ import (
 // Limits of firewall documents.
 const (
 	// WafWindow is the aggregation window of one sample.
-	WafWindow           = 10 * time.Minute
-	MaxWafExclusions    = 50
+	WafWindow        = 10 * time.Minute
+	MaxWafExclusions = 50
+	// MaxWafUninspected bounds RouteWaf.uninspectedBodies.
+	MaxWafUninspected   = 8
 	MaxWafSamples       = 1024
 	MaxWafRuleCounts    = 20
 	MaxWafPathCounts    = 10
@@ -42,6 +44,9 @@ const (
 
 var (
 	reWafPathPrefix = regexp.MustCompile(`^/[A-Za-z0-9._~/-]{0,127}$`)
+	// reWafBodyPath is an exact address: "*" stands for one segment, never
+	// the first, and no segment starts with a dot.
+	reWafBodyPath   = regexp.MustCompile(`^/[A-Za-z0-9_~-][A-Za-z0-9._~-]*(?:/(?:\*|[A-Za-z0-9_~-][A-Za-z0-9._~-]*))*/?$`)
 	reWafTarget     = regexp.MustCompile(`^(?:(?:ARGS|REQUEST_COOKIES|REQUEST_HEADERS):[A-Za-z0-9_.-]{1,64}|ARGS_NAMES|REQUEST_COOKIES_NAMES|REQUEST_BODY|XML|FILES)$`)
 	reWafMatch      = regexp.MustCompile(`^[A-Z][A-Z_]{0,39}(?::[A-Za-z0-9_.\[\]-]{1,64})?$`)
 	reWafMethod     = regexp.MustCompile(`^[A-Z]{1,16}$`)
@@ -75,6 +80,11 @@ type RouteWaf struct {
 	// 32 (default when omitted), 128 or 1024 KiB. The rest of a larger body
 	// passes uninspected; it is never refused for its size (docs/22 §6.3).
 	InspectBodyKiB int `json:"inspectBodyKiB,omitzero" jsonschema:"enum=32,enum=128,enum=1024"`
+	// UninspectedBodies are addresses whose POST bodies the attack rules
+	// don't parse: an error tracker receives reports that quote code and
+	// queries, exactly what the rules look for. Method, address, query,
+	// cookies and headers stay inspected.
+	UninspectedBodies []WafBodyPath `json:"uninspectedBodies,omitzero" jsonschema:"nullable,maxItems=8" lr:"feature=wafUninspectedBodies"`
 }
 
 // Request body inspection sizes (RouteWaf.inspectBodyKiB).
@@ -128,6 +138,11 @@ func (w *RouteWaf) validate(e *errs, p string) {
 		}
 	}
 	unique(e, p+".exclusions", w.Exclusions)
+	checkCount(e, p+".uninspectedBodies", len(w.UninspectedBodies), 0, MaxWafUninspected)
+	for i, x := range w.UninspectedBodies {
+		e.check(idx(p+".uninspectedBodies", i), x)
+	}
+	unique(e, p+".uninspectedBodies", w.UninspectedBodies)
 }
 
 // ---- Report: IngressStatus.waf ----
@@ -505,6 +520,18 @@ func (WafPathPrefix) ProtocolSchema() ScalarSchema { return strSchema(reWafPathP
 // Validate checks the grammar.
 func (v WafPathPrefix) Validate() error {
 	return checkPattern("waf path prefix", string(v), reWafPathPrefix, 128)
+}
+
+// WafBodyPath is an address whose POST bodies aren't inspected; "*" stands
+// for exactly one path segment.
+type WafBodyPath string
+
+// ProtocolSchema implements SchemaDescriber.
+func (WafBodyPath) ProtocolSchema() ScalarSchema { return strSchema(reWafBodyPath, 128) }
+
+// Validate checks the grammar.
+func (v WafBodyPath) Validate() error {
+	return checkPattern("waf body path", string(v), reWafBodyPath, 128)
 }
 
 // WafTarget is the request part an exclusion skips.

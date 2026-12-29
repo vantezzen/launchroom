@@ -283,6 +283,14 @@ func TestReadMemInfo(t *testing.T) {
 	if !ok || m.TotalMB != 1967 || m.AvailableMB != 849 || m.SwapTotalMB != 2047 || m.SwapFreeMB != 1953 {
 		t.Fatalf("%+v %v", m, ok)
 	}
+	// Half the free swap would be 976 MB; a quarter of the memory is the cap.
+	if m.RoomMB() != 849+491 {
+		t.Errorf("room %d", m.RoomMB())
+	}
+	if r := (MemInfo{TotalMB: 2048, AvailableMB: 335, SwapFreeMB: 600}).RoomMB(); r != 635 {
+		t.Errorf("room %d", r)
+	}
+
 	// No swap lines (containers with LXCFS, old kernels): zero swap.
 	if m, ok := ReadMemInfo("testdata/proc"); !ok || m.SwapTotalMB != 0 || m.TotalMB != 7939 {
 		t.Fatalf("%+v %v", m, ok)

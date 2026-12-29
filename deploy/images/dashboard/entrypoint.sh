@@ -28,12 +28,20 @@ log() { printf '[launchroom] %s\n' "$*"; }
 
 cd /var/www/html
 
-php /usr/local/lib/launchroom/wait-for-db.php "${LR_DB_WAIT_TIMEOUT:-60}"
-
+# Horizon, Reverb and the scheduler also wait for the web container's
+# migrations, then start anyway with a warning. One-off commands (keys,
+# restore) never wait for them.
+migrations_timeout=0
+if [ "${1:-} ${2:-}" = "php artisan" ]; then
+	case "${3:-}" in horizon | reverb:start | schedule:work) migrations_timeout="${LR_MIGRATION_WAIT_TIMEOUT:-600}" ;; esac
+fi
 run_migrations="${LR_RUN_MIGRATIONS:-auto}"
 if [ "$run_migrations" = "auto" ]; then
 	if [ "${1:-}" = "frankenphp" ]; then run_migrations=true; else run_migrations=false; fi
 fi
+[ "$run_migrations" = false ] || migrations_timeout=0
+
+php /usr/local/lib/launchroom/wait-for-db.php "${LR_DB_WAIT_TIMEOUT:-60}" "$migrations_timeout"
 
 if [ "$run_migrations" = "true" ]; then
 	# --isolated takes a cache lock, so concurrent starts (e.g. scaled web
@@ -51,20 +59,6 @@ if [ "$run_migrations" = "true" ]; then
 	fi
 	cat "$out"
 	rm -f "$out"
-elif [ "${1:-} ${2:-}" = "php artisan" ] && { [ "${3:-}" = horizon ] || [ "${3:-}" = reverb:start ] || [ "${3:-}" = schedule:work ]; }; then
-	# The long-running roles wait for the web container's migrations
-	# (migrate:status --pending=1 exits 1 while one is pending), then start
-	# anyway with a warning. One-off commands (keys, restore) never wait.
-	waited=0
-	until php artisan migrate:status --pending=1 --no-interaction >/dev/null 2>&1; do
-		if [ "$waited" -ge "${LR_MIGRATION_WAIT_TIMEOUT:-600}" ]; then
-			log "migrations are still pending after ${waited}s; starting anyway"
-			break
-		fi
-		[ "$waited" -gt 0 ] || log "waiting for the database migrations"
-		sleep 5
-		waited=$((waited + 5))
-	done
 fi
 
 # Two queue workers per core, at most 10 (config/horizon.php).
@@ -81,9 +75,14 @@ if [ "${1:-}" = frankenphp ] && [ -z "${DB_PERSISTENT:-}" ] && [ "$(nproc)" -le 
 fi
 
 # Caches live in the container filesystem (bootstrap/cache), so each container
-# builds its own from its own environment.
+# builds its own from its own environment. The Data classes' structures come
+# with the image (Dockerfile).
 log "warming caches"
-php artisan optimize --no-interaction
+php artisan optimize --except=laravel-data --no-interaction
+
+# A scheduler that starts now is alive (its healthcheck); its own first beat
+# comes with the next full minute.
+[ "${3:-}" != schedule:work ] || php artisan launchroom:scheduler:alive --starting --no-interaction || true
 
 log "starting: $*"
 exec "$@"

@@ -6,6 +6,7 @@ namespace App\Services\Security;
 
 use App\Data\Protocol\V1\RouteSpec;
 use App\Enums\Security\WafMode;
+use App\Models\Security\WafExclusion;
 use App\Models\Server;
 use App\Queries\RouteOwners;
 use App\Support\Metrics\Cast;
@@ -55,14 +56,23 @@ final readonly class WafRoutes
 
     /**
      * @param  list<int>  $instanceIds
-     * @return array<int, array{mode: string, paranoia?: int, inspectBodyKiB?: int, exclusions?: list<array{rule: int, path?: string, target?: string}>}>
+     * @return array<int, array{mode: string, paranoia?: int, inspectBodyKiB?: int, exclusions?: list<array{rule: int, path?: string, target?: string}>, uninspectedBodies?: list<string>}>
      */
     private function settings(array $instanceIds): array
     {
         $exclusions = [];
+        $bodies = [];
 
         foreach (DB::table('waf_exclusions')->whereIn('service_instance_id', $instanceIds)->orderBy('id')->get(['service_instance_id', 'rule_id', 'path_prefix', 'target']) as $row) {
             $instance = Cast::id($row->service_instance_id ?? null);
+
+            if (($row->rule_id ?? null) === null) {
+                if (is_string($row->path_prefix ?? null) && count($bodies[$instance] ?? []) < WafExclusion::MAX_BODIES) {
+                    $bodies[$instance][] = $row->path_prefix;
+                }
+
+                continue;
+            }
 
             if (count($exclusions[$instance] ?? []) >= 50) {
                 continue;
@@ -87,6 +97,7 @@ final readonly class WafRoutes
                 ...($paranoia === 2 ? ['paranoia' => 2] : []),
                 ...(in_array($body, [128, 1024], true) ? ['inspectBodyKiB' => $body] : []),
                 ...(isset($exclusions[$id]) ? ['exclusions' => $exclusions[$id]] : []),
+                ...(isset($bodies[$id]) ? ['uninspectedBodies' => $bodies[$id]] : []),
             ];
         }
 

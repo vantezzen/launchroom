@@ -328,6 +328,41 @@ func TestStuckPullDoesNotBlockThePass(t *testing.T) {
 	}
 }
 
+// A pass starts all its pulls together: the second image downloads while the
+// first one is still on its way.
+func TestPullsOfAPassRunTogether(t *testing.T) {
+	h := newHarness(t)
+	h.r.o.PullWait = 5 * time.Second
+	var both sync.WaitGroup
+	both.Add(2)
+	h.d.OnPull = func(ctx context.Context, _ string) {
+		both.Done()
+		met := make(chan struct{})
+		go func() { both.Wait(); close(met) }()
+		select {
+		case <-met:
+		case <-ctx.Done():
+		}
+	}
+	a := h.workload(t, wlA, nil)
+	b := h.workload(t, wlB, nil)
+	b.Image = "127.0.0.1:5000/apps/b@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+
+	start := time.Now()
+	if err := h.r.Reconcile(t.Context(), h.nodeState(t, 1, a, b)); err != nil {
+		t.Fatal(err)
+	}
+	if time.Since(start) > 4*time.Second {
+		t.Fatalf("the pulls waited for each other: %s", time.Since(start))
+	}
+	calls := h.d.Calls()
+	for _, id := range []state.WorkloadID{wlA, wlB} {
+		if !slices.Contains(calls, "create lr-"+strings.ToLower(string(id))) {
+			t.Fatalf("%s wasn't created: %q", id, calls)
+		}
+	}
+}
+
 // A container launchroomd replaces itself (its spec changed) is reported as
 // pending, never as the old one's exit, also when Watch inspects the old
 // container meanwhile: a rollout failed on that (h-dj, SvelteKit exit 143).
@@ -355,5 +390,29 @@ func TestReplacementIsNotAnExit(t *testing.T) {
 	h.r.clearNote(wlA)
 	if st := phaseOf(h.r, wlA); st.ContainerID != cur.ID {
 		t.Fatalf("status = %+v", st)
+	}
+}
+
+func TestWatchReportsHealthyWorker(t *testing.T) {
+	ctx := t.Context()
+	h, clk, _ := lifecycleHarness(t)
+	w := h.workload(t, wlA, nil)
+	w.Health = nil
+	if err := h.r.Reconcile(ctx, h.nodeState(t, 1, w)); err != nil {
+		t.Fatal(err)
+	}
+	clk.advance(2 * time.Second)
+	h.r.Watch(ctx)
+	clk.advance(2 * time.Second)
+	if h.r.Watch(ctx) {
+		t.Fatal("a report although nothing changed")
+	}
+	clk.advance(NoProbeHealthyAfter)
+	if !h.r.Watch(ctx) || phaseOf(h.r, wlA).Phase != state.PhaseHealthy {
+		t.Fatalf("not reported: %+v", phaseOf(h.r, wlA))
+	}
+	clk.advance(2 * time.Second)
+	if h.r.Watch(ctx) {
+		t.Fatal("reported twice")
 	}
 }

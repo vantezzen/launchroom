@@ -28,7 +28,10 @@ import (
 //   - private, loopback, reserved and the host's own addresses only when
 //     LR_FIREWALL_ALLOW_PRIVATE lists them, or the signed spec carries
 //     RepoSpec.privateNetwork (a git connection an instance owner allowed
-//     on a private network);
+//     on a private network). The host's own public address is also dialled
+//     for http(s) on its public web ports, 80 and 443: a git server launchroom
+//     runs on this server. The internet and every container reach the same
+//     ingress there (firewall.HostIngressPorts);
 //   - hosts in LR_BUILD_INSECURE_GIT_HOSTS (daemon-local, dev fixtures) are
 //     exempt: the operator named them;
 //   - http redirects stay on the same scheme, host and port;
@@ -97,8 +100,13 @@ func inGitPrefixes(a netip.Addr, ps []netip.Prefix) bool {
 	return slices.ContainsFunc(ps, func(p netip.Prefix) bool { return p.Contains(a) })
 }
 
-// allowed reports whether one resolved address may be dialled.
-func (r gitAddrRules) allowed(a netip.Addr) bool {
+// gitWebPorts are the public ingress ports a clone may reach on the host's
+// own public address.
+var gitWebPorts = []string{"80", "443"}
+
+// allowed reports whether one resolved address may be dialled on webPort
+// (empty: not an http(s) fetch).
+func (r gitAddrRules) allowed(a netip.Addr, webPort string) bool {
 	a = a.Unmap()
 	switch {
 	case !a.IsValid() || inGitPrefixes(a, gitBlocked) || a.IsUnspecified() || a.IsMulticast():
@@ -108,7 +116,7 @@ func (r gitAddrRules) allowed(a netip.Addr) bool {
 	case !a.IsGlobalUnicast() || a.IsPrivate() || a.IsLoopback() || inGitPrefixes(a, gitNonPublic):
 		return false
 	}
-	return !slices.ContainsFunc(r.local(), func(l netip.Addr) bool { return l.Unmap() == a })
+	return slices.Contains(gitWebPorts, webPort) || !slices.ContainsFunc(r.local(), func(l netip.Addr) bool { return l.Unmap() == a })
 }
 
 func (r gitAddrRules) local() []netip.Addr {
@@ -133,8 +141,9 @@ func (r gitAddrRules) exemptHost(host string) bool {
 }
 
 // checkedAddrs resolves host once and returns the addresses the rules
-// allow: the address checked is the address connected to.
-func (r gitAddrRules) checkedAddrs(ctx context.Context, host string) ([]netip.Addr, error) {
+// allow: the address checked is the address connected to. webPort is the
+// port of an http(s) fetch, empty for ssh.
+func (r gitAddrRules) checkedAddrs(ctx context.Context, host, webPort string) ([]netip.Addr, error) {
 	var addrs []netip.Addr
 	if a, err := netip.ParseAddr(strings.Trim(host, "[]")); err == nil {
 		addrs = []netip.Addr{a}
@@ -154,7 +163,7 @@ func (r gitAddrRules) checkedAddrs(ctx context.Context, host string) ([]netip.Ad
 	if r.exemptHost(host) {
 		return addrs, nil
 	}
-	ok := slices.DeleteFunc(slices.Clone(addrs), func(a netip.Addr) bool { return !r.allowed(a) })
+	ok := slices.DeleteFunc(slices.Clone(addrs), func(a netip.Addr) bool { return !r.allowed(a, webPort) })
 	if len(ok) == 0 {
 		return nil, errGitAddress{host: host}
 	}
@@ -163,7 +172,7 @@ func (r gitAddrRules) checkedAddrs(ctx context.Context, host string) ([]netip.Ad
 
 // dialChecked connects to host:port at an address the rules allow.
 func (r gitAddrRules) dialChecked(ctx context.Context, host, port string) (net.Conn, error) {
-	addrs, err := r.checkedAddrs(ctx, host)
+	addrs, err := r.checkedAddrs(ctx, host, port)
 	if err != nil {
 		return nil, err
 	}
@@ -262,7 +271,7 @@ func init() {
 // sshTarget is the ssh remote with its host replaced by the address the
 // rules allow (pinned host keys identify the server, not its name).
 func (r gitAddrRules) sshTarget(ctx context.Context, u *url.URL) (*url.URL, error) {
-	addrs, err := r.checkedAddrs(ctx, u.Hostname())
+	addrs, err := r.checkedAddrs(ctx, u.Hostname(), "")
 	if err != nil {
 		return nil, err
 	}

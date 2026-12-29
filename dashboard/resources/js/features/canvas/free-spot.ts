@@ -8,6 +8,36 @@ const GAP = 48;
 const RINGS = 6;
 
 /**
+ * Where a new volume goes: right of its service, or the next spot below that
+ * covers no other card (a database often sits there already).
+ */
+export function volumeSpot(
+    owner: XY,
+    volume: { width: number; height: number },
+    cards: { position: XY; width: number; height: number }[],
+): XY {
+    const x = owner.x + NODE_WIDTH + 96;
+    const step = volume.height + 20;
+
+    for (let row = 0; row < 40; row++) {
+        const y = owner.y + row * step;
+        const covered = cards.some(
+            (card) =>
+                x < card.position.x + card.width &&
+                x + volume.width > card.position.x &&
+                y < card.position.y + card.height &&
+                y + volume.height > card.position.y,
+        );
+
+        if (!covered) {
+            return { x, y };
+        }
+    }
+
+    return { x, y: owner.y };
+}
+
+/**
  * Where a new card goes: centred on a point, or at the nearest place around
  * it that covers no other card.
  */

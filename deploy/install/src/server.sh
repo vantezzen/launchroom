@@ -43,6 +43,8 @@
 #                          also --no-install-docker
 #   LR_RAISE_INOTIFY       1 = raise low inotify limits (Linux) without asking;
 #                          also --raise-inotify
+#   LR_TUNE_NETWORK        1 = set the kernel's network settings for serving
+#                          (Linux) without asking; also --tune-network
 #   LR_BUILDKIT_APPARMOR   1 = on hosts that restrict user namespaces (Ubuntu
 #                          23.10+), load launchroom's AppArmor profile for its
 #                          build container without asking; also
@@ -96,7 +98,10 @@
 # /etc/sysctl.d/60-launchroom-inotify.conf when the kernel's inotify limits
 # are below what launchroom needs (max_user_watches >= 65536,
 # max_user_instances >= 256; raised to 524288 and 512, never lowered; undo:
-# delete the file and reboot), and /etc/apparmor.d/launchroom-buildkit when
+# delete the file and reboot), /etc/sysctl.d/60-launchroom-network.conf
+# (net.ipv4.tcp_slow_start_after_idle = 0 and UDP buffers of up to 7.5 MB for
+# HTTP/3, so sites load faster for visitors far away; undo: delete the file
+# and reboot), and /etc/apparmor.d/launchroom-buildkit when
 # AppArmor restricts unprivileged user namespaces (Ubuntu 23.10+): it lets
 # only launchroom's build container create the user namespace BuildKit
 # needs (undo: apparmor_parser -R the file, then delete it), and
@@ -136,6 +141,7 @@ VERBOSE="${LR_VERBOSE:-0}"
 INSTALL_DOCKER="${LR_INSTALL_DOCKER:-0}"
 NO_INSTALL_DOCKER="${LR_NO_INSTALL_DOCKER:-0}"
 RAISE_INOTIFY="${LR_RAISE_INOTIFY:-0}"
+TUNE_NETWORK="${LR_TUNE_NETWORK:-0}"
 ALLOW_BUILDKIT_USERNS="${LR_BUILDKIT_APPARMOR:-0}"
 CREATE_SWAP="${LR_CREATE_SWAP:-0}"
 # The recommended answer to every question about this server (D179).
@@ -161,6 +167,7 @@ MAC_ENGINE=""
 #include lib/apt.sh
 #include lib/docker.sh
 #include lib/inotify.sh
+#include lib/network.sh
 #include lib/apparmor.sh
 #include lib/swap.sh
 #include lib/hardening.sh
@@ -185,6 +192,7 @@ main() {
 	step "Checking this server"
 	check_prerequisites
 	[ "$OS" != Linux ] || check_inotify
+	[ "$OS" != Linux ] || check_network
 	[ "$OS" != Linux ] || check_buildkit_apparmor
 	[ "$OS" != Linux ] || check_swap
 	[ "$OS" != Linux ] || check_host_health "$DIR"

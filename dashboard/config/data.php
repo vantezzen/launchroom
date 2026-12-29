@@ -130,7 +130,8 @@ return [
         'enabled' => true,
         'directories' => [app_path('Data')],
         'cache' => [
-            'store' => env('CACHE_STORE', env('CACHE_DRIVER', 'file')),
+            // The production image carries them as files (deploy/images/dashboard/Dockerfile).
+            'store' => env('DATA_STRUCTURES_STORE', env('CACHE_STORE', env('CACHE_DRIVER', 'file'))),
             'prefix' => 'laravel-data',
             'duration' => null,
         ],

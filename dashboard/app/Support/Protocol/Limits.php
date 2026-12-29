@@ -136,5 +136,7 @@ final class Limits
 
     public const int WAF_RULE_MIN = 900000;
 
+    public const int WAF_UNINSPECTED_BODIES = 8;
+
     public const array WAF_INSPECT_BODY_KIB = [32, 128, 1024];
 }

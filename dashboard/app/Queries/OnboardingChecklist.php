@@ -20,6 +20,7 @@ use App\Data\SitePreviews\SitePreviewData;
 use App\Enums\Alerts\AlertChannelKind;
 use App\Enums\Alerts\AlertDeliveryStatus;
 use App\Enums\DomainKind;
+use App\Enums\Git\GitConnectionStatus;
 use App\Enums\Instance\OnboardingScope;
 use App\Enums\Instance\OnboardingStep;
 use App\Enums\Instance\OnboardingStepStatus;
@@ -27,6 +28,7 @@ use App\Enums\ServerStatus;
 use App\Models\Alerts\AlertChannel;
 use App\Models\Backups\BackupDestination;
 use App\Models\Deployment;
+use App\Models\Git\GitConnection;
 use App\Models\Git\GitHubApp;
 use App\Models\Git\GitHubInstallation;
 use App\Models\InstanceSettings;
@@ -41,6 +43,7 @@ use App\Models\User;
 use App\Services\Dns\EdgeAddresses;
 use App\Support\Auth\OutgoingMail;
 use App\Support\GeneratedHostname;
+use App\Support\Metrics\Cast;
 use App\Support\Network\ServerAddress;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Gate;
@@ -104,7 +107,7 @@ final readonly class OnboardingChecklist
         $settings = InstanceSettings::current();
         $team = $this->teamOf($user);
         $scope ??= $this->scopeFor($user, $team) ?? OnboardingScope::Instance;
-        ['server' => $server, 'app' => $app, 'installation' => $installation, 'recoveryKit' => $recoveryKit, 'teamStorage' => $teamStorage, 'projectCount' => $projectCount, 'firstApp' => $firstApp, 'steps' => $steps, 'stored' => $stored, 'besideProxy' => $besideProxy] = $this->state($settings, $scope, $team);
+        ['server' => $server, 'app' => $app, 'installation' => $installation, 'gitConnection' => $gitConnection, 'recoveryKit' => $recoveryKit, 'teamStorage' => $teamStorage, 'projectCount' => $projectCount, 'firstApp' => $firstApp, 'steps' => $steps, 'stored' => $stored, 'besideProxy' => $besideProxy] = $this->state($settings, $scope, $team);
         $down = $team instanceof Team ? $this->downServers($team) : ['servers' => [], 'count' => 0];
         $liveInstance = $this->liveInstance($firstApp);
         $githubConnected = $installation instanceof GitHubInstallation;
@@ -129,6 +132,8 @@ final readonly class OnboardingChecklist
             githubInstallUrl: $app instanceof GitHubApp ? $app->installUrl().'?state=onboarding' : null,
             githubAccount: $installation?->account_login,
             githubRepositories: is_numeric($installation?->getAttribute('repositories_count')) ? (int) $installation->getAttribute('repositories_count') : 0,
+            gitConnection: $gitConnection?->name,
+            gitProvider: $gitConnection?->provider,
             canConnectGitHub: $team instanceof Team && Gate::forUser($user)->allows('create', [GitHubApp::class, $team]),
             recommendTwoFactor: $this->recommendTwoFactor($settings, $user),
             appsDomainVerified: $settings->onboarding?->verified($settings->apps_domain),
@@ -283,7 +288,7 @@ final readonly class OnboardingChecklist
      * What the steps are derived from, shared by the checklist page and the
      * sidebar's progress so both always agree.
      *
-     * @return array{server: Server|null, app: GitHubApp|null, installation: GitHubInstallation|null, recoveryKit: RecoveryKitStatusData, teamStorage: bool, projectCount: int, firstApp: FirstAppData|null, steps: list<OnboardingStepData>, stored: OnboardingStateData|TeamOnboardingStateData, besideProxy: bool}
+     * @return array{server: Server|null, app: GitHubApp|null, installation: GitHubInstallation|null, gitConnection: GitConnection|null, recoveryKit: RecoveryKitStatusData, teamStorage: bool, projectCount: int, firstApp: FirstAppData|null, steps: list<OnboardingStepData>, stored: OnboardingStateData|TeamOnboardingStateData, besideProxy: bool}
      */
     private function state(InstanceSettings $settings, OnboardingScope $scope, ?Team $team): array
     {
@@ -299,9 +304,20 @@ final readonly class OnboardingChecklist
             ->withCount('repositories')
             ->orderBy('id')
             ->first() : null;
+        // GitLab and Gitea deliver pushes too.
+        $gitConnection = $installation === null && $team instanceof Team ? GitConnection::query()
+            ->where('team_id', $team->id)
+            ->where('status', GitConnectionStatus::Active->value)
+            ->orderBy('id')
+            ->first() : null;
         $recoveryKit = RecoveryKitStatusData::fromSettings($settings, BackupDestination::forInstance() instanceof BackupDestination);
-        $teamStorage = $team instanceof Team && BackupDestination::query()->where('team_id', $team->id)->exists();
-        $projectCount = $team instanceof Team ? Project::query()->where('team_id', $team->id)->count() : 0;
+        // One query for both: every page's sidebar asks.
+        $owned = $team instanceof Team ? Project::query()->where('team_id', $team->id)->toBase()
+            ->selectRaw('count(*) as projects')
+            ->selectSub(BackupDestination::query()->where('team_id', $team->id)->selectRaw('count(*)'), 'destinations')
+            ->first() : null;
+        $teamStorage = Cast::id($owned->destinations ?? null) > 0;
+        $projectCount = Cast::id($owned->projects ?? null);
         $firstApp = $team instanceof Team && $projectCount > 0 ? $this->firstApp->for($team, $this->seen($stored)) : null;
 
         // Beside another proxy (D141): certificates can only come through the
@@ -317,7 +333,7 @@ final readonly class OnboardingChecklist
             // Done once the owner continued after the DNS check (saving alone isn't).
             OnboardingStep::Domain->value => $settings->onboarding?->confirmed($settings->apps_domain) === true
                 && (! $besideProxy || $settings->dns_provider !== null),
-            OnboardingStep::Github->value => $installation instanceof GitHubInstallation,
+            OnboardingStep::Github->value => $installation instanceof GitHubInstallation || $gitConnection instanceof GitConnection,
             // One setup (Backups page) connects storage for the team's data and,
             // for the instance owner, for launchroom itself, then the recovery kit.
             // Automatic updates need that backup, so the step also asks about them.
@@ -331,7 +347,7 @@ final readonly class OnboardingChecklist
                 : $step, $steps);
         }
 
-        return ['server' => $server, 'app' => $app, 'installation' => $installation, 'recoveryKit' => $recoveryKit, 'teamStorage' => $teamStorage, 'projectCount' => $projectCount, 'firstApp' => $firstApp, 'steps' => $steps, 'stored' => $stored, 'besideProxy' => $besideProxy];
+        return ['server' => $server, 'app' => $app, 'installation' => $installation, 'gitConnection' => $gitConnection, 'recoveryKit' => $recoveryKit, 'teamStorage' => $teamStorage, 'projectCount' => $projectCount, 'firstApp' => $firstApp, 'steps' => $steps, 'stored' => $stored, 'besideProxy' => $besideProxy];
     }
 
     private function seen(OnboardingStateData|TeamOnboardingStateData $stored): bool

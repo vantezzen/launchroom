@@ -15,6 +15,7 @@ enum NodeStateField: string
     case ControlPlane = 'system.controlPlane';
     case RouteClientAuth = 'routes[].clientAuth';
     case RouteWaf = 'routes[].waf';
+    case RouteWafUninspectedBodies = 'routes[].waf.uninspectedBodies';
     case RouteStopped = 'routes[].stopped';
     case PreparedVolume = 'volumes[]';
     case SharedVolume = 'volumes[].service';
@@ -78,6 +79,7 @@ enum NodeStateField: string
             self::ControlPlane => DaemonFeature::ControlPlaneUrl,
             self::RouteClientAuth => DaemonFeature::ClientCertificates,
             self::RouteWaf => DaemonFeature::Waf,
+            self::RouteWafUninspectedBodies => DaemonFeature::WafUninspectedBodies,
             self::RouteStopped => DaemonFeature::ServiceStop,
             self::PreparedVolume => DaemonFeature::PreparedVolumes,
             self::SharedVolume => DaemonFeature::SharedVolumes,
@@ -154,12 +156,13 @@ enum NodeStateField: string
      * without one, and one that had them gets no new version either (D170); so does a
      * server with data on network storage it no longer can mount, and
      * without data that storage is left out (D170); the app serves its
-     * hashed files itself (D171).
+     * hashed files itself (D171); the firewall inspects the bodies of every
+     * address, so it may refuse an error tracker's reports (D190).
      */
     public function downgrade(): FeatureDowngrade
     {
         return match ($this) {
-            self::LinkProbe, self::ControlPlane, self::RouteClientAuth, self::RouteWaf,
+            self::LinkProbe, self::ControlPlane, self::RouteClientAuth, self::RouteWaf, self::RouteWafUninspectedBodies,
             self::WorkloadShipLogs, self::WorkloadFiles, self::SystemWatchdog, self::HealthHost,
             self::HealthRestartAfter, self::MountInitOwner, self::IngressTrace, self::RouteService,
             self::RouteUpstreamServer, self::Hibernation, self::RoutePaths, self::RoutePathService,

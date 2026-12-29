@@ -53,10 +53,12 @@ services:
       - /proc/1/mountinfo:/host/mountinfo:ro
     healthcheck:
       test: ["CMD", "/usr/local/bin/dockerd-guard", "healthcheck"]
-      interval: 5s
+      # Every check starts a process in the container: 5 % of a small core
+      # at 5 s. Docker checks every 5 s during the start period anyway.
+      interval: 30s
       timeout: 5s
-      start_period: 30s
-      retries: 12
+      start_period: 60s
+      retries: 3
 
   launchroomd:
     image: ${LR_DAEMON_IMAGE:?set LR_DAEMON_IMAGE in .env}
@@ -77,6 +79,10 @@ services:
     depends_on:
       dockerd-guard:
         condition: service_healthy
+        # Stop launchroomd before the guard is replaced (an update): a build's
+        # connection runs through the guard, and only a launchroomd that is
+        # being stopped hands its tasks back instead of failing them.
+        restart: true
     # The main loop's heartbeat is fresh (a stalled launchroomd turns
     # unhealthy; it also exits by itself, and `restart: always` brings it
     # back).

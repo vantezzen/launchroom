@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use App\Enums\AuditAction;
 use App\Enums\DomainKind;
+use App\Enums\Git\GitConnectionStatus;
+use App\Enums\Git\GitProviderKind;
 use App\Enums\ServerRole;
 use App\Enums\ServerStatus;
 use App\Enums\TeamRole;
@@ -14,6 +16,7 @@ use App\Models\User;
 use Tests\Support\DeploymentUi;
 use Tests\Support\FakeDns;
 use Tests\Support\GitHubFake;
+use Tests\Support\GitProviderFake;
 use Tests\Support\Projects;
 
 beforeEach(function (): void {
@@ -162,6 +165,22 @@ test('steps are derived from real state', function (): void {
             ->where('onboarding.firstApp', null)
             ->where('onboarding.steps', fn ($steps): bool => stepStatuses($steps->all()) === ['server' => 'done', 'project' => 'pending', 'domain' => 'done', 'github' => 'done', 'backups' => 'pending', 'alerts' => 'pending'])
             ->where('onboarding.progress.done', 3));
+});
+
+test('a connected GitLab or Gitea account finishes the push step, one that isn\'t signed in doesn\'t', function (): void {
+    GitProviderFake::connection($this->team, GitProviderKind::Gitea, GitConnectionStatus::Pending);
+    $status = fn (): string => stepStatuses($this->actingAs($this->owner)->get(route('onboarding.show'))->viewData('page')['props']['onboarding']['steps'])['github'];
+
+    expect($status())->toBe('pending');
+
+    $connection = GitProviderFake::connection($this->team, GitProviderKind::Gitea, accountId: 8);
+
+    expect($status())->toBe('done');
+    $this->actingAs($this->owner)->get(route('onboarding.show'))
+        ->assertInertia(fn ($page) => $page
+            ->where('onboarding.githubConnected', false)
+            ->where('onboarding.gitConnection', $connection->name)
+            ->where('onboarding.gitProvider', 'gitea'));
 });
 
 test('steps follow the first-run journey: server, first app, your own domain, deploys on push, backups, alerts', function (): void {

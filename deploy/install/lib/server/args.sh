@@ -7,6 +7,7 @@ parse_args() {
 		--install-docker) INSTALL_DOCKER=1 ;;
 		--no-install-docker) NO_INSTALL_DOCKER=1 ;;
 		--raise-inotify) RAISE_INOTIFY=1 ;;
+		--tune-network) TUNE_NETWORK=1 ;;
 		--allow-buildkit-userns) ALLOW_BUILDKIT_USERNS=1 ;;
 		--create-swap) CREATE_SWAP=1 ;;
 		--harden) harden_option all ;;

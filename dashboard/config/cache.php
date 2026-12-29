@@ -55,6 +55,13 @@ return [
             'lock_path' => storage_path('framework/cache/data'),
         ],
 
+        // Read-only facts about the code (laravel-data's class structures),
+        // written once while the production image is built.
+        'data-structures' => [
+            'driver' => 'file',
+            'path' => base_path('bootstrap/cache/data'),
+        ],
+
         'storage' => [
             'driver' => 'storage',
             'disk' => env('CACHE_STORAGE_DISK'),

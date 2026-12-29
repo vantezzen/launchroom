@@ -1,5 +1,4 @@
-import { useEffect } from 'react';
-import { liveReload } from '@/lib/live-reload';
+import { useLiveProps } from '@/hooks/use-live-props';
 
 /** How often a node in its first deploy asks for its newest log line. */
 const REFRESH_MS = 3_000;
@@ -19,16 +18,8 @@ export function useFirstDeployRefresh(
         nodes.some((node) => node.firstDeploy) ||
         firstDeployment?.state === 'deploying';
 
-    useEffect(() => {
-        if (!deploying) {
-            return;
-        }
-
-        const timer = window.setInterval(
-            () => liveReload(['nodes', 'firstDeployment', 'liveMoment']),
-            REFRESH_MS,
-        );
-
-        return () => window.clearInterval(timer);
-    }, [deploying]);
+    useLiveProps(['nodes', 'firstDeployment', 'liveMoment'], {
+        while: deploying,
+        everyMs: REFRESH_MS,
+    });
 }

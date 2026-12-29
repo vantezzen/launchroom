@@ -3,7 +3,7 @@ title: Firewall exceptions
 description: Allow legitimate requests the web firewall blocks by mistake.
 ---
 
-The firewall sometimes blocks a legitimate request, for example a search for a word that looks like SQL. An exception skips one rule for one service, optionally only for one path and one part of the request.
+The firewall sometimes blocks a legitimate request, for example a search for a word that looks like SQL. An exception skips one rule for one service, optionally only for one path and one part of the request. For services that receive code or queries, an exception can leave out [the content of requests to one address](#content-of-requests-to-one-address).
 
 ## From a blocked request
 
@@ -35,11 +35,22 @@ Open the service, then **Settings → Web firewall → Exceptions → Add except
 
 A service can have 50 exceptions. Keep them narrow: an exception without a path or part turns the rule off for the whole service.
 
+### Content of requests to one address
+
+Some services receive code or queries as content, which the rules take for attacks. An error tracker is one: its reports quote source code. Under **Skip**, select **The content of requests to one address** and enter the address:
+
+- The address is exact. `/api/report` doesn't cover `/api/report/new`.
+- `*` stands for one part between slashes, as in `/api/*/envelope/`. The first part can't be `*`.
+- It applies to `POST` requests. Their address, query, headers and cookies are still checked.
+
+A service can have 8 of these. Use them only for addresses whose content your app treats as text.
+
 ## From a template
 
 Some templates need requests the firewall blocks by default. Nextcloud's file sync, for example, uses WebDAV under
 `/remote.php/`. Such a template adds the exceptions it needs when it creates the service, and its sheet says so before
-you create anything ("This template turns off 2 firewall rules under /remote.php/ on Nextcloud"). They appear in the
+you create anything ("This template turns off 2 firewall rules under /remote.php/ on Nextcloud"). GlitchTip's template leaves out
+the content of the error reports it receives. The exceptions appear in the
 list as "from the template", always with a path, and new environments and previews of the service get them too.
 Exceptions you add yourself stay with their environment. See
 [Write your own template](/docs/projects/write-your-own-template#firewall-exceptions) for what a template may turn off.

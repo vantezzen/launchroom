@@ -18,6 +18,9 @@ type PHPFacts struct {
 	Symfony bool
 	// PublicIndex is set when public/index.php exists and the root has no index.php.
 	PublicIndex bool
+	// NodeAtRuntime is set when the running app may need Node.js or
+	// node_modules (server-side rendering, Browsershot, a Node.js process).
+	NodeAtRuntime bool
 }
 
 // LaravelFacts are read from a Laravel app's bootstrap and config files.
@@ -57,6 +60,9 @@ func gatherComposer(fsys fs.FS, f *Facts) {
 	}
 	f.PHP.Symfony = f.ComposerRequire["symfony/framework-bundle"] || (isFile(fsys, "bin/console") && isFile(fsys, "symfony.lock"))
 	f.PHP.PublicIndex = isFile(fsys, "public/index.php") && !isFile(fsys, "index.php")
+	if f.Files["artisan"] || f.PHP.Symfony {
+		f.PHP.NodeAtRuntime = phpNeedsNode(fsys, *f)
+	}
 	if f.Files["artisan"] {
 		f.PHP.Laravel = gatherLaravel(fsys, f.PHP.ComposerVersions["laravel/framework"])
 	}

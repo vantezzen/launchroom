@@ -43,7 +43,7 @@ func lifecycleEnv(t *testing.T, warm docker.MirrorWarm) *env {
 	e := setup(t)
 	if warm != nil {
 		var err error
-		e.engine, err = docker.NewEngine(docker.EngineOptions{Host: engineHost, ServerID: string(e.serverID), UserAgent: "launchroom-itest", Warm: warm, BuiltWarmTimeout: 2 * time.Second})
+		e.engine, err = docker.NewEngine(docker.EngineOptions{Host: engineHost, ServerID: string(e.serverID), UserAgent: "launchroom-itest", Warm: warm, BuiltWarmTimeout: 4 * time.Second})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -355,7 +355,7 @@ func TestPullFromUnreachableRegistryFails(t *testing.T) {
 		return status(e.rec, other.ID).Phase == state.PhaseHealthy && failed.Phase == state.PhaseFailed
 	})
 	// (The next pass tries the pull again; the rollout has failed by then.)
-	if !strings.Contains(failed.Message, "the launchroom registry didn't answer within 2s") {
+	if !strings.Contains(failed.Message, "the launchroom registry didn't answer within 4s") {
 		t.Fatalf("stuck workload: %+v", failed)
 	}
 }

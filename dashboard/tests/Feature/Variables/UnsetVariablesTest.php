@@ -85,6 +85,18 @@ test('a stock Laravel app needs nothing and most settings have a default', funct
         ->and(count($unset->common) + count($unset->withoutDefault) + count($unset->withDefault))->toBe($unset->total);
 });
 
+test('a Laravel app is told about SQLite only while no database is connected', function (): void {
+    $summary = uvLaravel(['warnings' => [
+        ['code' => 'sqlite-database', 'message' => 'This app uses SQLite.'],
+        ['code' => 'file-sessions', 'message' => 'Sessions are files.'],
+    ]]);
+
+    // A new project's Databases section says it there.
+    expect(DetectedPlanData::fromSummary($summary)->warnings)->toBe(['Sessions are files.'])
+        ->and(DetectedPlanData::fromSummary($summary, ['DB_CONNECTION'])->sqliteWarning)->toBeNull()
+        ->and(DetectedPlanData::fromSummary($summary, [])->sqliteWarning)->not->toBeNull();
+});
+
 test('plans from servers that do not report defaults count none as defaulted', function (): void {
     $unset = DetectedPlanData::fromSummary(uvLaravel(['envDefaults' => null]), [])->unsetVariables;
 

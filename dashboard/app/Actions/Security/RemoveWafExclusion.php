@@ -34,7 +34,7 @@ final readonly class RemoveWafExclusion
                 teamId: $exclusion->team_id,
                 subjectType: 'service',
                 subjectId: $instance->service->public_id,
-                meta: array_filter(['environment' => $instance->environment->public_id, 'exclusion' => $exclusion->public_id, 'rule' => (string) $exclusion->rule_id, 'path' => $exclusion->path_prefix, 'target' => $exclusion->target]),
+                meta: array_filter(['environment' => $instance->environment->public_id, 'exclusion' => $exclusion->public_id, 'rule' => $exclusion->rule_id === null ? 'body' : (string) $exclusion->rule_id, 'path' => $exclusion->path_prefix, 'target' => $exclusion->target]),
             ));
 
             $exclusion->delete();

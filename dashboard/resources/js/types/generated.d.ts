@@ -1694,11 +1694,11 @@ to: string,
 type: 'connection' | 'process',
 };
 export type BlueprintFirewallException = {
-rule: number,
+rule: number | null,
 path: string,
 };
 export type BlueprintFirewallPreviewData = {
-rule: number,
+rule: number | null,
 path: string,
 message: string,
 };
@@ -5143,6 +5143,8 @@ canCreateProject: boolean,
 githubInstallUrl: string | null,
 githubAccount: string | null,
 githubRepositories: number,
+gitConnection: string | null,
+gitProvider: App.Enums.Git.GitProviderKind | null,
 canConnectGitHub: boolean,
 recommendTwoFactor: boolean,
 appsDomainVerified: boolean | null,
@@ -7336,6 +7338,7 @@ rule: number,
 path?: string,
 target?: string,
 }[],
+uninspectedBodies?: string[],
 } | null,
 stopped: boolean,
 service: string | null,
@@ -8566,10 +8569,11 @@ server: string,
 }
 namespace Security {
 export type AddWafExclusionData = {
-rule: number,
+rule: number | null,
 path: string | null,
 target: string | null,
 note: string | null,
+body: boolean,
 };
 export type AddWafExclusionsData = {
 exclusions: App.Data.Security.AddWafExclusionData[],
@@ -9022,7 +9026,7 @@ exclusion: App.Data.Security.WafExclusionDraftData | null,
 };
 export type WafExclusionData = {
 id: string,
-rule: number,
+rule: number | null,
 message: string,
 path: string | null,
 target: string | null,
@@ -9829,6 +9833,7 @@ load15: number,
 export type MemoryUsageData = {
 totalMb: number,
 availableMb: number,
+swapFreeMb: number,
 };
 export type NetworkCountData = {
 total: number,
@@ -11663,7 +11668,7 @@ export type ClientCertificateMode = 'off' | 'verify' | 'require';
 export type ConnectionMode = 'private' | 'public';
 export type ConnectionStyle = 'url' | 'laravel' | 'parts' | 'next-cache' | 'api' | 'smtp';
 export type CronRequestMethod = 'GET' | 'POST';
-export type DaemonFeature = 'linkProbe' | 'shipLogs' | 'pointInTime' | 'verifyRestore' | 'stopSpec' | 'consoleSessions' | 'dataSessions' | 'controlPlaneUrl' | 'gitProviders' | 'generatedDockerfile' | 'mongoClickhouse' | 'dnsProviders' | 'cronSchedule' | 'clientCertificates' | 'dataTransfer' | 'projectImports' | 'preparedVolumes' | 'requestAnalytics' | 'remoteAccessSsh' | 'remoteAccessDatabase' | 'remoteAccessVolume' | 'inventory' | 'containerInspection' | 'waf' | 'configFiles' | 'serviceStop' | 'phpExtensions' | 'sharedVolumes' | 'probeHost' | 'livenessRestart' | 'volumeInitOwner' | 'releaseMounts' | 'recoverySessions' | 'watchdog' | 'cleanupTask' | 'certificateRetry' | 'requestTrace' | 'commandRuns' | 'hibernation' | 'routeRules' | 'cronTimeout' | 'buildOptions' | 'runtimeOptions' | 'probePort' | 'meshExtraPorts' | 'cronRequest' | 'securityPatches' | 'redisImports' | 'supabaseImports' | 'bucketService' | 'objectCopy' | 'hostInspection' | 'ingressStandby' | 'importRelay' | 'foreignVolumeCopy' | 'finalCopy' | 'rateLimit' | 'cloudflareTrust' | 'dbUpgrade' | 'edgeStatic' | 'objectCopyBackings' | 'botCheck' | 'bucketMirror' | 'meilisearch' | 'hardeningStatus' | 'buildCacheScopes' | 'backupEndpointCheck' | 'hostSteal' | 'serverTest' | 'systemUsage' | 'dbMaintenance' | 'dbPassword' | 'dbConnections' | 'accessRate' | 'schemaCounts' | 'screenshot' | 'storage' | 'storageClaims' | 'networkStorage' | 'streamTransfer' | 'edgeAssets';
+export type DaemonFeature = 'linkProbe' | 'shipLogs' | 'pointInTime' | 'verifyRestore' | 'stopSpec' | 'consoleSessions' | 'dataSessions' | 'controlPlaneUrl' | 'gitProviders' | 'generatedDockerfile' | 'mongoClickhouse' | 'dnsProviders' | 'cronSchedule' | 'clientCertificates' | 'dataTransfer' | 'projectImports' | 'preparedVolumes' | 'requestAnalytics' | 'remoteAccessSsh' | 'remoteAccessDatabase' | 'remoteAccessVolume' | 'inventory' | 'containerInspection' | 'waf' | 'wafUninspectedBodies' | 'configFiles' | 'serviceStop' | 'phpExtensions' | 'sharedVolumes' | 'probeHost' | 'livenessRestart' | 'volumeInitOwner' | 'releaseMounts' | 'recoverySessions' | 'watchdog' | 'cleanupTask' | 'certificateRetry' | 'requestTrace' | 'commandRuns' | 'hibernation' | 'routeRules' | 'cronTimeout' | 'buildOptions' | 'runtimeOptions' | 'probePort' | 'meshExtraPorts' | 'cronRequest' | 'securityPatches' | 'redisImports' | 'supabaseImports' | 'bucketService' | 'objectCopy' | 'hostInspection' | 'ingressStandby' | 'importRelay' | 'foreignVolumeCopy' | 'finalCopy' | 'rateLimit' | 'cloudflareTrust' | 'dbUpgrade' | 'edgeStatic' | 'objectCopyBackings' | 'botCheck' | 'bucketMirror' | 'meilisearch' | 'hardeningStatus' | 'buildCacheScopes' | 'backupEndpointCheck' | 'hostSteal' | 'serverTest' | 'systemUsage' | 'dbMaintenance' | 'dbPassword' | 'dbConnections' | 'accessRate' | 'schemaCounts' | 'screenshot' | 'storage' | 'storageClaims' | 'networkStorage' | 'streamTransfer' | 'edgeAssets';
 export type DaemonNudge = 'state.changed' | 'task.available' | 'logs.requested' | 'task.cancelled';
 export type DaemonTaskPurpose = 'release' | 'seed' | 'sanitize' | 'dockerfile_check' | 'command' | 'move_image' | 'cp_update' | 'fleet_update' | 'console' | 'data' | 'recovery' | 'access_ssh' | 'access_database' | 'access_volume' | 'log_tail' | 'database_upgrade';
 export type DaemonTaskStatus = 'pending' | 'leased' | 'succeeded' | 'failed' | 'cancelled';
@@ -11698,7 +11703,7 @@ export type LogRange = '15m' | '1h' | '24h' | '7d' | '30d';
 export type LogSourceKind = 'task' | 'deployment' | 'workload';
 export type LogStream = 'stdout' | 'stderr' | 'system';
 export type MetricRange = '1h' | '6h' | '24h' | '7d' | '30d' | '90d' | '1y';
-export type NodeStateField = 'system.linkProbe' | 'system.controlPlane' | 'routes[].clientAuth' | 'routes[].waf' | 'routes[].stopped' | 'volumes[]' | 'volumes[].service' | 'workloads[].shipLogs' | 'workloads[].files' | 'workloads[].schedule' | 'workloads[].schedule.timeoutSeconds' | 'workloads[].stop' | 'workloads[].walArchive' | 'ingress.dns.provider' | 'system.watchdog' | 'workloads[].health.host' | 'workloads[].health.restartAfter' | 'workloads[].mounts[].initOwner' | 'ingress.trace' | 'routes[].service' | 'routes[].upstreams[].server' | 'hibernation' | 'routes[].redirect' | 'routes[].paths' | 'routes[].paths[].service' | 'routes[].paths[].upstreams[].server' | 'routes[].allowFrom' | 'routes[].protection.except' | 'workloads[].shmSizeMb' | 'workloads[].tmpfs' | 'workloads[].user' | 'workloads[].health.port' | 'workloads[].publishOnMesh.extra' | 'cronRequests' | 'cronRequests[].schedule.timeoutSeconds' | 'workloads[].buckets' | 'system.caddy.ingress' | 'routes[].maintenance' | 'routes[].rateLimit' | 'staticSites' | 'routes[].static' | 'routes[].assets' | 'routes[].paths[].static' | 'routes[].botCheck' | 'ingress.botCheck' | 'bucketMirrors' | 'workloads[].meilisearch' | 'storages' | 'volumes[].storage' | 'deleteVolumes[].storage' | 'deleteVolumes[].copy' | 'volumes[].claim' | 'goneServers' | 'takenOver' | 'storages[].host' | 'storages[].port' | 'storages[].exportPath' | 'storages[].nfsVersion' | 'storages[].allowPublic';
+export type NodeStateField = 'system.linkProbe' | 'system.controlPlane' | 'routes[].clientAuth' | 'routes[].waf' | 'routes[].waf.uninspectedBodies' | 'routes[].stopped' | 'volumes[]' | 'volumes[].service' | 'workloads[].shipLogs' | 'workloads[].files' | 'workloads[].schedule' | 'workloads[].schedule.timeoutSeconds' | 'workloads[].stop' | 'workloads[].walArchive' | 'ingress.dns.provider' | 'system.watchdog' | 'workloads[].health.host' | 'workloads[].health.restartAfter' | 'workloads[].mounts[].initOwner' | 'ingress.trace' | 'routes[].service' | 'routes[].upstreams[].server' | 'hibernation' | 'routes[].redirect' | 'routes[].paths' | 'routes[].paths[].service' | 'routes[].paths[].upstreams[].server' | 'routes[].allowFrom' | 'routes[].protection.except' | 'workloads[].shmSizeMb' | 'workloads[].tmpfs' | 'workloads[].user' | 'workloads[].health.port' | 'workloads[].publishOnMesh.extra' | 'cronRequests' | 'cronRequests[].schedule.timeoutSeconds' | 'workloads[].buckets' | 'system.caddy.ingress' | 'routes[].maintenance' | 'routes[].rateLimit' | 'staticSites' | 'routes[].static' | 'routes[].assets' | 'routes[].paths[].static' | 'routes[].botCheck' | 'ingress.botCheck' | 'bucketMirrors' | 'workloads[].meilisearch' | 'storages' | 'volumes[].storage' | 'deleteVolumes[].storage' | 'deleteVolumes[].copy' | 'volumes[].claim' | 'goneServers' | 'takenOver' | 'storages[].host' | 'storages[].port' | 'storages[].exportPath' | 'storages[].nfsVersion' | 'storages[].allowPublic';
 export type NodeStatusReason = 'removal_staged' | 'disabled' | 'stopped' | 'paused' | 'moving' | 'waiting_for_storage' | 'deploying' | 'queued' | 'deploy_failed' | 'last_deploy_failed' | 'not_deployed' | 'server_down' | 'server_unreachable' | 'degraded' | 'crashed' | 'unhealthy' | 'not_running' | 'starting' | 'hibernating' | 'waking' | 'wake_refused' | 'live' | 'running' | 'at_provider' | 'external' | 'external_missing' | 'external_check_failed' | 'external_left_out' | 'no_services' | 'services_failed' | 'services_need_attention' | 'partly_running';
 export type Permission = 'team.manage' | 'servers.manage' | 'members.manage' | 'projects.manage' | 'projects.import' | 'deployments.create' | 'variables.write' | 'secrets.reveal' | 'secrets.reveal_non_production' | 'containers.exec' | 'databases.query' | 'exposure.manage' | 'resources.view' | 'backups.manage' | 'alerts.manage';
 export type PlacementIssueKind = 'stateful_server_down' | 'unplaceable';

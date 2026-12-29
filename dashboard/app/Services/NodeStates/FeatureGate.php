@@ -52,6 +52,9 @@ final class FeatureGate
                 NodeStateField::RouteWaf => self::eachRoute($state, static function (RouteSpec $route): void {
                     $route->waf = null;
                 }),
+                NodeStateField::RouteWafUninspectedBodies => self::eachRoute($state, static function (RouteSpec $route): void {
+                    unset($route->waf['uninspectedBodies']);
+                }),
                 NodeStateField::PreparedVolume => $state->volumes = self::mountedVolumes($state),
                 NodeStateField::WorkloadShipLogs => self::eachWorkload($state, static function (WorkloadSpec $workload): void {
                     $workload->shipLogs = false;

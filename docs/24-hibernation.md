@@ -572,7 +572,7 @@ connections.
 
 - Need: per member to start, its memory just before it last hibernated (`lastMemoryMb`); unknown: `min(memoryMb limit,
   256)`.
-- Available: `MemAvailable` from `/proc/meminfo`, read at the decision.
+- Available: `MemAvailable` plus half of the free swap, at most a quarter of the memory (`MemInfo.RoomMB`, the scheduler's rule, D189), read from `/proc/meminfo` at the decision.
 - Reserve: `max(256 MB, 5 % of MemTotal)`.
 - Admit when `available − need ≥ reserve`. Otherwise refuse: the members stay stopped, event `wake_refused {needMb,
   availableMb}` (once per refusal episode; an episode ends with a wake that starts or a manual Wake now), the edge

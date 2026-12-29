@@ -7,12 +7,16 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"os"
+	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
 
 	rpcore "github.com/railwayapp/railpack/core"
 	rpapp "github.com/railwayapp/railpack/core/app"
+	rpgenerate "github.com/railwayapp/railpack/core/generate"
 	rpplan "github.com/railwayapp/railpack/core/plan"
 
 	"github.com/vantezzen/launchroom/daemon/internal/build/buildkitd"
@@ -72,6 +76,31 @@ func limitNodeBuild(p *rpplan.BuildPlan, name string, resources buildkitd.Resour
 		}
 	}
 }
+
+// limitGoBuild makes the Go compiler collect garbage earlier on a small
+// server. One large package (ugorji/go/codec, which gin brings) takes 1.3 GB
+// to compile, and with 512 MB of build memory the rest is swapped: the
+// compiler ran for 90 s and waited for 9 minutes. GOGC=40 takes 0.9 GB for a
+// fifth more computing (D188). Only the build step gets it, never the app.
+func limitGoBuild(p *rpplan.BuildPlan, resources buildkitd.Resources, env map[string]secret.Secret) {
+	const name = "GOGC"
+	if _, supplied := env[name]; supplied || !resources.Small && !resources.Tight || resources.MemoryMB <= 0 || resources.MemoryMB >= goBuildMB {
+		return
+	}
+	for i := range p.Steps {
+		step := &p.Steps[i]
+		if _, supplied := step.Variables[name]; supplied || step.Name != "build" {
+			continue
+		}
+		if step.Variables == nil {
+			step.Variables = map[string]string{}
+		}
+		step.Variables[name] = "40"
+	}
+}
+
+// goBuildMB is the build memory that fits the Go compiler's usual appetite.
+const goBuildMB = 1536
 
 // scriptShellVar is npm's script-shell setting; pnpm up to 10 and npx read it too.
 const scriptShellVar = "NPM_CONFIG_SCRIPT_SHELL"
@@ -242,7 +271,12 @@ func applyPatch(p *rpplan.BuildPlan, patch presets.PlanPatch) error {
 	if patch.SkipDependencyCompile {
 		skipDependencyCompile(p)
 	}
-	if len(patch.AppendBuildCommands) == 0 && len(patch.PrependBuildCommands) == 0 && len(patch.BuildVariables) == 0 && len(patch.BuildFiles) == 0 {
+	if len(patch.BuildFiles) > 0 {
+		if err := addBuildFiles(p, patch.BuildFiles); err != nil {
+			return err
+		}
+	}
+	if len(patch.AppendBuildCommands) == 0 && len(patch.PrependBuildCommands) == 0 && len(patch.BuildVariables) == 0 {
 		return nil
 	}
 	idx := slices.IndexFunc(p.Steps, func(s rpplan.Step) bool { return s.Name == "build" })
@@ -256,21 +290,6 @@ func applyPatch(p *rpplan.BuildPlan, patch presets.PlanPatch) error {
 			return err
 		}
 		st.Commands = append(first, st.Commands...)
-	}
-	if len(patch.BuildFiles) > 0 {
-		if st.Assets == nil {
-			st.Assets = map[string]string{}
-		}
-		files := make([]rpplan.Command, 0, len(patch.BuildFiles))
-		for _, path := range slices.Sorted(maps.Keys(patch.BuildFiles)) {
-			if !strings.HasPrefix(path, "/") || strings.Contains(path, "..") {
-				return fmt.Errorf("preset file path %q is not absolute", path)
-			}
-			name := buildFileAsset + path
-			st.Assets[name] = patch.BuildFiles[path]
-			files = append(files, rpplan.NewFileCommand(path, name, rpplan.FileOptions{CustomName: "write " + path}))
-		}
-		st.Commands = append(files, st.Commands...)
 	}
 	last, err := presetCommands(patch.AppendBuildCommands)
 	if err != nil {
@@ -375,6 +394,145 @@ func skipDependencyCompile(p *rpplan.BuildPlan) {
 	}
 }
 
+// nodeAptCommand is Railpack's package install for the runtime image of a
+// Node.js app that needs no package of its own. libatomic.so.1 is what
+// Node.js 25 and later load; Railpack installs it for every version.
+var nodeAptCommand = rpplan.ShellCommandString("apt-get update && apt-get install -y libatomic1")
+
+const runtimeAptStep = "packages:apt:runtime"
+
+// copyLibatomic takes that one file from the build image, which every
+// Node.js build has already downloaded and which is the same Debian release,
+// instead of running apt for it: 75 seconds of a first build on a small
+// server. A plan that installs anything else keeps its step.
+func copyLibatomic(p *rpplan.BuildPlan, platform state.Platform) {
+	var dir string
+	switch platform {
+	case "linux/amd64":
+		dir = "x86_64-linux-gnu"
+	case "linux/arm64":
+		dir = "aarch64-linux-gnu"
+	default:
+		return
+	}
+	idx := slices.IndexFunc(p.Steps, func(s rpplan.Step) bool { return s.Name == runtimeAptStep })
+	if idx < 0 || p.Deploy.Base.Step != runtimeAptStep {
+		return
+	}
+	step := p.Steps[idx]
+	if len(step.Commands) != 1 || len(step.Inputs) != 1 || step.Inputs[0].Image != rpplan.RailpackRuntimeImage {
+		return
+	}
+	if ex, ok := step.Commands[0].(rpplan.ExecCommand); !ok || ex.Cmd != nodeAptCommand {
+		return
+	}
+	builder := false
+	for _, s := range p.Steps {
+		for _, in := range s.Inputs {
+			if in.Step == runtimeAptStep {
+				return
+			}
+			builder = builder || in.Image == rpgenerate.RailpackBuilderImage
+		}
+	}
+	if !builder {
+		return
+	}
+	p.Deploy.Base = step.Inputs[0]
+	// First, below the layers that change with the app.
+	p.Deploy.Inputs = slices.Insert(p.Deploy.Inputs, 0, rpplan.NewImageLayer(rpgenerate.RailpackBuilderImage,
+		rpplan.Filter{Include: []string{"/usr/lib/" + dir + "/libatomic.so.1"}}))
+	p.Steps = slices.Delete(p.Steps, idx, idx+1)
+}
+
+// miseLayer is what Railpack takes into every runtime image that has a
+// language runtime: mise, its shims and everything it installed.
+var miseLayer = []string{"/mise/shims", "/mise/installs", "/usr/local/bin/mise", "/etc/mise/config.toml", "/root/.local/state/mise"}
+
+var reNodeVersion = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
+
+// miseFiles configure mise in a repository. An app that has one may call mise itself.
+var miseFiles = []string{"mise.toml", ".mise.toml", "mise.local.toml", ".tool-versions", "mise", ".mise", ".config/mise", ".config/mise.toml"}
+
+// slimNodeRuntime takes only Node.js into the runtime image of an app whose
+// one tool is Node.js, and puts it on the PATH itself. mise, the 140 MB
+// program that installs it, and 67 MB of C headers stay behind; "node"
+// starts directly instead of through mise.
+func slimNodeRuntime(p *rpplan.BuildPlan, packages map[string]string, dirs ...string) {
+	version := packages["node"]
+	if len(packages) != 1 || !reNodeVersion.MatchString(version) || strings.Contains(p.Deploy.StartCmd, "mise") {
+		return
+	}
+	if hasMiseFile(dirs) {
+		return
+	}
+	idx := slices.IndexFunc(p.Deploy.Inputs, func(l rpplan.Layer) bool { return slices.Equal(l.Include, miseLayer) })
+	if idx < 0 || len(p.Deploy.Inputs[idx].Exclude) > 0 {
+		return
+	}
+	root := "/mise/installs/node/" + version
+	p.Deploy.Inputs[idx].Include = []string{root}
+	p.Deploy.Inputs[idx].Exclude = []string{"include"}
+	// The project's own commands stay first, as before.
+	p.Deploy.Paths = append([]string{"/app/node_modules/.bin", root + "/bin"}, p.Deploy.Paths...)
+}
+
+// jsPackages are the tools Railpack installs to build a PHP app's assets.
+var jsPackages = map[string]bool{"node": true, "npm": true, "pnpm": true, "yarn": true, "bun": true, "corepack": true}
+
+// dropPhpNode leaves Node.js and node_modules out of a PHP app's runtime
+// image (presets.PhpNodeBuildOnlyDecision). Railpack always takes both, which
+// takes over a minute on a small server: pruning, copying and moving
+// thousands of files nothing reads. The project's own commands and packages
+// win.
+func dropPhpNode(p *rpplan.BuildPlan, packages map[string]string, bs state.BuilderSpec, rpEnv map[string]string, dirs ...string) {
+	if presets.CommandsNeedNode(bs.BuildCommand, bs.StartCommand) || rpEnv["RAILPACK_PACKAGES"] != "" {
+		return
+	}
+	const prune = "prune:node"
+	inputs := slices.DeleteFunc(slices.Clone(p.Deploy.Inputs), func(l rpplan.Layer) bool {
+		return l.Step == prune && slices.Equal(l.Include, []string{"/app/node_modules"})
+	})
+	if len(inputs) == len(p.Deploy.Inputs) {
+		return
+	}
+	p.Deploy.Inputs = inputs
+	p.Steps = slices.DeleteFunc(p.Steps, func(s rpplan.Step) bool { return s.Name == prune })
+	for name := range packages {
+		if !jsPackages[name] && name != "php" {
+			return
+		}
+	}
+	if hasMiseFile(dirs) || strings.Contains(p.Deploy.StartCmd, "mise") {
+		return
+	}
+	p.Deploy.Inputs = slices.DeleteFunc(p.Deploy.Inputs, func(l rpplan.Layer) bool { return slices.Equal(l.Include, miseLayer) })
+	// Node.js was the only reason for this package install.
+	idx := slices.IndexFunc(p.Steps, func(s rpplan.Step) bool { return s.Name == runtimeAptStep })
+	if idx < 0 || p.Deploy.Base.Step != runtimeAptStep {
+		return
+	}
+	step := p.Steps[idx]
+	if len(step.Commands) != 1 || len(step.Inputs) != 1 {
+		return
+	}
+	if ex, ok := step.Commands[0].(rpplan.ExecCommand); ok && ex.Cmd == nodeAptCommand {
+		p.Deploy.Base = step.Inputs[0]
+		p.Steps = slices.Delete(p.Steps, idx, idx+1)
+	}
+}
+
+func hasMiseFile(dirs []string) bool {
+	for _, dir := range dirs {
+		for _, name := range miseFiles {
+			if _, err := os.Lstat(filepath.Join(dir, name)); err == nil {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // limitCargoBuild bounds how many crates compile at once on small servers:
 // each rustc takes hundreds of megabytes.
 func limitCargoBuild(p *rpplan.BuildPlan, resources buildkitd.Resources, env map[string]secret.Secret) {
@@ -398,9 +556,83 @@ func limitCargoBuild(p *rpplan.BuildPlan, resources buildkitd.Resources, env map
 
 const buildFileAsset = "launchroom:"
 
+// writeFiles adds the files to a step, sorted by path.
+func writeFiles(step *rpplan.Step, files map[string]string) {
+	if step.Assets == nil {
+		step.Assets = map[string]string{}
+	}
+	for _, path := range slices.Sorted(maps.Keys(files)) {
+		name := buildFileAsset + path
+		step.Assets[name] = files[path]
+		step.Commands = append(step.Commands, rpplan.NewFileCommand(path, name, rpplan.FileOptions{CustomName: "write " + path}))
+	}
+}
+
+// filesBase is what a step that only writes files starts from: the build
+// image, which never changes with the app, so the step stays cached from one
+// deployment to the next. Without one in the plan, the given step.
+func filesBase(p *rpplan.BuildPlan, fallback string) rpplan.Layer {
+	for _, s := range p.Steps {
+		for _, in := range s.Inputs {
+			if in.Image == rpgenerate.RailpackBuilderImage {
+				return rpplan.NewImageLayer(in.Image)
+			}
+		}
+	}
+	return rpplan.NewStepLayer(fallback)
+}
+
+// buildFilesStep writes the files the build needs (PlanPatch.BuildFiles).
+const buildFilesStep = "launchroom:build-files"
+
+// addBuildFiles puts the files below the app's code in the build step.
+// Written after it, every push would write them again, and BuildKit makes
+// two steps of each file: 30 seconds for the Next.js adapter on one core.
+func addBuildFiles(p *rpplan.BuildPlan, files map[string]string) error {
+	idx := slices.IndexFunc(p.Steps, func(s rpplan.Step) bool { return s.Name == "build" })
+	if idx < 0 || len(p.Steps[idx].Inputs) == 0 {
+		return fmt.Errorf("the plan has no build step to add build files to")
+	}
+	if slices.ContainsFunc(p.Steps, func(s rpplan.Step) bool { return s.Name == buildFilesStep }) {
+		return fmt.Errorf("the plan already has a %s step", buildFilesStep)
+	}
+	for path := range files {
+		if !strings.HasPrefix(path, "/") || strings.Contains(path, "..") {
+			return fmt.Errorf("preset file path %q is not absolute", path)
+		}
+	}
+	base := filesBase(p, "")
+	if base.Image == "" {
+		base = p.Steps[idx].Inputs[0]
+	}
+	step := rpplan.Step{Name: buildFilesStep, Inputs: []rpplan.Layer{base}, Secrets: []string{}}
+	writeFiles(&step, files)
+	p.Steps[idx].Inputs = slices.Insert(slices.Clone(p.Steps[idx].Inputs), 1,
+		rpplan.NewStepLayer(buildFilesStep, rpplan.Filter{Include: fileRoots(files)}))
+	p.Steps = slices.Insert(p.Steps, idx, step)
+	return nil
+}
+
+// fileRoots are the fewest paths that take all the files over: the folder
+// below /opt/launchroom/ they share, else the file itself.
+func fileRoots(files map[string]string) []string {
+	var roots []string
+	for path := range files {
+		if rest, ok := strings.CutPrefix(path, deployFilesRoot); ok {
+			if dir, _, nested := strings.Cut(rest, "/"); nested {
+				path = deployFilesRoot + dir
+			}
+		}
+		if !slices.Contains(roots, path) {
+			roots = append(roots, path)
+		}
+	}
+	slices.Sort(roots)
+	return roots
+}
+
 // deployFilesStep writes launchroom's runtime files (PlanPatch.DeployFiles).
-// It starts from the build step's result and adds only the files; the
-// runtime image takes just those paths from it, as one extra layer on top.
+// The runtime image takes just those paths from it, as one extra layer on top.
 const deployFilesStep = "launchroom:files"
 
 // deployFilesRoot is the only place runtime files may go: outside the app
@@ -415,21 +647,14 @@ func addDeployFiles(p *rpplan.BuildPlan, files map[string]string) error {
 	if slices.ContainsFunc(p.Steps, func(s rpplan.Step) bool { return s.Name == deployFilesStep }) {
 		return fmt.Errorf("the plan already has a %s step", deployFilesStep)
 	}
-	step := rpplan.Step{
-		Name:    deployFilesStep,
-		Inputs:  []rpplan.Layer{rpplan.NewStepLayer("build")},
-		Assets:  map[string]string{},
-		Secrets: []string{},
-	}
 	paths := slices.Sorted(maps.Keys(files))
 	for _, path := range paths {
 		if !strings.HasPrefix(path, deployFilesRoot) || strings.Contains(path, "..") || strings.ContainsAny(path, " \t\n\\") {
 			return fmt.Errorf("runtime file path %q must be under %s", path, deployFilesRoot)
 		}
-		name := buildFileAsset + path
-		step.Assets[name] = files[path]
-		step.Commands = append(step.Commands, rpplan.NewFileCommand(path, name, rpplan.FileOptions{CustomName: "write " + path}))
 	}
+	step := rpplan.Step{Name: deployFilesStep, Inputs: []rpplan.Layer{filesBase(p, "build")}, Secrets: []string{}}
+	writeFiles(&step, files)
 	p.Steps = append(p.Steps, step)
 	p.Deploy.Inputs = append(p.Deploy.Inputs, rpplan.NewStepLayer(deployFilesStep, rpplan.Filter{Include: paths}))
 	return nil

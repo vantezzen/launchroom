@@ -54,8 +54,28 @@ func TestGitAddressRules(t *testing.T) {
 		if r.localAddrs == nil {
 			r.localAddrs = func() []netip.Addr { return nil }
 		}
-		if got := r.allowed(netip.MustParseAddr(c.addr)); got != c.allowed {
+		if got := r.allowed(netip.MustParseAddr(c.addr), ""); got != c.allowed {
 			t.Errorf("%s with %+v: allowed = %v, want %v", c.addr, c.rules, got, c.allowed)
+		}
+	}
+}
+
+// A git server launchroom runs on this very server is reached through the
+// public ingress, and through nothing else on the host.
+func TestGitOwnPublicAddress(t *testing.T) {
+	r := gitAddrRules{localAddrs: func() []netip.Addr {
+		return []netip.Addr{netip.MustParseAddr("203.0.113.7"), netip.MustParseAddr("10.0.0.5"), netip.MustParseAddr("127.0.0.1")}
+	}}
+	for _, c := range []struct {
+		addr, port string
+		want       bool
+	}{
+		{"203.0.113.7", "443", true}, {"203.0.113.7", "80", true}, {"::ffff:203.0.113.7", "443", true},
+		{"203.0.113.7", "5000", false}, {"203.0.113.7", "8443", false}, {"203.0.113.7", "", false},
+		{"10.0.0.5", "443", false}, {"127.0.0.1", "443", false}, {"169.254.169.254", "80", false}, {"100.64.0.3", "443", false},
+	} {
+		if got := r.allowed(netip.MustParseAddr(c.addr), c.port); got != c.want {
+			t.Errorf("%s port %q: allowed = %v, want %v", c.addr, c.port, got, c.want)
 		}
 	}
 }

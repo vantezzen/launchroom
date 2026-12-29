@@ -56,6 +56,7 @@
     "timezone": "^[A-Za-z][A-Za-z0-9_+-]{0,31}(/[A-Za-z0-9_+-]{1,32}){0,2}$",
     "ulid": "[0-7][0-9A-HJKMNP-TV-Z]{25}",
     "urlPrefix": "^https?://[a-z0-9.-]+(?::[0-9]{1,5})?/[^\\x00-\\x20\"'\\\\\\x7f]*$",
+    "wafBodyPath": "^/[A-Za-z0-9_~-][A-Za-z0-9._~-]*(?:/(?:\\*|[A-Za-z0-9_~-][A-Za-z0-9._~-]*))*/?$",
     "wafLabel": "^[A-Za-z0-9][A-Za-z0-9 ._/+-]{0,63}$",
     "wafPathPrefix": "^/[A-Za-z0-9._~/-]{0,127}$",
     "walSegment": "^[0-9A-F]{24}$",
@@ -172,7 +173,8 @@
     "wafExcludableMin": 911000,
     "wafExclusions": 50,
     "wafRuleMax": 999999,
-    "wafRuleMin": 900000
+    "wafRuleMin": 900000,
+    "wafUninspectedBodies": 8
   },
   "intSets": {
     "wafInspectBodyKib": [
@@ -270,6 +272,7 @@
     "verifyRestore",
     "volumeInitOwner",
     "waf",
+    "wafUninspectedBodies",
     "watchdog"
   ],
   "fieldFeatures": {
@@ -299,6 +302,7 @@
     "NodeState.routes[].stopped": "serviceStop",
     "NodeState.routes[].upstreams[].server": "requestTrace",
     "NodeState.routes[].waf": "waf",
+    "NodeState.routes[].waf.uninspectedBodies": "wafUninspectedBodies",
     "NodeState.staticSites": "edgeStatic",
     "NodeState.storages": "storage",
     "NodeState.storages[].allowPublic": "networkStorage",

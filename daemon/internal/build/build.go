@@ -52,6 +52,8 @@ type Options struct {
 	PublicRegistry string
 	// WorkDir holds per-task checkouts (removed after each task).
 	WorkDir string
+	// DataDir is launchroomd's data folder (Prepare notes there what it did).
+	DataDir string
 	// InsecureGitHosts may be cloned over plain http (dev fixtures).
 	InsecureGitHosts []string
 	// AllowPrivateGit are private destinations clones may reach
@@ -228,10 +230,9 @@ func (b *Builder) Run(ctx context.Context, job Job) (out *Outcome, err error) {
 	}); err != nil {
 		class := state.FailureClone
 		switch {
-		case isHostKeyMismatch(err):
-			// A changed host key looks like a network error but must not be retried.
-		case isGitAddress(err):
-			class = state.FailureConfig
+		case isHostKeyMismatch(err), isGitAddress(err):
+			// A changed host key or a refused address looks like a network
+			// error but must not be retried.
 		case ctx.Err() != nil:
 			class = state.FailureTimeout
 		case isNetErr(err) || reTransient.MatchString(err.Error()):
@@ -698,6 +699,9 @@ func (b *Builder) resolve(dir, work string, job *Job, envNames []string, sink Lo
 		switch resources := b.o.Resources(); rp.info.Provider {
 		case "node":
 			limitNodeBuild(rp.result.Plan, "build", resources, job.Env)
+		case "golang":
+			limitGoBuild(rp.result.Plan, resources, job.Env)
+			limitNodeBuild(rp.result.Plan, frontendStep, resources, job.Env)
 		case "rust":
 			limitCargoBuild(rp.result.Plan, resources, job.Env)
 			fallthrough
@@ -709,6 +713,15 @@ func (b *Builder) resolve(dir, work string, job *Job, envNames []string, sink Lo
 		r.secPlan = b.patchDependencies(rp, job, planDir, sink)
 		s.SecurityPatches = orderPatchResults(job.Inputs.SecurityPatches, runtimes, r.secPlan.Decided())
 	}
+	copyLibatomic(rp.result.Plan, job.Inputs.Platform)
+	if rp.info.Provider == "node" {
+		slimNodeRuntime(rp.result.Plan, rp.info.Packages, planDir, dir)
+	}
+	if rp.info.Provider == "php" && preset != nil && presetApplied(preset, presets.PhpNodeBuildOnlyDecision) {
+		dropPhpNode(rp.result.Plan, rp.info.Packages, bs, rpEnv, planDir, dir)
+	}
+	removeExcluded(rp.result.Plan)
+	shareVendor(rp.result.Plan)
 	runScriptsInBash(rp)
 	dropConfigSecrets(rp.result.Plan, envNames)
 	raw, err := json.Marshal(rp.result.Plan)
@@ -844,6 +857,10 @@ func (b *Builder) build(ctx context.Context, job *Job, work string, r *resolved,
 	req.FrontendAttrs = attrs
 	sink.Line("setup", state.StreamStdout, "Building "+pushName)
 	res, err := solve(ctx, c, req)
+	if err != nil && ctx.Err() == nil && reFrontendGone.MatchString(err.Error()) {
+		sink.Line("setup", state.StreamStdout, "BuildKit's frontend didn't answer in time, starting it again")
+		res, err = solve(ctx, c, req)
+	}
 	if err != nil {
 		step := "build"
 		if res != nil && res.FailedStep != "" {

@@ -15,6 +15,9 @@ finish() {
 	if [ -f "$HOST_ROOT$INOTIFY_FILE" ]; then
 		ui_hint "the raised inotify limits stay after an uninstall; to undo them, delete $INOTIFY_FILE and reboot."
 	fi
+	if [ -f "$HOST_ROOT$NETWORK_FILE" ]; then
+		ui_hint "the network settings stay after an uninstall; to undo them, delete $NETWORK_FILE and reboot."
+	fi
 	if [ -f "$HOST_ROOT$APPARMOR_PROFILE" ]; then
 		ui_hint "the AppArmor profile $APPARMOR_PROFILE stays after an uninstall (it applies to nothing else); to remove it: apparmor_parser -R $APPARMOR_PROFILE && rm $APPARMOR_PROFILE"
 	fi

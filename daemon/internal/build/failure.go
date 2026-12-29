@@ -148,8 +148,11 @@ func hintsFor(text string) []state.FailureHint {
 }
 
 var (
-	reTransient = regexp.MustCompile(`(?i)(connection reset|connection refused|i/o timeout|TLS handshake timeout|no such host|temporary failure in name resolution|unexpected EOF|502 Bad Gateway|503 Service Unavailable|504 Gateway|toomanyrequests|failed to fetch anonymous token|failed to do request|context deadline exceeded while|server misbehaving|EAI_AGAIN|ETIMEDOUT|ECONNRESET)`)
-	reExecFail  = regexp.MustCompile(`(?i)(process ".*" did not complete successfully|executor failed running|exit code: [0-9]+)`)
+	reTransient = regexp.MustCompile(`(?i)(connection reset|connection refused|i/o timeout|TLS handshake timeout|no such host|temporary failure in name resolution|unexpected EOF|502 Bad Gateway|503 Service Unavailable|504 Gateway|toomanyrequests|failed to fetch anonymous token|failed to do request|context deadline exceeded while|server misbehaving|EAI_AGAIN|ETIMEDOUT|ECONNRESET|frontend grpc server closed unexpectedly|error reading from server|transport is closing)`)
+	// reFrontendGone: BuildKit stops a frontend that misses its health
+	// checks, which happens on an overloaded server before the first step ran.
+	reFrontendGone = regexp.MustCompile(`frontend grpc server closed unexpectedly`)
+	reExecFail     = regexp.MustCompile(`(?i)(process ".*" did not complete successfully|executor failed running|exit code: [0-9]+)`)
 )
 
 func classifySolve(err error, step string, logTail string) *Error {

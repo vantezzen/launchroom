@@ -42,7 +42,7 @@ final class RouteSpec extends Data
      * @param  array<string, string>|null  $headers  values must not contain { or }
      * @param  array{forwardAuth: array{url: string, stripHeaders?: list<string>}, except?: list<string>}|null  $protection  preview or environment protection (forward auth to the dashboard, docs/06 §5)
      * @param  array{mode: string, caCertificates: list<string>, edgeSecret: array{sealed: string, fingerprint: string}}|null  $clientAuth
-     * @param  array{mode: string, paranoia?: int, inspectBodyKiB?: int, exclusions?: list<array{rule: int, path?: string, target?: string}>}|null  $waf
+     * @param  array{mode: string, paranoia?: int, inspectBodyKiB?: int, exclusions?: list<array{rule: int, path?: string, target?: string}>, uninspectedBodies?: list<string>}|null  $waf
      * @param  array{url: string, status: int, keepPath?: bool}|null  $redirect
      * @param  list<array{prefix: string, upstreams: list<array{workload: string, port: int}|array{address: string, server?: string}>, strip?: bool, service?: string, static?: array{site: string, spa?: true, base?: string, fallback?: list<string>}}>|null  $paths  longest prefix first
      * @param  list<string>|null  $allowFrom  canonical client prefixes ("203.0.113.7/32")
@@ -115,6 +115,7 @@ final class RouteSpec extends Data
                 'path' => Wire::nullableString($x, 'path'),
                 'target' => Wire::nullableString($x, 'target'),
             ], static fn (mixed $value): bool => $value !== null), Wire::objects($wafWire, 'exclusions'));
+            $bodies = Wire::strings($wafWire, 'uninspectedBodies') ?? [];
             $paranoia = Wire::nullableInt($wafWire, 'paranoia');
             $body = Wire::nullableInt($wafWire, 'inspectBodyKiB');
             $waf = [
@@ -122,6 +123,7 @@ final class RouteSpec extends Data
                 ...($paranoia === null ? [] : ['paranoia' => $paranoia]),
                 ...($body === null ? [] : ['inspectBodyKiB' => $body]),
                 ...($exclusions === [] ? [] : ['exclusions' => $exclusions]),
+                ...($bodies === [] ? [] : ['uninspectedBodies' => $bodies]),
             ];
         }
 
@@ -253,7 +255,7 @@ final class RouteSpec extends Data
     }
 
     /**
-     * @param  array{mode: string, paranoia?: int, inspectBodyKiB?: int, exclusions?: list<array{rule: int, path?: string, target?: string}>}|null  $waf
+     * @param  array{mode: string, paranoia?: int, inspectBodyKiB?: int, exclusions?: list<array{rule: int, path?: string, target?: string}>, uninspectedBodies?: list<string>}|null  $waf
      */
     public function withWaf(?array $waf): self
     {

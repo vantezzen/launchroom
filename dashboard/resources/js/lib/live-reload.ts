@@ -58,13 +58,18 @@ function listen() {
 /**
  * A background refresh of `only` (docs/10 §3): `async`, so it never
  * cancels the click the user just made. While a user visit loads it waits;
- * when a user visit cancels it, `retry` runs it again later.
+ * when a user visit cancels it, `retry` runs it again later. `done` runs
+ * once the request ended, whatever its outcome.
  */
-export function liveReload(only: string[], retry?: VoidFunction) {
+export function liveReload(
+    only: string[],
+    retry?: VoidFunction,
+    done?: VoidFunction,
+) {
     listen();
 
     if (userVisits > 0) {
-        waiting = { component, run: () => liveReload(only, retry) };
+        waiting = { component, run: () => liveReload(only, retry, done) };
 
         return;
     }
@@ -83,6 +88,8 @@ export function liveReload(only: string[], retry?: VoidFunction) {
             if (token) {
                 inFlight.delete(token);
             }
+
+            done?.();
         },
     });
 }

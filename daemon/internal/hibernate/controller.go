@@ -71,7 +71,8 @@ type Options struct {
 	File string
 	// Memory is a workload's last memory sample (metrics).
 	Memory func(state.WorkloadID) (int, bool)
-	// MemInfo reads MemAvailable and MemTotal (MB) at a wake decision.
+	// MemInfo reads the memory with room for a wake (MemAvailable and part
+	// of the free swap) and MemTotal (MB) at a wake decision.
 	MemInfo func() (availableMB, totalMB int64, ok bool)
 	// Probe runs one health check (default health.Probe).
 	Probe func(ctx context.Context, t health.Target) error

@@ -90,7 +90,7 @@ final readonly class ServiceFirewall
             exclusions: array_values(WafExclusion::query()->where('service_instance_id', $instance->id)->with('creator')->orderBy('id')->get()->map(static fn (WafExclusion $x): WafExclusionData => new WafExclusionData(
                 $x->public_id,
                 $x->rule_id,
-                CrsRules::message($x->rule_id),
+                $x->rule_id === null ? 'Request content isn’t inspected' : CrsRules::message($x->rule_id),
                 $x->path_prefix,
                 $x->target,
                 $x->note,

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Jobs\Security;
 
 use App\Actions\Security\RequestInventory;
+use App\Enums\Security\InventoryStatus;
 use App\Models\Deployment;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
@@ -45,7 +46,9 @@ final class RequestInventoryJob implements ShouldBeUniqueUntilProcessing, Should
             return;
         }
 
-        $request->handle($deployment);
-        dispatch(new EvaluateSecurityFindingsJob($deployment->team_id));
+        // Without a scan nothing changes; its result starts the evaluation.
+        if ($request->handle($deployment)?->status === InventoryStatus::Ready) {
+            dispatch(new EvaluateSecurityFindingsJob($deployment->team_id));
+        }
     }
 }

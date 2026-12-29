@@ -415,6 +415,7 @@ cmd_uninstall() {
 	if ! confirm "Also delete ALL DATA: databases, keys, registry images, app volumes and the folder $DIR? This cannot be undone." "delete"; then
 		say "kept volumes, images and $DIR. Run this again to delete them."
 		inotify_note
+	network_note
 		apparmor_note
 		swap_note
 		hardening_note
@@ -433,6 +434,7 @@ cmd_uninstall() {
 	rm -rf "$DIR"
 	say "launchroom has been removed from this server."
 	inotify_note
+	network_note
 	apparmor_note
 	swap_note
 	hardening_note
@@ -445,6 +447,14 @@ cmd_uninstall() {
 inotify_note() {
 	[ -f /etc/sysctl.d/60-launchroom-inotify.conf ] || return 0
 	say "the installer raised this server's inotify limits in /etc/sysctl.d/60-launchroom-inotify.conf."
+	say "they stay; to undo them, delete that file and reboot (the file names the earlier values)."
+}
+
+# network_note: the installer may have set the kernel's network settings for
+# serving (after asking). They stay too: they suit any web server.
+network_note() {
+	[ -f /etc/sysctl.d/60-launchroom-network.conf ] || return 0
+	say "the installer changed this server's network settings in /etc/sysctl.d/60-launchroom-network.conf."
 	say "they stay; to undo them, delete that file and reboot (the file names the earlier values)."
 }
 

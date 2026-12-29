@@ -39,13 +39,16 @@ final class HostHealthData extends Data
     {
         $cleanup = $health['cleanup'] ?? null;
         $ints = self::ints(...);
+        $memory = $ints($health['memory'] ?? null, ['totalMb', 'availableMb']);
+        // Left out without swap, and by servers older than D189.
+        $memory = $memory === null ? null : [...$memory, ...$ints($health['memory'] ?? null, ['swapFreeMb']) ?? []];
         $load = self::group($health['load'] ?? null, ['load1', 'load5', 'load15'], static fn (mixed $v): ?float => is_int($v) || is_float($v) ? (float) $v : null);
 
         return new self(
             collectedAt: is_string($health['collectedAt'] ?? null) ? $health['collectedAt'] : null,
             dataDisk: self::disk($health['dataDisk'] ?? null),
             dockerDisk: self::disk($health['dockerDisk'] ?? null),
-            memory: MemoryUsageData::optional($ints($health['memory'] ?? null, ['totalMb', 'availableMb'])),
+            memory: MemoryUsageData::optional($memory),
             load: LoadAverageData::optional($load),
             inotify: InotifyLimitsData::optional($ints($health['inotify'] ?? null, ['maxUserWatches', 'maxUserInstances', 'maxQueuedEvents'])),
             networks: NetworkCountData::optional($ints($health['networks'] ?? null, ['total', 'managed'])),

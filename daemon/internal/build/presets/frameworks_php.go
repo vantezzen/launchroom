@@ -17,7 +17,15 @@ const (
 	PhpPcntlDecision = "pcntl"
 	// PhpPublicDocrootDecision: the web root is public/ (ResolvePrePlan).
 	PhpPublicDocrootDecision = "public-docroot"
+	// PhpNodeBuildOnlyDecision: Node.js and node_modules stay out of the
+	// runtime image once the assets are built (build.dropPhpNode).
+	PhpNodeBuildOnlyDecision = "node-build-only"
 )
+
+var nodeBuildOnlyDecision = Decision{
+	ID: PhpNodeBuildOnlyDecision, Title: "Use Node.js for the build only",
+	Detail: "The assets are built with Node.js, but nothing in your code runs it afterwards. Without Node.js and node_modules the image is smaller and deploys faster.",
+}
 
 // phpWorkdir is where the app lives in the image: /app for Railpack, the
 // Dockerfile's WORKDIR otherwise.
@@ -88,6 +96,9 @@ func (laravel) Propose(f Facts, i Info) Proposal {
 			Detail: "Queue workers and Horizon need pcntl to finish the current job when they are stopped.",
 		},
 	)
+	if f.PackageJSON != nil && !i.Dockerfile && !f.PHP.NodeAtRuntime {
+		p.Decisions = append(p.Decisions, nodeBuildOnlyDecision)
+	}
 	const workerStop = state.Duration("60s")
 	if f.ComposerRequire["laravel/horizon"] {
 		p.Decisions = append(p.Decisions, Decision{
@@ -161,7 +172,7 @@ func (symfony) Match(f Facts, i Info) bool {
 	return f.PHP.Symfony || i.Metadata["phpFramework"] == "symfony"
 }
 
-func (symfony) Propose(f Facts, _ Info) Proposal {
+func (symfony) Propose(f Facts, i Info) Proposal {
 	p := Proposal{Framework: "symfony", Port: 8080, HealthPath: "/"}
 	var migrate []string
 	if f.ComposerRequire["doctrine/doctrine-migrations-bundle"] {
@@ -197,6 +208,9 @@ func (symfony) Propose(f Facts, _ Info) Proposal {
 		},
 		visitorIPDecision,
 	)
+	if f.PackageJSON != nil && !i.Dockerfile && !f.PHP.NodeAtRuntime {
+		p.Decisions = append(p.Decisions, nodeBuildOnlyDecision)
+	}
 	return p
 }
 

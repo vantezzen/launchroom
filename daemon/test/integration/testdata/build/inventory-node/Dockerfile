@@ -6,7 +6,8 @@
 FROM busybox:1.37
 COPY . /app/
 WORKDIR /app
-RUN mkdir -p .next/server/app .next/static/chunks && \
+RUN mkdir -p .next/server/app .next/static/chunks node_modules/next && \
+    echo '{"name":"next","version":"16.0.0"}' > node_modules/next/package.json && \
     echo 'module.exports = require("../../node_modules/lodash/lodash.js")' > .next/server/app/page.js && \
     echo '"[project]/node_modules/zod/lib/index.js [client]"' > .next/static/chunks/main.js
 EXPOSE 8080

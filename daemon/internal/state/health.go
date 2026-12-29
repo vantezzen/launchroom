@@ -128,6 +128,9 @@ type FilesystemUsage struct {
 type MemoryUsage struct {
 	TotalMB     int64 `json:"totalMb" jsonschema:"minimum=0"`
 	AvailableMB int64 `json:"availableMb" jsonschema:"minimum=0"`
+	// SwapFreeMB is the free swap (omitted without swap). The dashboard
+	// counts part of it as room for new services (docs/02 §2.1).
+	SwapFreeMB int64 `json:"swapFreeMb,omitzero" jsonschema:"minimum=0"`
 }
 
 // LoadAverage is /proc/loadavg.

@@ -34,6 +34,8 @@
 #                          (also LR_NO_INSTALL_DOCKER=1)
 #   --raise-inotify        raise low inotify limits without asking (also
 #                          LR_RAISE_INOTIFY=1), see below
+#   --tune-network         set the kernel's network settings for serving without
+#                          asking (also LR_TUNE_NETWORK=1), see below
 #   --allow-buildkit-userns  on hosts that restrict user namespaces (Ubuntu
 #                          23.10+), load launchroom's AppArmor profile for its
 #                          build container without asking (also
@@ -50,7 +52,7 @@
 #   --no-harden            never offer basic hardening (also LR_HARDEN=0)
 #   --recommended          answer every question about this server with the
 #                          recommended choice (also LR_RECOMMENDED=1): sets
-#                          --install-docker, --raise-inotify,
+#                          --install-docker, --raise-inotify, --tune-network,
 #                          --allow-buildkit-userns, --create-swap and --harden,
 #                          each only where this server needs it, and lists the
 #                          changes before the first one. --no-install-docker,
@@ -118,6 +120,11 @@
 #     are below what launchroom needs (fs.inotify.max_user_watches >= 65536,
 #     fs.inotify.max_user_instances >= 256). It raises them to 524288 and 512,
 #     never lowers a value, and needs root. Undo: delete the file and reboot.
+#   - /etc/sysctl.d/60-launchroom-network.conf: kept connections keep their
+#     sending window after a pause (net.ipv4.tcp_slow_start_after_idle = 0) and
+#     HTTP/3 gets UDP buffers of up to 7.5 MB (net.core.rmem_max, wmem_max;
+#     never lowered), so sites load faster for visitors far away. Undo: delete
+#     the file and reboot.
 #   - /etc/apparmor.d/launchroom-buildkit, when AppArmor restricts unprivileged
 #     user namespaces (kernel.apparmor_restrict_unprivileged_userns=1, Ubuntu
 #     23.10 and later): a profile that lets only launchroom's build container
@@ -174,6 +181,7 @@ ARGS=""
 INSTALL_DOCKER="${LR_INSTALL_DOCKER:-0}"
 NO_INSTALL_DOCKER="${LR_NO_INSTALL_DOCKER:-0}"
 RAISE_INOTIFY="${LR_RAISE_INOTIFY:-0}"
+TUNE_NETWORK="${LR_TUNE_NETWORK:-0}"
 ALLOW_BUILDKIT_USERNS="${LR_BUILDKIT_APPARMOR:-0}"
 CREATE_SWAP="${LR_CREATE_SWAP:-0}"
 # The recommended answer to every question about this server (D179).
@@ -1445,6 +1453,89 @@ inotify_manual() {
 	code "$(printf '    %ssysctl -w %s' "$1" "$assign")"
 }
 # <<< lib/inotify.sh
+# >>> lib/network.sh
+# Network settings for serving (docs/11 §2.1h, D190). Linux shrinks a
+# connection's sending window again after every pause, so each click on a
+# kept connection starts slowly: with 94 ms between visitor and server, a
+# 71 KB file took 303 ms, and 102 ms without the shrinking. HTTP/3 wants
+# larger UDP buffers than the kernel's default of 208 KB (Caddy logs it).
+# A value that is already as good is kept.
+# Expects TUNE_NETWORK and HOST_ROOT (test seam) from the including script.
+NETWORK_FILE=/etc/sysctl.d/60-launchroom-network.conf
+NETWORK_UDP_BUFFER=7500000
+
+# network_untuned: true when a setting can be improved (sets the lines of
+# the file, the sysctl -w arguments, the values before and the undo).
+network_untuned() {
+	net_conf="" net_assign="" net_undo=""
+	network_value net/ipv4/tcp_slow_start_after_idle
+	[ "$net_now" != 1 ] || network_add net.ipv4.tcp_slow_start_after_idle 0
+	for net_key in rmem_max wmem_max; do
+		network_value "net/core/$net_key"
+		case "$net_now" in "" | *[!0-9]*) continue ;; esac
+		[ "$net_now" -ge "$NETWORK_UDP_BUFFER" ] || network_add "net.core.$net_key" "$NETWORK_UDP_BUFFER"
+	done
+	[ -n "$net_conf" ]
+}
+
+network_value() {
+	net_now="$(cat "$HOST_ROOT/proc/sys/$1" 2>/dev/null || true)"
+}
+
+network_add() {
+	net_conf="${net_conf:+$net_conf
+}$1 = $2"
+	net_assign="${net_assign:+$net_assign }$1=$2"
+	net_undo="${net_undo:+$net_undo }$1=$net_now"
+}
+
+# check_network: applies the settings after asking (or with --tune-network),
+# else prints the commands. Writes NETWORK_FILE outside the install folder.
+# Never during an update, like check_inotify.
+check_network() {
+	[ "${LR_BUNDLE_VERIFIED:-}" != 1 ] || return 0
+	network_untuned || return 0
+	if [ "$(id -u)" != 0 ]; then
+		network_manual "sudo " "Sites load faster with other network settings on this server. Set them as root:"
+		return 0
+	fi
+	if [ "$TUNE_NETWORK" != 1 ]; then
+		if ! has_tty; then
+			network_manual "" "Sites load faster with other network settings on this server. Set them with these commands, or run this again with --tune-network:"
+			return 0
+		fi
+		if ! ask "Tune this server's network settings, so sites load faster for visitors far away?"; then
+			network_manual "" "Kept the network settings. To change them later:"
+			return 0
+		fi
+	fi
+
+	file="$HOST_ROOT$NETWORK_FILE"
+	(umask 022 && mkdir -p "${file%/*}" && {
+		printf '# Written by the launchroom installer: faster responses on kept connections and HTTP/3.\n'
+		printf '# Undo: delete this file, then reboot or run: sysctl -w %s\n' "$net_undo"
+		printf '%s\n' "$net_conf"
+	} >"$file") || { warn "could not write $NETWORK_FILE"; network_manual "" "Set the network settings by hand:"; return 0; }
+	for kv in $net_assign; do
+		if command -v sysctl >/dev/null 2>&1; then
+			sysctl -w "$kv" >/dev/null || warn "sysctl -w $kv failed; it applies after a reboot"
+		else
+			net_key="$(printf '%s' "${kv%%=*}" | tr . /)"
+			printf '%s\n' "${kv#*=}" >"$HOST_ROOT/proc/sys/$net_key" || warn "could not set ${kv%%=*}; it applies after a reboot"
+		fi
+	done
+	say "tuned the network settings ($NETWORK_FILE)"
+}
+
+# network_manual SUDO MESSAGE: the message and the exact commands. A note,
+# not a warning: everything works without them.
+network_manual() {
+	say "$2"
+	net_lines="$(printf '%s\n' "$net_conf" | sed "s/.*/'&'/" | tr '\n' ' ')"
+	code "$(printf '    printf %s %s| %stee %s' "'%s\n'" "$net_lines" "$1" "$NETWORK_FILE")"
+	code "$(printf '    %ssysctl -w %s' "$1" "$net_assign")"
+}
+# <<< lib/network.sh
 # >>> lib/apparmor.sh
 # User namespaces for BuildKit (docs/11 §2.1b, D58). Ubuntu 23.10 and later
 # set kernel.apparmor_restrict_unprivileged_userns=1: rootless BuildKit can
@@ -1916,7 +2007,7 @@ hardening_undo_lines() {
 # and LR_HARDEN are read).
 recommended_apply() {
 	[ "$RECOMMENDED" = 1 ] || return 0
-	INSTALL_DOCKER=1 RAISE_INOTIFY=1 ALLOW_BUILDKIT_USERNS=1 CREATE_SWAP=1
+	INSTALL_DOCKER=1 RAISE_INOTIFY=1 TUNE_NETWORK=1 ALLOW_BUILDKIT_USERNS=1 CREATE_SWAP=1
 	[ -n "$HARDEN" ] || harden_option all
 }
 
@@ -1930,6 +2021,7 @@ recommended_list() {
 	fi
 	if [ "$(id -u)" = 0 ]; then
 		! inotify_low || recommended_add "raise the inotify limits ($INOTIFY_FILE)"
+		! network_untuned || recommended_add "tune the network settings so sites load faster ($NETWORK_FILE)"
 		! apparmor_missing || recommended_add "allow user namespaces for launchroom's build container ($APPARMOR_PROFILE)"
 		! swap_missing || recommended_add "create a 2 GB swap file ($SWAP_FILE)"
 		for _rl_m in $(harden_missing); do
@@ -2004,6 +2096,7 @@ parse_args() {
 		--install-docker) INSTALL_DOCKER=1 ;;
 		--no-install-docker) NO_INSTALL_DOCKER=1 ;;
 		--raise-inotify) RAISE_INOTIFY=1 ;;
+		--tune-network) TUNE_NETWORK=1 ;;
 		--allow-buildkit-userns) ALLOW_BUILDKIT_USERNS=1 ;;
 		--create-swap) CREATE_SWAP=1 ;;
 		--harden) harden_option all ;;
@@ -3105,6 +3198,7 @@ main() {
 	step "Checking this server"
 	check_prerequisites
 	check_inotify
+	check_network
 	check_buildkit_apparmor
 	check_swap
 	if is_update; then hardening_check 0; else hardening_check 1; fi

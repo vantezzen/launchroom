@@ -58,6 +58,13 @@
 # size or a per-IP allow-list), DuckDNS (one TXT record per name, so no
 # per-project wildcards).
 #
+# Patches to Caddy itself (./patches, applied to the pinned version):
+#   - config-load-keeps-connections: every deployment, domain and replica
+#     change loads a new config. Stock Caddy then resets connections queued on
+#     its old socket, and Go's http.Server closes those whose first request it
+#     is still reading: 26 failed requests in 20 loads on a small server
+#     (D189). The patch keeps the socket and lets them send their request first.
+#
 # Multi-arch: the builder runs on the build platform and cross-compiles
 # (CGO off), so `docker buildx build --platform linux/amd64,linux/arm64` needs
 # no emulation. launchroomd only runs this image when its digest is pinned in
@@ -89,9 +96,18 @@ COPY lrtrace /src/lrtrace
 COPY lrwake /src/lrwake
 COPY lrratelimit /src/lrratelimit
 COPY lrbotcheck /src/lrbotcheck
+COPY patches /src/patches
+# Caddy itself with launchroom's patches (see above). A patch that no longer
+# fits a new Caddy version fails the build; so do the patches' own tests.
+RUN set -e; mkdir /src/get; cd /src/get; go mod init get >/dev/null 2>&1; \
+    dir="$(go mod download -json "github.com/caddyserver/caddy/v2@$CADDY_VERSION" | sed -n 's/^\t"Dir": "\(.*\)",\{0,1\}$/\1/p')"; \
+    cp -r "$dir" /src/caddy; chmod -R u+w /src/caddy; cd /src/caddy; \
+    git apply -p1 --verbose /src/patches/*.patch; \
+    go test -run 'Handover|LoadsUnderTraffic' ./modules/caddyhttp
 RUN GOOS="$TARGETOS" GOARCH="$TARGETARCH" GOARM="${TARGETVARIANT#v}" \
     xcaddy build "$CADDY_VERSION" \
       --output /out/caddy \
+      --replace github.com/caddyserver/caddy/v2=/src/caddy \
       --with github.com/pberkel/caddy-storage-redis@v1.9.0 \
       --with github.com/caddy-dns/cloudflare@v0.2.4 \
       --with github.com/caddy-dns/hetzner/v2@v2.0.1 \

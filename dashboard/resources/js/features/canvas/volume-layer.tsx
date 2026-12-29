@@ -38,6 +38,7 @@ type Volume = App.Data.Canvas.CanvasVolumeData;
 type ServiceNodeInfo = App.Data.Canvas.CanvasNodeData;
 
 export const VOLUME_NODE_WIDTH = 220;
+export const VOLUME_NODE_HEIGHT = 64;
 
 type VolumeNodeData = Volume & {
     connectable: boolean;

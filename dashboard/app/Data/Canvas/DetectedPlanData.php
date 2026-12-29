@@ -157,11 +157,14 @@ final class DetectedPlanData extends Data
         $required = array_slice($summary->requiredSecrets ?? [], 0, 8);
         $requiredNames = array_map(static fn (RequiredSecret $secret): string => $secret->name, $required);
         $provided = [...array_map(static fn (EnvAlias $alias): string => $alias->name, $aliases), ...$requiredNames];
+        $laravel = strtolower((string) $summary->framework) === 'laravel';
         $warnings = array_values(array_filter(
             $summary->warnings ?? [],
-            static fn (BuildWarning $warning): bool => $replicas > 1 || ! in_array($warning->code, self::MULTI_REPLICA_WARNINGS, true),
+            static fn (BuildWarning $warning): bool => ($replicas > 1 || ! in_array($warning->code, self::MULTI_REPLICA_WARNINGS, true))
+                // Said by sqliteWarning, and by the Databases section of a new
+                // project, only while no database is connected.
+                && (! $laravel || $warning->code !== 'sqlite-database'),
         ));
-        $laravel = strtolower((string) $summary->framework) === 'laravel';
 
         return new self(
             builder: $summary->builder,

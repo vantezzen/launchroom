@@ -58,6 +58,7 @@ func TestSecurityFixturesRejectBrokenRules(t *testing.T) {
 		"waf: paranoia 3":                           {"node-state.waf.json", node, func(d obj) { route(d, 1)["paranoia"] = 3 }},
 		"waf: inspectBodyKiB 64":                    {"node-state.waf.json", node, func(d obj) { route(d, 1)["inspectBodyKiB"] = 64 }},
 		"waf: unknown mode":                         {"node-state.waf.json", node, func(d obj) { route(d, 1)["mode"] = "off" }},
+		"waf: whole site uninspected":               {"node-state.waf.json", node, func(d obj) { route(d, 0)["uninspectedBodies"] = arr{"/*"} }},
 		"waf: duplicate exclusion":                  {"node-state.waf.json", node, func(d obj) { x := route(d, 0)["exclusions"].(arr); route(d, 0)["exclusions"] = append(x, x[0]) }},
 		"waf: path counts don't add up":             {"report.waf.json", report, func(d obj) { sample(d, 0)["otherPaths"] = obj{"blocked": 4} }},
 		"waf: category above the sample's count":    {"report.waf.json", report, func(d obj) { sample(d, 0)["categories"].(arr)[0].(obj)["blocked"] = 15 }},

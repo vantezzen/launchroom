@@ -7,7 +7,7 @@
 # and LR_HARDEN are read).
 recommended_apply() {
 	[ "$RECOMMENDED" = 1 ] || return 0
-	INSTALL_DOCKER=1 RAISE_INOTIFY=1 ALLOW_BUILDKIT_USERNS=1 CREATE_SWAP=1
+	INSTALL_DOCKER=1 RAISE_INOTIFY=1 TUNE_NETWORK=1 ALLOW_BUILDKIT_USERNS=1 CREATE_SWAP=1
 	[ -n "$HARDEN" ] || harden_option all
 }
 
@@ -21,6 +21,7 @@ recommended_list() {
 	fi
 	if [ "$(id -u)" = 0 ]; then
 		! inotify_low || recommended_add "raise the inotify limits ($INOTIFY_FILE)"
+		! network_untuned || recommended_add "tune the network settings so sites load faster ($NETWORK_FILE)"
 		! apparmor_missing || recommended_add "allow user namespaces for launchroom's build container ($APPARMOR_PROFILE)"
 		! swap_missing || recommended_add "create a 2 GB swap file ($SWAP_FILE)"
 		for _rl_m in $(harden_missing); do

@@ -106,12 +106,19 @@ func (c *Collector) memory() *state.MemoryUsage {
 	if !ok {
 		return nil
 	}
-	return &state.MemoryUsage{TotalMB: m.TotalMB, AvailableMB: m.AvailableMB}
+	return &state.MemoryUsage{TotalMB: m.TotalMB, AvailableMB: m.AvailableMB, SwapFreeMB: m.SwapFreeMB}
 }
 
 // MemInfo is the host's memory and swap from /proc/meminfo (MB).
 type MemInfo struct {
 	TotalMB, AvailableMB, SwapTotalMB, SwapFreeMB int64
+}
+
+// RoomMB is the memory new processes may use: what is available, and half
+// of the free swap up to a quarter of the memory. The same rule as the
+// dashboard's MemoryUsageData::roomMb (docs/02 §2.1).
+func (m MemInfo) RoomMB() int64 {
+	return m.AvailableMB + min(m.SwapFreeMB/2, m.TotalMB/4)
 }
 
 // ReadMemInfo reads <procRoot>/meminfo (ok = MemTotal and MemAvailable

@@ -134,12 +134,15 @@ type daemonRuntime struct {
 	buildkit       *buildkitd.Manager  // nil when the Docker client cannot run system ops (tests)
 	builder        *build.Builder
 	buildSlots     chan struct{}
+	buildPreempt   chan struct{} // a waiting build asks a package scan for its slot
 	planSlots      chan struct{}
 	workloadMemory atomic.Pointer[[]int]
 	fwdOn          bool
 	buildFwdOn     bool
-	sealingKey     *ecdh.PrivateKey
-	policy         policy.Config
+	// prepareBuilds starts prepareForBuilds once per process.
+	prepareBuilds sync.Once
+	sealingKey    *ecdh.PrivateKey
+	policy        policy.Config
 
 	// firewall is the nftables network isolation (docs/05 §1).
 	firewall *firewall.Manager
@@ -454,6 +457,7 @@ func (rt *daemonRuntime) setupBuilds(ctx context.Context, dc docker.Client, pol 
 	// planning in launchroomd) never waits behind a long build, and the task
 	// runner leases no more than the free slots (D59).
 	rt.buildSlots = make(chan struct{}, max(1, rt.cfg.BuildSlots))
+	rt.buildPreempt = make(chan struct{})
 	rt.planSlots = make(chan struct{}, planSlots)
 	rt.buildkit = buildkitd.New(buildkitd.Options{
 		ServerID: string(rt.serverID), Docker: dc, Ops: ops, Policy: pol, Subnet: rt.cfg.BuildSubnet,
@@ -463,6 +467,7 @@ func (rt *daemonRuntime) setupBuilds(ctx context.Context, dc docker.Client, pol 
 		GC:        buildkitd.GC{MaxUsedSpace: "60GB", ReservedSpace: "10GB", MinFreeSpace: "15%"},
 		Log:       rt.log.With("component", "buildkitd"),
 	})
+	go rt.buildkit.KeepSmall(ctx, rt.buildSlots)
 	gw := netip.AddrPortFrom(rt.buildkit.Gateway(), buildkitd.RegistryPort)
 	rt.buildFwd = registry.NewForwarder(gw.String(), "", rt.log.With("component", "registry-build"))
 	rt.builder = build.New(build.Options{
@@ -471,6 +476,7 @@ func (rt *daemonRuntime) setupBuilds(ctx context.Context, dc docker.Client, pol 
 		RegistryHost:     buildkitd.RegistryHost(),
 		PublicRegistry:   registry.DefaultAddress,
 		WorkDir:          filepath.Join(rt.cfg.DataDir, buildsDir),
+		DataDir:          rt.cfg.DataDir,
 		InsecureGitHosts: rt.cfg.InsecureGitHosts,
 		AllowPrivateGit:  rt.cfg.FirewallAllowPrivate,
 		Isolate:          rt.firewall.Sync,
@@ -598,7 +604,31 @@ func (rt *daemonRuntime) syncSystem(ctx context.Context, ns *state.NodeState) {
 	if !rt.buildFwdOn {
 		rt.buildFwdOn = rt.serveForwarder(ctx, rt.buildFwd, "build registry forwarder")
 	}
+	if len(p) > 0 && rt.buildFwdOn {
+		rt.prepareBuilds.Do(func() { go rt.prepareForBuilds(ctx) })
+	}
 }
+
+// prepareForBuilds downloads the build images in the background, once
+// the server had a moment to start its own services and workloads. A failure
+// only means that the first build downloads them itself.
+func (rt *daemonRuntime) prepareForBuilds(ctx context.Context) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Minute)
+	defer cancel()
+	select {
+	case <-ctx.Done():
+		return
+	case <-time.After(prepareDelay):
+	}
+	start := rt.now()
+	if err := rt.builder.Prepare(ctx); err != nil {
+		rt.log.Info("build images not downloaded ahead", "err", err)
+		return
+	}
+	rt.log.Info("ready to build", "seconds", rt.now().Sub(start).Round(time.Second).Seconds())
+}
+
+const prepareDelay = 20 * time.Second
 
 // syncRegistry points the 127.0.0.1:5000 registry forwarder at the
 // NodeState's registry (or the configured upstream) and starts it. It runs
@@ -1410,7 +1440,7 @@ func (rt *daemonRuntime) handlers() map[state.TaskType]tasks.Handler {
 	if rt.builder != nil {
 		h[state.TaskBuild] = build.Handler(build.HandlerOptions{
 			ServerID: rt.serverID, SealingKey: rt.sealingKey, Builder: rt.builder, Client: rt.client,
-			Slots: rt.buildSlots, Forget: rt.tokens.Forget,
+			Slots: rt.buildSlots, Preempt: rt.buildPreempt, Forget: rt.tokens.Forget,
 		})
 		h[state.TaskPlan] = build.Handler(build.HandlerOptions{
 			ServerID: rt.serverID, SealingKey: rt.sealingKey, Builder: rt.builder, Client: rt.client,
@@ -1421,7 +1451,7 @@ func (rt *daemonRuntime) handlers() map[state.TaskType]tasks.Handler {
 			RegistryHost: buildkitd.RegistryHost(), PublicRegistry: registry.DefaultAddress,
 			WorkDir: filepath.Join(rt.cfg.DataDir, buildsDir), InsecureGitHosts: rt.cfg.InsecureGitHosts,
 			AllowPrivateGit: rt.cfg.FirewallAllowPrivate,
-			Slots:           rt.buildSlots, Isolate: rt.firewall.Sync, Forget: rt.tokens.Forget,
+			Slots:           rt.buildSlots, Preempt: rt.buildPreempt, Isolate: rt.firewall.Sync, Forget: rt.tokens.Forget,
 			Log: rt.log.With("component", "inventory"), Now: rt.now,
 		})
 	}

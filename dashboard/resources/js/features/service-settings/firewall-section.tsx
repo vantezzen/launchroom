@@ -407,9 +407,13 @@ function Exceptions({
                         >
                             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                                 <span className="type-body">
-                                    <code className="font-mono text-muted-foreground">
-                                        {x.rule}
-                                    </code>{' '}
+                                    {x.rule !== null && (
+                                        <>
+                                            <code className="font-mono text-muted-foreground">
+                                                {x.rule}
+                                            </code>{' '}
+                                        </>
+                                    )}
                                     {x.message}
                                 </span>
                                 <span className="type-small [overflow-wrap:anywhere] text-muted-foreground">
@@ -417,12 +421,16 @@ function Exceptions({
                                         <code className="font-mono">
                                             {x.target}
                                         </code>
+                                    ) : x.rule === null ? (
+                                        'POST requests'
                                     ) : (
                                         'Whole request'
                                     )}
                                     {x.path ? (
                                         <>
-                                            {' under '}
+                                            {x.rule === null
+                                                ? ' to '
+                                                : ' under '}
                                             <code className="font-mono">
                                                 {x.path}
                                             </code>
@@ -445,7 +453,11 @@ function Exceptions({
                             </div>
                             {data.canManage && (
                                 <ConfirmPopover
-                                    consequence="The rule checks these requests again."
+                                    consequence={
+                                        x.rule === null
+                                            ? 'The firewall inspects the content of these requests again.'
+                                            : 'The rule checks these requests again.'
+                                    }
                                     confirmLabel="Remove"
                                     tone="destructive"
                                     onConfirm={() => remove(x.id)}
@@ -453,7 +465,11 @@ function Exceptions({
                                     <Button
                                         size="icon-sm"
                                         variant="ghost"
-                                        aria-label={`Remove exception for rule ${x.rule}`}
+                                        aria-label={
+                                            x.rule === null
+                                                ? `Remove exception for ${x.path}`
+                                                : `Remove exception for rule ${x.rule}`
+                                        }
                                     >
                                         <Trash2 aria-hidden="true" />
                                     </Button>
@@ -484,6 +500,7 @@ function AddException({
     url: string;
     onAdded: () => void;
 }) {
+    const [body, setBody] = useState(false);
     const [rule, setRule] = useState('');
     const [path, setPath] = useState('');
     const [target, setTarget] = useState('');
@@ -496,9 +513,10 @@ function AddException({
 
         try {
             await requestJson('post', url, {
-                rule: Number(rule),
+                body,
+                rule: body ? null : Number(rule),
                 path: path.trim() || null,
-                target: target.trim() || null,
+                target: body ? null : target.trim() || null,
             });
             toast.success('Exception added');
             onOpenChange(false);
@@ -518,44 +536,82 @@ function AddException({
             <DialogContent className="sm:max-w-md">
                 <DialogTitle>Add exception</DialogTitle>
                 <DialogDescription>
-                    The rule is skipped for matching requests to this service.
+                    {body
+                        ? 'For addresses that receive code or queries, such as an error tracker’s reports. The address, headers and cookies of these requests are still checked.'
+                        : 'The rule is skipped for matching requests to this service.'}
                 </DialogDescription>
                 <div className="flex flex-col gap-4">
-                    <label className="flex flex-col gap-1.5">
-                        <span className="type-label">Rule</span>
-                        <Input
-                            value={rule}
-                            inputMode="numeric"
-                            placeholder="942100"
-                            className="font-mono"
-                            onChange={(e) => setRule(e.target.value)}
-                        />
-                        <span className="type-small text-muted-foreground">
-                            The id on the blocked request, between{' '}
-                            {limits.wafExcludableMin} and{' '}
-                            {limits.wafExcludableMax}.
+                    <div className="flex flex-col gap-1.5">
+                        <span id="exception-kind" className="type-label">
+                            Skip
                         </span>
-                    </label>
+                        <Select
+                            value={body ? 'body' : 'rule'}
+                            onValueChange={(value) => setBody(value === 'body')}
+                        >
+                            <SelectTrigger
+                                aria-labelledby="exception-kind"
+                                className="w-full"
+                            >
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="rule">One rule</SelectItem>
+                                <SelectItem value="body">
+                                    The content of requests to one address
+                                </SelectItem>
+                            </SelectContent>
+                        </Select>
+                    </div>
+                    {!body && (
+                        <label className="flex flex-col gap-1.5">
+                            <span className="type-label">Rule</span>
+                            <Input
+                                value={rule}
+                                inputMode="numeric"
+                                placeholder="942100"
+                                className="font-mono"
+                                onChange={(e) => setRule(e.target.value)}
+                            />
+                            <span className="type-small text-muted-foreground">
+                                The id on the blocked request, between{' '}
+                                {limits.wafExcludableMin} and{' '}
+                                {limits.wafExcludableMax}.
+                            </span>
+                        </label>
+                    )}
                     <label className="flex flex-col gap-1.5">
-                        <span className="type-label">Path (optional)</span>
+                        <span className="type-label">
+                            {body ? 'Address' : 'Path (optional)'}
+                        </span>
                         <Input
                             value={path}
-                            placeholder="/api/search"
+                            placeholder={
+                                body ? '/api/*/envelope/' : '/api/search'
+                            }
                             className="font-mono"
                             onChange={(e) => setPath(e.target.value)}
                         />
+                        {body && (
+                            <span className="type-small text-muted-foreground">
+                                The exact path. * stands for one part between
+                                slashes.
+                            </span>
+                        )}
                     </label>
-                    <label className="flex flex-col gap-1.5">
-                        <span className="type-label">
-                            Part of the request (optional)
-                        </span>
-                        <Input
-                            value={target}
-                            placeholder="ARGS:q"
-                            className="font-mono"
-                            onChange={(e) => setTarget(e.target.value)}
-                        />
-                    </label>
+                    {!body && (
+                        <label className="flex flex-col gap-1.5">
+                            <span className="type-label">
+                                Part of the request (optional)
+                            </span>
+                            <Input
+                                value={target}
+                                placeholder="ARGS:q"
+                                className="font-mono"
+                                onChange={(e) => setTarget(e.target.value)}
+                            />
+                        </label>
+                    )}
                     {error && (
                         <p className="type-small text-status-error">{error}</p>
                     )}
@@ -565,7 +621,7 @@ function AddException({
                         <Button variant="ghost">Cancel</Button>
                     </DialogClose>
                     <Button
-                        disabled={busy || rule === ''}
+                        disabled={busy || (body ? path.trim() : rule) === ''}
                         onClick={() => void submit()}
                     >
                         Add exception

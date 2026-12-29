@@ -31,6 +31,16 @@ GlitchTip asks for an organization first. Then create a project for your app and
 
 GlitchTip and its database are ordinary services, with [backups](/docs/databases/backups) and [updates](/docs/projects/keep-apps-up-to-date) like the others.
 
+### Reports blocked by the web firewall
+
+Error reports quote source code and queries, which the [web firewall](/docs/security/web-firewall) takes for attacks. The template brings an exception for them. If you installed GlitchTip with launchroom 0.3.1 or older, or run Sentry or GlitchTip from your own image, add it once:
+
+1. Open the service's **Settings → Web firewall** and choose **Add exception**.
+2. Under **Skip**, select **The content of requests to one address**.
+3. Enter `/api/*/envelope/` as the address and save.
+
+The address, headers and cookies of these requests are still checked.
+
 ## Connect your app
 
 On the canvas of your app's project:

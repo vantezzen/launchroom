@@ -260,6 +260,21 @@ function githubView(
     manifest: App.Data.Git.ManifestRedirectData | null,
     unreachableWebhookUrl: string | null,
 ): StepView {
+    if (step.status === 'done' && data.gitConnection && data.gitProvider) {
+        return {
+            title: 'Deploy on every push',
+            line: data.gitConnection,
+            aside: <Logo kind={data.gitProvider} size={32} decorative />,
+            body: (
+                <div>
+                    <Button asChild variant="outline">
+                        <Link href={gitSettings()}>Git settings</Link>
+                    </Button>
+                </div>
+            ),
+        };
+    }
+
     if (step.status === 'done') {
         return {
             title: 'Deploy on every push',
@@ -299,10 +314,10 @@ function githubView(
         title: 'Deploy on every push',
         line:
             step.status === 'skipped'
-                ? 'Pushes aren’t deployed yet. Connect GitHub any time.'
+                ? 'Pushes aren’t deployed yet. Connect GitHub, GitLab or Gitea any time.'
                 : installOnly
                   ? 'Install the GitHub App on the repositories to deploy.'
-                  : 'Connect GitHub so each push deploys right away.',
+                  : 'Connect GitHub, GitLab or Gitea so each push deploys right away.',
         aside: <Logo kind="github" size={32} decorative />,
         body: (
             <>
@@ -330,6 +345,15 @@ function githubView(
                                 )
                             }
                         />
+                        <p className="type-small text-muted-foreground">
+                            Your code is on GitLab or Gitea?{' '}
+                            <Link
+                                href={gitSettings()}
+                                className="text-foreground underline underline-offset-4"
+                            >
+                                Connect it in Git settings
+                            </Link>
+                        </p>
                     </div>
                 )}
                 <SkipLink step={step} />

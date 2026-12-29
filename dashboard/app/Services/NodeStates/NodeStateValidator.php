@@ -955,6 +955,12 @@ final class NodeStateValidator
                 $this->unique("{$p}.waf.exclusions", $j, $this->str($rule).'|'.$this->str($exclusion['path'] ?? null).'|'.$this->str($exclusion['target'] ?? null), $exclusions);
             }
 
+            $bodies = [];
+
+            foreach ($this->list($waf['uninspectedBodies'] ?? []) as $j => $body) {
+                $this->unique("{$p}.waf.uninspectedBodies", $j, $this->str($body), $bodies);
+            }
+
             if (isset($route['clientAuth'])) {
                 $this->add("{$p}.waf", 'is never sent with clientAuth');
             }

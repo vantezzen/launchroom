@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -79,6 +80,14 @@ const (
 // multipart bodies stay parsed (form attacks live there), JSON and XML keep
 // their processors, and SVG (image/svg+xml, text that can carry script)
 // isn't binary.
+// Git over HTTP sends its packs as application/x-git-…-pack-request, which
+// are binary like these. git compresses larger fetch requests, and CRS
+// refuses every Content-Encoding header (rule 920450) because it can't look
+// inside; for git's fetch type only, that one header is accepted (rule
+// 10008), and its addresses below name.git/ don't count as a published .git
+// folder (rule 10009). Types with a +json suffix (wafJSONContentType) are parsed and
+// inspected like application/json instead of being refused for their name
+// (rule 10007).
 // Allowed methods are CRS's default (GET HEAD POST OPTIONS, rule 901160)
 // plus PUT, PATCH and DELETE, which every REST API uses (rule 911100 would
 // refuse them in Block); TRACE, CONNECT and WebDAV methods stay refused.
@@ -111,6 +120,11 @@ SecRule &REQUEST_HEADERS:Content-Type "@eq 1" "id:10005,phase:1,pass,nolog,chain
   SecRule REQUEST_HEADERS:Content-Type "@rx ` + wafBinaryContentType + `" "t:none,t:lowercase,ctl:requestBodyProcessor=RAW,ctl:ruleRemoveById=920420"
 SecRule REQUEST_METHOD "@streq PUT" "id:10006,phase:1,pass,nolog,chain"
   SecRule &REQUEST_HEADERS:Content-Type "@eq 0" "ctl:requestBodyProcessor=RAW,ctl:ruleRemoveById=920340,ctl:ruleRemoveById=920640"
+SecRule &REQUEST_HEADERS:Content-Type "@eq 1" "id:10007,phase:1,pass,nolog,chain"
+  SecRule REQUEST_HEADERS:Content-Type "@rx ` + wafJSONContentType + `" "t:none,t:lowercase,ctl:requestBodyProcessor=JSON,ctl:ruleRemoveById=920420"
+SecRule &REQUEST_HEADERS:Content-Type "@eq 1" "id:10008,phase:1,pass,nolog,chain"
+  SecRule REQUEST_HEADERS:Content-Type "@streq application/x-git-upload-pack-request" "t:none,t:lowercase,ctl:ruleRemoveTargetById=920450;REQUEST_HEADERS_NAMES:content-encoding"
+SecRule REQUEST_FILENAME "@rx ` + wafGitPath + `" "id:10009,phase:1,t:none,pass,nolog,ctl:ruleRemoveById=930130"
 Include @crs-setup.conf.example
 `
 
@@ -118,7 +132,18 @@ Include @crs-setup.conf.example
 // (rule 10005, D138), lowercase, followed by parameters or the end. A type
 // with a structured suffix (image/svg+xml) doesn't match: the subtype class
 // has no "+".
-const wafBinaryContentType = `^(?:application/(?:octet-stream|pdf|zip|x-zip-compressed|gzip|x-gzip|x-tar|x-bzip2|x-xz|zstd|x-7z-compressed|vnd\.rar|x-rar-compressed|java-archive|msword|vnd\.ms-(?:excel|powerpoint)|vnd\.openxmlformats-officedocument\.[a-z0-9.-]+|vnd\.oasis\.opendocument\.[a-z0-9.-]+)|(?:image|video|audio|font)/[a-z0-9][a-z0-9.-]*)(?:[;\s]|$)`
+const wafBinaryContentType = `^(?:application/(?:octet-stream|pdf|zip|x-zip-compressed|gzip|x-gzip|x-tar|x-bzip2|x-xz|zstd|x-7z-compressed|vnd\.rar|x-rar-compressed|java-archive|msword|vnd\.ms-(?:excel|powerpoint)|vnd\.openxmlformats-officedocument\.[a-z0-9.-]+|vnd\.oasis\.opendocument\.[a-z0-9.-]+|x-git-(?:upload|receive)-pack-request)|(?:image|video|audio|font)/[a-z0-9][a-z0-9.-]*)(?:[;\s]|$)`
+
+// wafJSONContentType matches the types that say their body is JSON by their
+// suffix (rule 10007): JSON:API, ActivityPub, Git LFS, image manifests and
+// others. Lowercase, followed by parameters or the end.
+const wafJSONContentType = `^application/[a-z0-9][a-z0-9.-]*\+json(?:[;\s]|$)`
+
+// wafGitPath matches the addresses git (and Git LFS) uses below a repository
+// (rule 10009): /team/app.git/info/refs. CRS refuses every path with ".git/"
+// in it, for .git folders published by accident (rule 930130). No segment may
+// start with a dot, so /.git/config, /app/.git/info/refs and ".." don't match.
+const wafGitPath = `^(?:/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)+\.git/(?:info/refs|git-(?:upload|receive)-pack|info/lfs/(?:locks(?:/verify|/[0-9A-Za-z]+/unlock)?|objects/(?:batch|[0-9a-f]{64}(?:/[0-9]+)?)))$`
 
 // wafTail loads CRS's rules after the per-route rules.
 const wafTail = "Include @owasp_crs/*.conf\n"
@@ -126,8 +151,9 @@ const wafTail = "Include @owasp_crs/*.conf\n"
 // wafFirstRouteRule is the first id of the per-route rules (10000 and
 // 10001 are the body processors, 10002 the default body limit, 10003 the
 // server action body processor, 10004 the allowed content types and
-// methods, 10005 and 10006 the raw upload body processors).
-const wafFirstRouteRule = 10007
+// methods, 10005 and 10006 the raw upload body processors, 10007 the JSON
+// suffix types, 10008 git's compressed requests, 10009 git's addresses).
+const wafFirstRouteRule = 10010
 
 // WafRoutes returns the routes that get the firewall: those asking for it,
 // except routes with clientAuth, the dashboard's system route (all upstreams
@@ -236,12 +262,46 @@ func wafDirectivesTraced(routes []Route, logAddress string, trace bool) (string,
 			fmt.Fprintf(&b, "%s \"id:%d,phase:1,pass,nolog,chain\"\n", match, n)
 			fmt.Fprintf(&b, "  SecRule REQUEST_FILENAME \"@beginsWith %s\" \"%s\"\n", x.Path, ctl)
 		}
+		for _, p := range w.UninspectedBodies {
+			if err := p.Validate(); err != nil {
+				return "", fmt.Errorf("caddy: route %s: %w", r.Spec.ID, err)
+			}
+			n, err := next()
+			if err != nil {
+				return "", err
+			}
+			fmt.Fprintf(&b, wafUninspectedBody, match, n, wafBodyPathRegexp(p))
+		}
 	}
 	b.WriteString(wafTail)
 	if trace {
 		b.WriteString(traceRules)
 	}
 	return b.String(), nil
+}
+
+// wafUninspectedBody hands the POST bodies of one address over whole
+// (Coraza's RAW, like rule 10005): the attack rules read parsed form and
+// JSON fields, so they don't look inside. Whatever type the body names is
+// accepted, and compressed bodies too, which CRS refuses because it can't
+// look inside (rules 920420 and 920450).
+const wafUninspectedBody = `%s "id:%d,phase:1,pass,nolog,chain"
+  SecRule REQUEST_FILENAME "@rx %s" "t:none,chain"
+  SecRule REQUEST_METHOD "@streq POST" "t:none,ctl:requestBodyProcessor=RAW,ctl:ruleRemoveById=920420,ctl:ruleRemoveTargetById=920450;REQUEST_HEADERS_NAMES:content-encoding"
+`
+
+// wafBodyPathRegexp matches exactly the addresses of p. A "*" segment has
+// the grammar of the others, so an encoded slash or ".." never matches.
+func wafBodyPathRegexp(p state.WafBodyPath) string {
+	segments := strings.Split(string(p), "/")
+	for i, s := range segments {
+		if s == "*" {
+			segments[i] = `[A-Za-z0-9_~-][A-Za-z0-9._~-]*`
+		} else {
+			segments[i] = regexp.QuoteMeta(s)
+		}
+	}
+	return "^" + strings.Join(segments, "/") + "$"
 }
 
 // wafHandlers are the subroute entries of a firewalled route: the route

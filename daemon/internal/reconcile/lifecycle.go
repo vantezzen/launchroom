@@ -590,7 +590,8 @@ func (r *Reconciler) Watch(ctx context.Context) bool {
 		r.probeEventsLocked(t.spec, probe, c.Running())
 		o.issue = r.issueLocked(t.spec, o, probe)
 		if prev.c.State != c.State || prev.c.RestartCount != c.RestartCount || !prev.c.StartedAt.Equal(c.StartedAt) ||
-			(prev.issue == nil) != (o.issue == nil) || !slices.Equal(health.Ports(prev.ports), health.Ports(o.ports)) {
+			(prev.issue == nil) != (o.issue == nil) || !slices.Equal(health.Ports(prev.ports), health.Ports(o.ports)) ||
+			t.spec.Health == nil && ranLongEnough(prev) != ranLongEnough(o) {
 			changed = true
 		}
 		r.observed[t.spec.ID] = o
@@ -601,6 +602,14 @@ func (r *Reconciler) Watch(ctx context.Context) bool {
 	changed = changed || r.events.last != eventsBefore
 	r.mu.Unlock()
 	return changed
+}
+
+// ranLongEnough reports whether a container without a health check counted as
+// healthy when it was observed. Nothing else happens at that moment: without
+// a report then, the deployment of a worker waited for the next pass, up to
+// 30 seconds.
+func ranLongEnough(o observed) bool {
+	return o.c.Running() && !o.c.Restarting() && o.at.Sub(o.c.StartedAt) >= NoProbeHealthyAfter
 }
 
 // probeLocked returns the probe status of a workload (r.mu held; the

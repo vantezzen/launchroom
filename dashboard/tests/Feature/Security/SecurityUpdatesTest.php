@@ -22,6 +22,7 @@ use App\Enums\DaemonTaskType;
 use App\Enums\DeploymentStatus;
 use App\Enums\DeploymentTrigger;
 use App\Enums\Security\AutoFixState;
+use App\Enums\Security\SecurityFindingStatus;
 use App\Enums\Security\SecurityPatchStatus;
 use App\Enums\ServerRole;
 use App\Enums\ServiceKind;
@@ -339,6 +340,29 @@ test('a rollback fails the patch and stops automatic retries until a newer fix o
     ($this->sweep)();
     expect(SecurityPatch::query()->count())->toBe(2)
         ->and(Deployment::query()->where('trigger', DeploymentTrigger::SecurityUpdate->value)->count())->toBe(2);
+});
+
+test('no automatic update starts before the live image is scanned', function (): void {
+    ($this->evaluate)();
+
+    // A deploy of the user goes live and may contain the fix.
+    $next = $this->live->refresh()->replicate(['inventory_id']);
+    $next->forceFill(['public_id' => null, 'image' => '127.0.0.1:5000/apps/x@sha256:'.str_repeat('f', 64)])->save();
+    suGoLive($this, $next);
+    ($this->evaluate)();
+    ($this->sweep)();
+
+    expect(SecurityFinding::query()->sole()->status)->toBe(SecurityFindingStatus::Open)
+        ->and(SecurityPatch::query()->count())->toBe(0)
+        ->and(suSecurityDeployment())->toBeNull();
+
+    // The scan finds the old version: now it starts.
+    Security::inventory($next->refresh(), [Security::component('npm', 'nanoid', '3.3.6')]);
+    ($this->evaluate)();
+    ($this->sweep)();
+
+    expect(SecurityPatch::query()->count())->toBe(1)
+        ->and(suSecurityDeployment())->not->toBeNull();
 });
 
 test('a newer fixed version brings a failed patch back', function (): void {

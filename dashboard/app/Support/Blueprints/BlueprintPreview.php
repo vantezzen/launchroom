@@ -83,7 +83,7 @@ final class BlueprintPreview
                 firewallExceptions: array_map(static fn (BlueprintFirewallException $exception): BlueprintFirewallPreviewData => new BlueprintFirewallPreviewData(
                     $exception->rule,
                     $exception->path,
-                    CrsRules::message($exception->rule),
+                    $exception->rule === null ? 'Request content isn’t inspected' : CrsRules::message($exception->rule),
                 ), $service->firewallExceptions),
             );
 

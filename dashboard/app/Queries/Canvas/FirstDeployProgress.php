@@ -144,7 +144,9 @@ final class FirstDeployProgress
 
     /**
      * The last line that says something: without BuildKit's step number, and
-     * past its bookkeeping ("#7 DONE 0.1s", "#5 CACHED", its own log lines).
+     * past its bookkeeping ("#7 DONE 0.1s", "#5 CACHED", its own log lines)
+     * and the notes of the version manager: a compiler that prints nothing
+     * for minutes would keep "mise WARN deprecated" on screen.
      *
      * @param  list<array<string, mixed>>  $lines
      */
@@ -158,7 +160,7 @@ final class FirstDeployProgress
 
             $text = (string) preg_replace('/^#\d+(\s+|$)/', '', $text, 1, $step);
 
-            if ($step > 0 && preg_match('/^(DONE \d|CACHED$|time=")/', $text) === 1) {
+            if ($step > 0 && preg_match('/^(DONE \d|CACHED$|time="|mise (WARN|INFO)\b|No build cache yet)/', $text) === 1) {
                 continue;
             }
 

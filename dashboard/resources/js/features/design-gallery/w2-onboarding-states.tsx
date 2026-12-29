@@ -198,6 +198,8 @@ function sample(
         canCreateProject: true,
         githubInstallUrl: null,
         githubAccount: status.github === 'done' ? 'acme' : null,
+        gitConnection: null,
+        gitProvider: null,
         githubRepositories: status.github === 'done' ? 12 : 0,
         canConnectGitHub: true,
         recommendTwoFactor: false,

@@ -83,6 +83,15 @@ test('launchroom:scheduler:alive follows the heartbeat', function (): void {
     CarbonImmutable::setTestNow();
 });
 
+test('a scheduler that starts counts as alive before its first full minute', function (): void {
+    expect(Artisan::call('launchroom:scheduler:alive', ['--starting' => true]))->toBe(0)
+        ->and(Artisan::call('launchroom:scheduler:alive'))->toBe(0);
+
+    CarbonImmutable::setTestNow(CarbonImmutable::now()->addMinutes(4));
+    expect(Artisan::call('launchroom:scheduler:alive'))->toBe(1);
+    CarbonImmutable::setTestNow();
+});
+
 test('launchroom:users:sign-in-link prints only a one-time reset link, audited, without the token in the audit log', function (): void {
     config(['app.url' => 'https://dash.example.com']);
     $user = User::factory()->create(['email' => 'ada@example.com', 'remember_token' => 'old-remember-token']);

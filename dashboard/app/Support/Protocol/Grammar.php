@@ -236,6 +236,10 @@ final class Grammar
 
     public const string URL_PREFIX_BODY = 'https?://[a-z0-9.-]+(?::[0-9]{1,5})?/[^\\x00-\\x20"\'\\\\\\x7f]*';
 
+    public const string WAF_BODY_PATH = '/^(?:\\/[A-Za-z0-9_~-][A-Za-z0-9._~-]*(?:\\/(?:\\*|[A-Za-z0-9_~-][A-Za-z0-9._~-]*))*\\/?)$/D';
+
+    public const string WAF_BODY_PATH_BODY = '(?:/[A-Za-z0-9_~-][A-Za-z0-9._~-]*(?:/(?:\\*|[A-Za-z0-9_~-][A-Za-z0-9._~-]*))*/?)';
+
     public const string WAF_LABEL = '/^[A-Za-z0-9][A-Za-z0-9 ._\\/+-]{0,63}$/D';
 
     public const string WAF_LABEL_BODY = '[A-Za-z0-9][A-Za-z0-9 ._/+-]{0,63}';

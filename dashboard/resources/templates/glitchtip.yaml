@@ -53,6 +53,12 @@ services:
             releases: https://gitlab.com/glitchtip/glitchtip-backend/-/releases
             name: GlitchTip
             logo: glitchtip
+            # The Sentry SDKs send errors here. A report quotes source code and
+            # queries, exactly what the firewall's attack rules look for.
+            firewall:
+                exceptions:
+                    - body: true
+                      path: /api/*/envelope/
             domain: ${input.domain}
     db:
         x-launchroom:

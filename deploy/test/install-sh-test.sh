@@ -186,6 +186,8 @@ ID=%s
 #   STUB_TTY       set: the terminal answers this line (empty = Enter); unset: no terminal
 #   STUB_WATCHES   fs.inotify.max_user_watches (default 524288)
 #   STUB_INSTANCES fs.inotify.max_user_instances (default 512)
+#   STUB_SLOWSTART net.ipv4.tcp_slow_start_after_idle (unset: no network settings)
+#   STUB_RMEM      net.core.rmem_max (default 212992)
 #   STUB_NO_DOCKER 1 = docker is missing until get.docker.com "installs" it
 #   STUB_USERNS    kernel.apparmor_restrict_unprivileged_userns (unset: no such file)
 #   STUB_APPARMOR  /sys/module/apparmor/parameters/enabled (default Y)
@@ -218,6 +220,12 @@ run() {
 	printf '%s\n' "${STUB_APPARMOR:-Y}" >"$case/root/sys/module/apparmor/parameters/enabled"
 	printf '%s\n' "${STUB_WATCHES:-524288}" >"$case/root/proc/sys/fs/inotify/max_user_watches"
 	printf '%s\n' "${STUB_INSTANCES:-512}" >"$case/root/proc/sys/fs/inotify/max_user_instances"
+	if [ -n "${STUB_SLOWSTART:-}" ]; then
+		mkdir -p "$case/root/proc/sys/net/ipv4" "$case/root/proc/sys/net/core"
+		printf '%s\n' "$STUB_SLOWSTART" >"$case/root/proc/sys/net/ipv4/tcp_slow_start_after_idle"
+		printf '%s\n' "${STUB_RMEM:-212992}" >"$case/root/proc/sys/net/core/rmem_max"
+		printf '212992\n' >"$case/root/proc/sys/net/core/wmem_max"
+	fi
 	if [ -n "${STUB_MEM_KB:-}" ]; then
 		printf 'MemTotal:       %s kB\nSwapTotal:      %s kB\n' "$STUB_MEM_KB" "${STUB_SWAP_KB:-0}" >"$case/root/proc/meminfo"
 		printf 'Filename\t\t\t\tType\t\tSize\t\tUsed\t\tPriority\n%s' "${STUB_SWAPS:+$STUB_SWAPS
@@ -441,6 +449,33 @@ checked docker-yes-y
 has "$WORK/docker-yes-y.out" '^launchroom: \[1/5\] Checking this server$'
 has "$WORK/docker-yes-y.out" '^launchroom: \[2/5\] Downloading launchroom$'
 asked docker-yes-y 'Enter accepts the recommended choice.'
+
+# --- network settings (docs/11 §2.1h) --------------------------------------
+NETCONF=/etc/sysctl.d/60-launchroom-network.conf
+NETWORK_Q="Tune this server's network settings, so sites load faster for visitors far away? \[Y/n\]"
+STUB_SLOWSTART=1 STUB_TTY=y run network-yes --bundle /missing
+checked network-yes
+asked network-yes "$NETWORK_Q"
+has "$WORK/network-yes/root$NETCONF" '^net.ipv4.tcp_slow_start_after_idle = 0$'
+has "$WORK/network-yes/root$NETCONF" '^net.core.rmem_max = 7500000$'
+has "$WORK/network-yes/root$NETCONF" '^# Undo: .* sysctl -w net.ipv4.tcp_slow_start_after_idle=1 net.core.rmem_max=212992 net.core.wmem_max=212992$'
+has "$WORK/network-yes/log" '^sysctl -w net.core.wmem_max=7500000$'
+
+# Values that are as good already stay as they are.
+STUB_SLOWSTART=0 STUB_RMEM=16777216 run network-partly --tune-network --bundle /missing
+checked network-partly
+lacks "$WORK/network-partly/root$NETCONF" 'slow_start\|rmem'
+has "$WORK/network-partly/root$NETCONF" '^net.core.wmem_max = 7500000$'
+
+STUB_SLOWSTART=1 STUB_TTY=n run network-no --bundle /missing
+checked network-no
+[ ! -e "$WORK/network-no/root$NETCONF" ] || fail "network-no wrote $NETCONF"
+has "$WORK/network-no.out" '    sysctl -w net.ipv4.tcp_slow_start_after_idle=0 net.core.rmem_max=7500000 net.core.wmem_max=7500000$'
+
+STUB_SLOWSTART=1 run network-no-tty --bundle /missing
+checked network-no-tty
+[ ! -e "$WORK/network-no-tty/root$NETCONF" ] || fail "network-no-tty wrote $NETCONF"
+has "$WORK/network-no-tty.out" 'run this again with --tune-network'
 
 # --- inotify limits -------------------------------------------------------
 INOTIFY_Q="This server's inotify limits are low (max_user_watches 8192, max_user_instances 128). Raise them to max_user_watches 524288, max_user_instances 512 now? \[Y/n\]"
@@ -1108,7 +1143,7 @@ has "$WORK/harden-apt-fail.out" "could not install fail2ban (the log has apt's o
 # --- --recommended (D179) --------------------------------------------------
 # Everything this server needs, without a question, listed before the first change.
 cp "$STUBS/apt-get" "$STUBS/apt-config" "$STUBS/fail2ban-client" "$STUBS/systemctl" "$WORK/nodocker/"
-STUB_NO_DOCKER=1 STUB_OS=debian STUB_USERNS=1 STUB_MEM_KB=2000000 STUB_INSTANCES=128 STUB_APT_BUSY=1 STUB_TTY=n run rec-full --recommended --bundle /missing
+STUB_NO_DOCKER=1 STUB_OS=debian STUB_USERNS=1 STUB_MEM_KB=2000000 STUB_INSTANCES=128 STUB_SLOWSTART=1 STUB_APT_BUSY=1 STUB_TTY=n run rec-full --recommended --bundle /missing
 checked rec-full
 not_asked rec-full
 hardened rec-full
@@ -1119,7 +1154,7 @@ has "$WORK/rec-full/log" 'apparmor_parser -r'
 has "$WORK/rec-full.out" "waiting for this server's own package updates to finish"
 [ "$(grep -n -m1 'makes these changes outside' "$WORK/rec-full.out" | cut -d: -f1)" -lt "$(grep -n -m1 'installing Docker Engine' "$WORK/rec-full.out" | cut -d: -f1)" ] ||
 	fail "rec-full lists its changes after the first one"
-for line in 'install Docker with' 'raise the inotify limits' "allow user namespaces for launchroom's build container" \
+for line in 'install Docker with' 'raise the inotify limits' 'tune the network settings' "allow user namespaces for launchroom's build container" \
 	'create a 2 GB swap file' 'turn on automatic security updates' 'turn on fail2ban for SSH'; do
 	has "$WORK/rec-full.out" "^launchroom: - $line"
 done

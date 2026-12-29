@@ -25,3 +25,25 @@ func TestSmallNodeBuildLimits(t *testing.T) {
 		t.Fatal("explicit build settings were overridden")
 	}
 }
+
+func TestSmallGoBuildLimits(t *testing.T) {
+	small := buildkitd.PlanResources(buildkitd.HostFacts{CPUs: 1, MemoryMB: 2048, SwapMB: 2048, ControlPlane: true}, buildkitd.Overrides{})
+	plan := func() *rpplan.BuildPlan {
+		return &rpplan.BuildPlan{Steps: []rpplan.Step{{Name: "install"}, {Name: "build"}}}
+	}
+	p := plan()
+	limitGoBuild(p, small, nil)
+	if p.Steps[1].Variables["GOGC"] != "40" || len(p.Steps[0].Variables) != 0 || len(p.Deploy.Variables) != 0 {
+		t.Fatalf("plan: %+v", p)
+	}
+	p = plan()
+	limitGoBuild(p, small, map[string]secret.Secret{"GOGC": secret.Secret("80")})
+	if len(p.Steps[1].Variables) != 0 {
+		t.Fatal("the project's own GOGC was overridden")
+	}
+	p = plan()
+	limitGoBuild(p, buildkitd.PlanResources(buildkitd.HostFacts{CPUs: 4, MemoryMB: 8192}, buildkitd.Overrides{}), nil)
+	if len(p.Steps[1].Variables) != 0 {
+		t.Fatal("a server with enough memory got the limit")
+	}
+}

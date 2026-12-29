@@ -14,9 +14,10 @@ import (
 // (most of them) creates the workloads in the same pass; a slow or stuck
 // one goes on in the background while the pass converges everything else,
 // and the pass after it ends creates the workloads that waited (OnPullDone
-// kicks it). Until then they are reported as pulling, with the pull's
-// progress and the time it last moved, so the dashboard can tell a slow
-// download from a stuck one.
+// kicks it). A pass starts all its pulls together and waits for them once:
+// one image downloads while another unpacks. Until then they are reported as
+// pulling, with the pull's progress and the time it last moved, so the
+// dashboard can tell a slow download from a stuck one.
 
 // DefaultPullWait is how long a pass waits for a pull it started.
 const DefaultPullWait = 15 * time.Second
@@ -28,12 +29,10 @@ type bgPull struct {
 	err    error // set before done is closed
 }
 
-// pull starts (or joins) the background pull of image and waits for it at
-// most PullWait. done=false means it is still running; once it ended, the
-// next call returns its outcome and forgets it, so a failed pull is tried
-// again by a later pass.
-func (r *Reconciler) pull(ctx context.Context, image state.ImageRef) (done bool, err error) {
+// startPull starts the background pull of image, or joins the one in flight.
+func (r *Reconciler) startPull(ctx context.Context, image state.ImageRef) *bgPull {
 	r.mu.Lock()
+	defer r.mu.Unlock()
 	bg, ok := r.pulls[image]
 	if !ok {
 		pctx, cancel := context.WithCancelCause(context.WithoutCancel(ctx))
@@ -41,16 +40,45 @@ func (r *Reconciler) pull(ctx context.Context, image state.ImageRef) (done bool,
 		r.pulls[image] = bg
 		go r.runPull(pctx, image, bg)
 	}
-	r.mu.Unlock()
+	return bg
+}
 
-	wait := time.NewTimer(r.o.PullWait)
-	defer wait.Stop()
+// passPulls are the pulls one pass started or joined. The pass waits for
+// these and never looks them up again: one abandoned meanwhile would be
+// started a second time.
+type passPulls struct {
+	of     map[state.ImageRef]*bgPull
+	waited <-chan struct{} // closes once the pass waited PullWait, or ends
+}
+
+// startPulls marks the plan's images as pulling and starts all their pulls.
+func (r *Reconciler) startPulls(ctx context.Context, p Plan) *passPulls {
+	pp := &passPulls{of: map[state.ImageRef]*bgPull{}}
+	for _, a := range p.Actions {
+		if a.Kind == PullImage {
+			r.markPulling(p, a.Image)
+			pp.of[a.Image] = r.startPull(ctx, a.Image)
+		}
+	}
+	wctx, cancel := context.WithTimeout(ctx, r.o.PullWait)
+	context.AfterFunc(wctx, cancel)
+	pp.waited = wctx.Done()
+	return pp
+}
+
+// pull waits for the pass's pull of image until the pass waited PullWait.
+// done=false means it is still running; once it ended, the next call returns
+// its outcome and forgets it, so a failed pull is tried again by a later pass.
+func (r *Reconciler) pull(image state.ImageRef, pulls *passPulls) (done bool, err error) {
+	bg := pulls.of[image]
 	select {
 	case <-bg.done:
-	case <-wait.C:
-		return false, nil
-	case <-ctx.Done():
-		return false, nil
+	case <-pulls.waited:
+		select {
+		case <-bg.done: // ended while the pass waited for another one
+		default:
+			return false, nil
+		}
 	}
 	r.mu.Lock()
 	if r.pulls[image] == bg {

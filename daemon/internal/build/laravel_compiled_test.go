@@ -66,7 +66,7 @@ func TestRailpackPlansCompiledLaravel(t *testing.T) {
 				t.Fatalf("build commands %q", stepCommands(&plan, "build"))
 			}
 			for _, l := range plan.Deploy.Inputs {
-				if l.Step != "build" && l.Step != "packages:apt:runtime" && l.Image == "" {
+				if l.Step != "build" && l.Step != appFilesStep && l.Step != "packages:apt:runtime" && l.Image == "" {
 					t.Fatalf("the image takes files from %q: %+v", l.Step, plan.Deploy.Inputs)
 				}
 			}

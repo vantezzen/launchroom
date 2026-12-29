@@ -345,7 +345,7 @@ func (m *Manager) setFailure(f *failure) {
 func (m *Manager) Features() []state.DaemonFeature {
 	var out []state.DaemonFeature
 	if m.WafSupport().Available() {
-		out = append(out, state.FeatureWaf)
+		out = append(out, state.FeatureWaf, state.FeatureWafUninspectedBodies)
 	}
 	m.mu.Lock()
 	trace := m.traceSupport

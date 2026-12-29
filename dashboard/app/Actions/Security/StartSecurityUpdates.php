@@ -17,6 +17,7 @@ use App\Enums\DeploymentStatus;
 use App\Enums\DeploymentTrigger;
 use App\Enums\EnvironmentKind;
 use App\Enums\Security\AutoFixState;
+use App\Enums\Security\InventoryStatus;
 use App\Enums\Security\SecurityFindingStatus;
 use App\Enums\Security\SecurityPatchStatus;
 use App\Events\CanvasChanged;
@@ -25,6 +26,7 @@ use App\Jobs\Security\EvaluateSecurityFindingsJob;
 use App\Models\DaemonTask;
 use App\Models\Deployment;
 use App\Models\Environment;
+use App\Models\Security\ImageInventory;
 use App\Models\Security\SecurityFinding;
 use App\Models\Security\SecurityPatch as SecurityPatchRecord;
 use App\Models\Service;
@@ -151,7 +153,10 @@ final readonly class StartSecurityUpdates
             ->whereIn('auto_fix', [AutoFixState::Expected->value, AutoFixState::Failed->value])
             ->whereNotNull('fixed_version')
             ->whereIn('environment_id', Environment::query()->select('id')->where('kind', EnvironmentKind::Production->value))
-            ->whereIn('service_instance_id', ServiceInstance::query()->select('id')->where('security_updates', true))
+            ->whereIn('service_instance_id', ServiceInstance::query()->select('id')->where('security_updates', true)
+                // Findings of the image before stay open until the live one is
+                // scanned, which may have the fix already.
+                ->whereColumn('service_instances.active_deployment_id', 'security_findings.deployment_id'))
             ->lazyById(500);
 
         $created = [];
@@ -257,6 +262,16 @@ final readonly class StartSecurityUpdates
     private function due(ServiceInstance $app, CarbonImmutable $now): bool
     {
         if (! $app->security_updates || $app->environment->kind !== EnvironmentKind::Production || $app->active_deployment_id === null || $app->stopped_at !== null) {
+            return false;
+        }
+
+        // The live image may have the fix already: its scan comes first.
+        $scanned = Deployment::query()
+            ->whereKey($app->active_deployment_id)
+            ->whereIn('inventory_id', ImageInventory::query()->select('id')->where('status', InventoryStatus::Ready->value))
+            ->exists();
+
+        if (! $scanned) {
             return false;
         }
 

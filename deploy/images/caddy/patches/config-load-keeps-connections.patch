@@ -1,0 +1,312 @@
+--- a/listen_handover.go
++++ b/listen_handover.go
+@@ -0,0 +1,71 @@
++//go:build unix && !solaris
++
++package caddy
++
++// Added by launchroom (deploy/images/caddy/patches): a config load keeps the
++// TCP socket. Upstream opens a second one with SO_REUSEPORT and closes the
++// first, and the kernel resets the connections still queued on that one.
++
++import (
++	"context"
++	"net"
++	"sync"
++)
++
++var (
++	sharedTCPMu sync.Mutex
++	// sharedTCP holds the newest listener of each address in use.
++	sharedTCP = map[string]*sharedTCPListener{}
++)
++
++// sharedTCPListener is one of several listeners on one socket.
++type sharedTCPListener struct {
++	*net.TCPListener
++	lnKey string
++	once  sync.Once
++	err   error
++}
++
++// listenSharedTCP returns another listener on the socket already open for
++// lnKey, or opens it.
++func listenSharedTCP(ctx context.Context, lnKey, network, address string, config net.ListenConfig) (net.Listener, error) {
++	sharedTCPMu.Lock()
++	defer sharedTCPMu.Unlock()
++
++	var ln net.Listener
++	var err error
++	if current, ok := sharedTCP[lnKey]; ok {
++		file, ferr := current.File() // a duplicate descriptor
++		if ferr != nil {
++			return nil, ferr
++		}
++		ln, err = net.FileListener(file)
++		_ = file.Close()
++	} else {
++		ln, err = config.Listen(ctx, network, address)
++	}
++	if err != nil {
++		return nil, err
++	}
++	tcp, ok := ln.(*net.TCPListener)
++	if !ok {
++		return ln, nil
++	}
++	shared := &sharedTCPListener{TCPListener: tcp, lnKey: lnKey}
++	sharedTCP[lnKey] = shared
++	return shared, nil
++}
++
++// Close closes this listener; the socket stays open for a newer one.
++func (l *sharedTCPListener) Close() error {
++	l.once.Do(func() {
++		sharedTCPMu.Lock()
++		defer sharedTCPMu.Unlock()
++		if sharedTCP[l.lnKey] == l {
++			delete(sharedTCP, l.lnKey)
++		}
++		_, _ = listenerPool.Delete(l.lnKey)
++		l.err = l.TCPListener.Close()
++	})
++	return l.err
++}
+--- a/listen_unix.go
++++ b/listen_unix.go
+@@ -166,6 +166,8 @@
+ 	} else {
+ 		if fd {
+ 			ln, err = net.FileListener(socketFile)
++		} else if !IsUnixNetwork(network) {
++			ln, err = listenSharedTCP(ctx, lnKey, network, address, config)
+ 		} else {
+ 			ln, err = config.Listen(ctx, network, address)
+ 		}
+@@ -204,7 +206,9 @@
+ 		}
+ 		// lightly wrap the listener so that when it is closed,
+ 		// we can decrement the usage pool counter
+-		if specificLn, ok := ln.(net.Listener); ok {
++		if _, ok := ln.(*sharedTCPListener); ok {
++			// does that itself, once
++		} else if specificLn, ok := ln.(net.Listener); ok {
+ 			ln = deleteListener{specificLn, lnKey}
+ 		}
+ 	}
+--- a/modules/caddyhttp/app.go
++++ b/modules/caddyhttp/app.go
+@@ -503,6 +503,8 @@
+ 			},
+ 		}
+ 
++		srv.server.ConnState = srv.newConns.track
++
+ 		// disable HTTP/2, which we enabled by default during provisioning
+ 		if !srv.protocol("h2") {
+ 			srv.server.TLSNextProto = make(map[string]func(*http.Server, *tls.Conn, http.Handler))
+@@ -749,6 +751,8 @@
+ 			zap.Time("time", scheduledTime))
+ 		time.Sleep(time.Duration(app.ShutdownDelay))
+ 	}
++
++	app.handOver()
+ 
+ 	// enforce grace period if configured
+ 	var finishedShutdown sync.WaitGroup
+--- a/modules/caddyhttp/handover.go
++++ b/modules/caddyhttp/handover.go
+@@ -0,0 +1,70 @@
++package caddyhttp
++
++// Added by launchroom (deploy/images/caddy/patches): http.Server.Shutdown
++// closes connections whose first request it is still reading, so every config
++// load failed the visitors who were connecting at that moment. A stopping
++// server now stops accepting, lets these connections send their request, and
++// shuts down after that.
++
++import (
++	"net"
++	"net/http"
++	"sync"
++	"time"
++)
++
++const (
++	// handoverWait is the longest a config load waits for new connections.
++	handoverWait = 2 * time.Second
++	// handoverSettle covers the moment between net/http reporting a
++	// connection as active and its last check for a shutdown.
++	handoverSettle = 10 * time.Millisecond
++)
++
++// newConns are a server's connections without a request yet.
++type newConns struct {
++	mu    sync.Mutex
++	conns map[net.Conn]struct{}
++}
++
++// track is an http.Server.ConnState hook.
++func (n *newConns) track(c net.Conn, state http.ConnState) {
++	n.mu.Lock()
++	defer n.mu.Unlock()
++	if state != http.StateNew {
++		delete(n.conns, c)
++		return
++	}
++	if n.conns == nil {
++		n.conns = make(map[net.Conn]struct{})
++	}
++	n.conns[c] = struct{}{}
++}
++
++func (n *newConns) count() int {
++	n.mu.Lock()
++	defer n.mu.Unlock()
++	return len(n.conns)
++}
++
++// handOver closes the TCP listeners of all servers and waits until every
++// connection they accepted has sent its first request.
++func (app *App) handOver() {
++	for _, srv := range app.Servers {
++		for _, ln := range srv.listeners {
++			_ = ln.Close()
++		}
++	}
++	deadline := time.Now().Add(handoverWait)
++	for time.Now().Before(deadline) {
++		waiting := 0
++		for _, srv := range app.Servers {
++			waiting += srv.newConns.count()
++		}
++		// Settle first: a connection accepted last may not be counted yet.
++		time.Sleep(handoverSettle)
++		if waiting == 0 {
++			return
++		}
++	}
++}
+--- a/modules/caddyhttp/handover_test.go
++++ b/modules/caddyhttp/handover_test.go
+@@ -0,0 +1,110 @@
++package caddyhttp
++
++import (
++	"bufio"
++	"fmt"
++	"net"
++	"net/http"
++	"sync"
++	"testing"
++	"time"
++
++	"github.com/caddyserver/caddy/v2"
++)
++
++const handoverConfig = `{"admin":{"disabled":true,"config":{"persist":false}},"apps":{"http":{"servers":{"s":{"listen":["127.0.0.1:%d"],"automatic_https":{"disable":true},"routes":[{"handle":[{"handler":"static_response","body":"ok"}]}]}}}}}`
++
++func loadHandover(t *testing.T, port int) {
++	t.Helper()
++	if err := caddy.Load([]byte(fmt.Sprintf(handoverConfig, port)), true); err != nil {
++		t.Fatal(err)
++	}
++}
++
++func handoverPort(t *testing.T) int {
++	t.Helper()
++	ln, err := net.Listen("tcp", "127.0.0.1:0")
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer ln.Close()
++	return ln.Addr().(*net.TCPAddr).Port
++}
++
++// A visitor who connected before a config load and sends the request during it.
++func TestHandoverServesConnectionsWithoutRequest(t *testing.T) {
++	port := handoverPort(t)
++	loadHandover(t, port)
++	defer caddy.Stop()
++	c, err := net.Dial("tcp", fmt.Sprintf("127.0.0.1:%d", port))
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer c.Close()
++	time.Sleep(50 * time.Millisecond) // accepted by the first config
++	go func() {
++		time.Sleep(300 * time.Millisecond)
++		fmt.Fprintf(c, "GET / HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")
++	}()
++	loadHandover(t, port)
++	res, err := http.ReadResponse(bufio.NewReader(c), nil)
++	if err != nil || res.StatusCode != http.StatusOK {
++		t.Fatalf("response %v, err %v", res, err)
++	}
++}
++
++// A connection that never sends anything can't hold up a config load.
++func TestHandoverIsBounded(t *testing.T) {
++	port := handoverPort(t)
++	loadHandover(t, port)
++	defer caddy.Stop()
++	c, err := net.Dial("tcp", fmt.Sprintf("127.0.0.1:%d", port))
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer c.Close()
++	time.Sleep(50 * time.Millisecond)
++	start := time.Now()
++	loadHandover(t, port)
++	if d := time.Since(start); d > handoverWait+time.Second {
++		t.Fatalf("the load took %s", d)
++	}
++}
++
++func TestLoadsUnderTraffic(t *testing.T) {
++	port := handoverPort(t)
++	loadHandover(t, port)
++	defer caddy.Stop()
++	client := &http.Client{Transport: &http.Transport{DisableKeepAlives: true}, Timeout: 10 * time.Second}
++	stop := make(chan struct{})
++	var wg sync.WaitGroup
++	var mu sync.Mutex
++	served := 0
++	for range 8 {
++		wg.Go(func() {
++			for {
++				select {
++				case <-stop:
++					return
++				default:
++				}
++				res, err := client.Get(fmt.Sprintf("http://127.0.0.1:%d/", port))
++				if err != nil {
++					t.Error(err)
++					return
++				}
++				res.Body.Close()
++				mu.Lock()
++				served++
++				mu.Unlock()
++			}
++		})
++	}
++	for range 30 {
++		loadHandover(t, port)
++		time.Sleep(20 * time.Millisecond)
++	}
++	close(stop)
++	wg.Wait()
++	t.Logf("%d requests", served)
++}
+--- a/modules/caddyhttp/server.go
++++ b/modules/caddyhttp/server.go
+@@ -370,6 +370,7 @@
+ 	listenerWrappers    []caddy.ListenerWrapper
+ 	packetConnWrappers  []caddy.PacketConnWrapper
+ 	listeners           []net.Listener
++	newConns            newConns
+ 	quicListeners       []http3.QUICListener // http3 now leave the quic.Listener management to us
+ 
+ 	tlsApp       *caddytls.TLS

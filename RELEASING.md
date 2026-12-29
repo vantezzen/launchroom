@@ -47,6 +47,7 @@ By hand:
 
    ```bash
    echo "0.1.0" > VERSION
+   sed -i 's/launchroom@v[0-9][0-9.]*/launchroom@v0.1.0/' site/content/docs/projects/deploy-from-ci.mdx site/content/docs/projects/preview-in-ci.mdx deploy/actions/launchroom/action.yml
    git commit -am "Release v0.1.0"
    git push origin main
    ```

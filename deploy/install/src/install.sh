@@ -31,6 +31,8 @@
 #                          (also LR_NO_INSTALL_DOCKER=1)
 #   --raise-inotify        raise low inotify limits without asking (also
 #                          LR_RAISE_INOTIFY=1), see below
+#   --tune-network         set the kernel's network settings for serving without
+#                          asking (also LR_TUNE_NETWORK=1), see below
 #   --allow-buildkit-userns  on hosts that restrict user namespaces (Ubuntu
 #                          23.10+), load launchroom's AppArmor profile for its
 #                          build container without asking (also
@@ -47,7 +49,7 @@
 #   --no-harden            never offer basic hardening (also LR_HARDEN=0)
 #   --recommended          answer every question about this server with the
 #                          recommended choice (also LR_RECOMMENDED=1): sets
-#                          --install-docker, --raise-inotify,
+#                          --install-docker, --raise-inotify, --tune-network,
 #                          --allow-buildkit-userns, --create-swap and --harden,
 #                          each only where this server needs it, and lists the
 #                          changes before the first one. --no-install-docker,
@@ -115,6 +117,11 @@
 #     are below what launchroom needs (fs.inotify.max_user_watches >= 65536,
 #     fs.inotify.max_user_instances >= 256). It raises them to 524288 and 512,
 #     never lowers a value, and needs root. Undo: delete the file and reboot.
+#   - /etc/sysctl.d/60-launchroom-network.conf: kept connections keep their
+#     sending window after a pause (net.ipv4.tcp_slow_start_after_idle = 0) and
+#     HTTP/3 gets UDP buffers of up to 7.5 MB (net.core.rmem_max, wmem_max;
+#     never lowered), so sites load faster for visitors far away. Undo: delete
+#     the file and reboot.
 #   - /etc/apparmor.d/launchroom-buildkit, when AppArmor restricts unprivileged
 #     user namespaces (kernel.apparmor_restrict_unprivileged_userns=1, Ubuntu
 #     23.10 and later): a profile that lets only launchroom's build container
@@ -171,6 +178,7 @@ ARGS=""
 INSTALL_DOCKER="${LR_INSTALL_DOCKER:-0}"
 NO_INSTALL_DOCKER="${LR_NO_INSTALL_DOCKER:-0}"
 RAISE_INOTIFY="${LR_RAISE_INOTIFY:-0}"
+TUNE_NETWORK="${LR_TUNE_NETWORK:-0}"
 ALLOW_BUILDKIT_USERNS="${LR_BUILDKIT_APPARMOR:-0}"
 CREATE_SWAP="${LR_CREATE_SWAP:-0}"
 # The recommended answer to every question about this server (D179).
@@ -198,6 +206,7 @@ HOST_ROOT="${LR_TEST_ROOT:-}"
 #include lib/apt.sh
 #include lib/docker.sh
 #include lib/inotify.sh
+#include lib/network.sh
 #include lib/apparmor.sh
 #include lib/swap.sh
 #include lib/hardening.sh
@@ -246,6 +255,7 @@ main() {
 	step "Checking this server"
 	check_prerequisites
 	check_inotify
+	check_network
 	check_buildkit_apparmor
 	check_swap
 	if is_update; then hardening_check 0; else hardening_check 1; fi

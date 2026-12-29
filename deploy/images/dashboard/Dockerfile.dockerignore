@@ -18,15 +18,8 @@ dashboard/public/build/
 dashboard/public/hot
 dashboard/public/storage
 dashboard/bootstrap/cache/*.php
-dashboard/storage/logs/*
-dashboard/storage/framework/cache/data/*
-dashboard/storage/framework/sessions/*
-dashboard/storage/framework/views/*
-dashboard/storage/app/*
-# Dev-only Inertia devtools dumps (git-ignored; only present in a local tree).
-dashboard/storage/inertia-devtools/*
-!dashboard/storage/inertia-devtools/.gitignore
-dashboard/storage/*.key
+# The Dockerfile creates the folders it needs; a local tree holds dev data.
+dashboard/storage/
 dashboard/database/*.sqlite*
 dashboard/.phpunit.cache
 dashboard/.phpunit.result.cache

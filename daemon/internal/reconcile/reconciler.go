@@ -661,6 +661,7 @@ func (r *Reconciler) apply(ctx context.Context, ns *state.NodeState, p Plan, cre
 	}
 	remote := r.remotePass(p, fail)
 	volumesDone := false
+	var pulls *passPulls // set by the first pull
 	for _, a := range p.Actions {
 		if ctx.Err() != nil {
 			errs.add(ctx.Err())
@@ -690,8 +691,10 @@ func (r *Reconciler) apply(ctx context.Context, ns *state.NodeState, p Plan, cre
 				fail(a, err)
 			}
 		case PullImage:
-			r.markPulling(p, a.Image)
-			switch done, err := r.pull(ctx, a.Image); {
+			if pulls == nil {
+				pulls = r.startPulls(ctx, p)
+			}
+			switch done, err := r.pull(a.Image, pulls); {
 			case !done:
 				pending[a.Image] = true
 			case err != nil:

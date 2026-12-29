@@ -73,6 +73,24 @@ test('memory that is really in use blocks a deploy, with a clear message', funct
         ->toThrow(PlacementFailed::class, "There isn't enough free memory for this service right now. A replica needs about 128 MB, and the most any server has left is 44 MB.");
 });
 
+test('free swap counts as room, half of it and at most a quarter of the memory', function (): void {
+    [$server] = Projects::server($this->team, [ServerRole::Edge, ServerRole::Runtime], memoryMb: 2048);
+    $placer = resolve(Placer::class);
+    $room = function (int $swapFreeMb) use ($server, $placer): ?int {
+        reportFreeMemory($server, 335, 2048);
+        $status = $server->refresh()->host_status->toArray();
+        $status['health']['memory']['swapFreeMb'] = $swapFreeMb;
+        $server->forceFill(['host_status' => $status])->save();
+
+        return $placer->servers($this->team->id)[0]->availableMemoryMb;
+    };
+
+    expect($room(0))->toBe(335 - 256)
+        ->and($room(600))->toBe(335 + 300 - 256)
+        // A large swap file doesn't turn a small server into a large one.
+        ->and($room(8192))->toBe(335 + 512 - 256);
+});
+
 test('a replica is expected to use its measured peak, at least the default, at most its limit', function (): void {
     [$server] = Projects::server($this->team);
     $project = Projects::create($this->team, 'shop');

@@ -464,7 +464,7 @@
                     }
                 },
                 "firewall": {
-                    "description": "Web firewall exceptions the service needs, added like exceptions people add by hand and shown before anything is created. Only detection rules of the firewall (911000 to 944999), always below a path prefix, at most 16 rules per service in total.",
+                    "description": "Web firewall exceptions the service needs, added like exceptions people add by hand and shown before anything is created. Only detection rules of the firewall (911000 to 944999), always below a path prefix, or the content of requests to one address. At most 16 per service in total.",
                     "type": "object",
                     "additionalProperties": false,
                     "required": ["exceptions"],
@@ -476,8 +476,30 @@
                             "items": {
                                 "type": "object",
                                 "additionalProperties": false,
-                                "required": ["rules", "path"],
+                                "required": ["path"],
+                                "oneOf": [
+                                    {
+                                        "required": ["rules"],
+                                        "properties": {
+                                            "path": {
+                                                "pattern": "^/[A-Za-z0-9._~/-]{0,127}$"
+                                            }
+                                        }
+                                    },
+                                    {
+                                        "required": ["body"],
+                                        "properties": {
+                                            "path": {
+                                                "pattern": "^/[A-Za-z0-9_~-][A-Za-z0-9._~-]*(?:/(?:\\*|[A-Za-z0-9_~-][A-Za-z0-9._~-]*))*/?$"
+                                            }
+                                        }
+                                    }
+                                ],
                                 "properties": {
+                                    "body": {
+                                        "description": "The attack rules don't look into the content of POST requests to exactly this path. For apps that receive code or queries as content, such as an error tracker.",
+                                        "const": true
+                                    },
                                     "rules": {
                                         "description": "CRS rule ids, such as 911100.",
                                         "type": "array",
@@ -490,9 +512,9 @@
                                         }
                                     },
                                     "path": {
-                                        "description": "A path prefix below /, such as /remote.php/.",
+                                        "description": "With rules: a path prefix below /, such as /remote.php/ (only rule 930130 may use / itself). With body: the exact path, such as /api/*/envelope/, where * stands for one part between slashes.",
                                         "type": "string",
-                                        "pattern": "^/[A-Za-z0-9._~/-]{1,127}$"
+                                        "maxLength": 128
                                     }
                                 }
                             }

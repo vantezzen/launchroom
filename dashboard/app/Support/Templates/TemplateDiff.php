@@ -176,7 +176,9 @@ final class TemplateDiff
         foreach ($entries as $entry) {
             $rules = is_array($entry) && is_array($entry['rules'] ?? null) ? $entry['rules'] : [];
             $path = is_array($entry) ? self::text($entry['path'] ?? '') : '';
-            $parts[] = implode(', ', array_map(self::text(...), $rules)).' under '.$path;
+            $parts[] = is_array($entry) && ($entry['body'] ?? null) === true
+                ? 'content of '.$path
+                : implode(', ', array_map(self::text(...), $rules)).' under '.$path;
         }
 
         return $parts === [] ? null : implode('; ', $parts);

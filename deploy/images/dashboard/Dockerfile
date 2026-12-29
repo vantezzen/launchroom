@@ -153,8 +153,15 @@ RUN --mount=type=cache,target=/root/.composer/cache \
 
 COPY dashboard/ ./
 RUN mkdir -p storage/framework/cache/data storage/framework/sessions storage/framework/views \
-        storage/app/public storage/logs bootstrap/cache \
-    && composer dump-autoload --no-dev --optimize --no-interaction
+        storage/app/public storage/logs storage/keys bootstrap/cache \
+    && composer dump-autoload --no-dev --optimize --no-interaction \
+    # 111 MB of PHP signatures for the TypeScript generator, which only runs
+    # in development. The autoloader loads the map, so an empty one stays.
+    && find vendor/jetbrains/phpstorm-stubs -mindepth 1 -delete \
+    && echo '<?php' > vendor/jetbrains/phpstorm-stubs/PhpStormStubsMap.php
+# The Data classes' structures depend on the code only. Every container built
+# them at its start before (13 s each on a small server).
+RUN DATA_STRUCTURES_STORE=data-structures php artisan data:cache-structures --no-interaction
 
 # assets: Vite build (platform-independent JS/CSS; built natively). Needs PHP
 # too: the wayfinder Vite plugin runs artisan.
@@ -232,6 +239,8 @@ LABEL org.opencontainers.image.title="launchroom-dashboard" \
       org.opencontainers.image.source="https://github.com/vantezzen/launchroom" \
       org.opencontainers.image.licenses="MIT" \
       org.opencontainers.image.version="${VERSION}"
+
+ENV DATA_STRUCTURES_STORE=data-structures
 
 USER launchroom
 

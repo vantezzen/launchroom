@@ -310,7 +310,7 @@ final readonly class ApplyBlueprint
             // A template's firewall exceptions (D137): like ones added by hand, with their origin.
             if ($service->firewallExceptions !== []) {
                 $this->addExclusions->handle($instance, array_map(
-                    static fn (BlueprintFirewallException $exception): AddWafExclusionData => new AddWafExclusionData($exception->rule, $exception->path),
+                    static fn (BlueprintFirewallException $exception): AddWafExclusionData => new AddWafExclusionData($exception->rule, $exception->path, body: $exception->rule === null),
                     $service->firewallExceptions,
                 ), $user, $actor, WafExclusionOrigin::Template);
             }

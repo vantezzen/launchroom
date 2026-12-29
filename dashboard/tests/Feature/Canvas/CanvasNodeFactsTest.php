@@ -166,6 +166,7 @@ test('the last line of a build is what a step wrote, without BuildKit bookkeepin
 
     expect(FirstDeployProgress::lastText($lines("#9 \e[32m✓\e[39m 3 modules transformed.", '#9 ', '#9 DONE 1.9s', '#5 CACHED', '#25 time="2026-12-28T17:52:59Z" level=info msg="starting"')))->toBe('✓ 3 modules transformed.')
         ->and(FirstDeployProgress::lastText($lines('#17 npm install', '#8 DONE 0.6s')))->toBe('npm install')
+        ->and(FirstDeployProgress::lastText($lines('#14 go build -o out', '#14 mise WARN  deprecated [idiomatic.go.mod]', '#1 No build cache yet for this service: this first build starts from scratch.')))->toBe('go build -o out')
         ->and(FirstDeployProgress::lastText($lines('DONE 3 files copied')))->toBe('DONE 3 files copied')
         ->and(FirstDeployProgress::lastText($lines('#8 DONE 0.6s')))->toBeNull();
 });

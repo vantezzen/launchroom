@@ -64,6 +64,8 @@ type Engine struct {
 	auth        RegistryAuth
 	isolation   isolation
 	remotes     remoteVolumes
+	known       known // the managed containers
+	own         known // the running containers of launchroom itself
 }
 
 var (
@@ -163,17 +165,15 @@ func (e *Engine) Info(ctx context.Context) (EngineInfo, error) {
 
 // ListContainers implements Client.
 func (e *Engine) ListContainers(ctx context.Context, labels map[string]string) ([]Container, error) {
-	lctx, cancel := e.call(ctx)
-	res, err := e.api.ContainerList(lctx, client.ContainerListOptions{All: true, Filters: e.managedFilter(labels)})
-	cancel()
+	items, err := e.managed(ctx, labels)
 	if err != nil {
-		return nil, wrap("list containers", err)
+		return nil, err
 	}
-	got := make([]Container, len(res.Items))
-	errs := make([]error, len(res.Items))
+	got := make([]Container, len(items))
+	errs := make([]error, len(items))
 	var remote sync.WaitGroup
 	looked := false
-	for i, s := range res.Items {
+	for i, s := range items {
 		switch {
 		case archiveHelper(s.Labels) && IsManaged(s.Labels, e.serverID):
 			got[i] = fromSummary(s)
@@ -340,6 +340,7 @@ func (e *Engine) CreateContainer(ctx context.Context, cc *ContainerCreate) (stri
 	}
 	cctx, cancel := e.call(ctx)
 	defer cancel()
+	defer e.known.forget() // also after an error: Docker may have created it
 	res, err := e.api.ContainerCreate(cctx, client.ContainerCreateOptions{
 		Name: cc.Name, Config: cc.Config, HostConfig: cc.HostConfig, NetworkingConfig: cc.Networking,
 	})

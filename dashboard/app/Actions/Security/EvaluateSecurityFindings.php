@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace App\Actions\Security;
 
 use App\Actions\Alerts\ResolveAlert;
+use App\Data\Security\FindingCheckData;
 use App\Enums\Alerts\AlertRule;
 use App\Enums\Builds\ChosenBuilder;
 use App\Enums\EnvironmentKind;
 use App\Enums\Security\AutoFixState;
 use App\Enums\Security\FindingLevel;
 use App\Enums\Security\InventorySource;
+use App\Enums\Security\InventoryStatus;
 use App\Enums\Security\SecurityFindingStatus;
 use App\Enums\Security\SecurityPatchStatus;
 use App\Enums\Security\Severity;
@@ -28,7 +30,9 @@ use App\Support\Security\FixGroup;
 use App\Support\Security\Impact;
 use App\Support\Security\Lockfiles;
 use App\Support\Security\VersionOrder;
+use BackedEnum;
 use Carbon\CarbonImmutable;
+use DateTimeInterface;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\Query\JoinClause;
@@ -45,7 +49,8 @@ use Illuminate\Support\Facades\DB;
  * same key reopens (a rollback), findings no longer matched resolve,
  * dismissed ones reopen when their level rises to "Action needed" or the
  * advisory becomes known exploited. Missing data never resolves anything:
- * withdrawn advisories and versions that left the live image do.
+ * withdrawn advisories and versions that left the live image do. An instance
+ * whose new image isn't scanned yet keeps its findings until it is.
  *
  * Levels (D140): "Action needed" (`action_needed`), "Fixing automatically" when an
  * automatic security fix covers the finding (AutoFix: expected, or a
@@ -56,7 +61,9 @@ use Illuminate\Support\Facades\DB;
  * notification carries its result), or right away when no investigation
  * can run. A failed automatic fix notifies once per package. Alerts of
  * packages without an open "Action needed" finding or a failed fix resolve.
- * Idempotent; one team at a time under an advisory lock.
+ * Idempotent; one team at a time under an advisory lock. Each batch commits
+ * on its own: a finding references its deployment, so a transaction over all
+ * of them kept deployments waiting for minutes on a small server (D189).
  */
 final readonly class EvaluateSecurityFindings
 {
@@ -65,6 +72,9 @@ final readonly class EvaluateSecurityFindings
 
     /** Findings, advisories and rows handled at a time (memory stays bounded). */
     public const int BATCH = 500;
+
+    /** Columns every finding of an instance shares, updated together. */
+    private const array TOUCHED = ['deployment_id', 'inventory_id', 'last_seen_at'];
 
     public function __construct(
         private StartInvestigation $investigate,
@@ -81,11 +91,14 @@ final readonly class EvaluateSecurityFindings
         $teamId = $team instanceof Team ? $team->id : $team;
         $now = CarbonImmutable::now();
 
-        [$counts, $escalated] = DB::transaction(function () use ($teamId, $now): array {
-            DB::select('SELECT pg_advisory_xact_lock(hashtext(?))', ["security-evaluate|{$teamId}"]);
+        $lock = "security-evaluate|{$teamId}";
+        DB::select('SELECT pg_advisory_lock(hashtext(?))', [$lock]);
 
-            return $this->evaluate($teamId, $now);
-        });
+        try {
+            [$counts, $escalated] = $this->evaluate($teamId, $now);
+        } finally {
+            DB::select('SELECT pg_advisory_unlock(hashtext(?))', [$lock]);
+        }
 
         $this->afterEvaluation($teamId, $escalated, $now);
 
@@ -159,9 +172,9 @@ final readonly class EvaluateSecurityFindings
             }
         }
 
-        // Instances that are no longer live (removed, previews, no ready inventory).
+        // Instances that are no longer live (removed, previews).
         $resolved += $this->resolveUnseen(
-            SecurityFinding::query()->where('team_id', $teamId)->whereNotIn('service_instance_id', array_keys($instances)),
+            SecurityFinding::query()->where('team_id', $teamId)->whereNotIn('service_instance_id', [...array_keys($instances), ...$this->unscannedInstances($teamId)]),
             [],
             [],
         );
@@ -178,8 +191,8 @@ final readonly class EvaluateSecurityFindings
     /**
      * Upserts one batch of (component, advisory group) matches of one
      * instance against its open or dismissed findings, loaded (and locked)
-     * for this batch only. Findings whose only change is `last_seen_at` are
-     * touched in one update.
+     * for this batch only. Findings that only move to a new deployment or
+     * scan are touched in one update.
      *
      * @param  array{instance: int, project: int, environment: int, deployment: int, inventory_id: int, built: bool, dockerfile: bool, security_updates: bool, environment_kind: string, lockfiles: list<array{path: string, kind: string}>}  $instance
      * @param  list<array{component: array{ecosystem: string, name: string, version: string, kind: string, scope: string, presence: string, direct: bool, osv_ecosystem: string, osv_name: string, ids: list<string>}, key: string, group: array{ids: list<string>, severity: Severity, score: float|null, vector: string|null, fixed: list<string>, cves: list<string>, cwes: list<string>}, kev: array<string, string>}>  $pending
@@ -193,36 +206,42 @@ final readonly class EvaluateSecurityFindings
             return [];
         }
 
-        $existing = SecurityFinding::query()
-            ->where('team_id', $teamId)
-            ->where('service_instance_id', $instance['instance'])
-            ->whereIn('status', [SecurityFindingStatus::Open->value, SecurityFindingStatus::Dismissed->value])
-            ->whereIn('group_key', array_values(array_unique(array_column($pending, 'key'))))
-            ->whereIn('name', array_values(array_unique(array_map(static fn (array $p): string => $p['component']['name'], $pending))))
-            ->lockForUpdate()
-            ->get()
-            ->keyBy(static fn (SecurityFinding $f): string => self::key($f->service_instance_id, $f->group_key, $f->ecosystem, $f->name, $f->version));
+        return DB::transaction(function () use ($teamId, $instance, $pending, &$seen, $domain, $patches, $now): array {
+            $existing = SecurityFinding::query()
+                ->where('team_id', $teamId)
+                ->where('service_instance_id', $instance['instance'])
+                ->whereIn('status', [SecurityFindingStatus::Open->value, SecurityFindingStatus::Dismissed->value])
+                ->whereIn('group_key', array_values(array_unique(array_column($pending, 'key'))))
+                ->whereIn('name', array_values(array_unique(array_map(static fn (array $p): string => $p['component']['name'], $pending))))
+                ->lockForUpdate()
+                ->get()
+                ->keyBy(static fn (SecurityFinding $f): string => self::key($f->service_instance_id, $f->group_key, $f->ecosystem, $f->name, $f->version));
 
-        $escalated = [];
-        $touched = [];
+            $escalated = [];
+            $touched = [];
 
-        foreach ($pending as $item) {
-            $component = $item['component'];
-            $key = self::key($instance['instance'], $item['key'], $component['ecosystem'], $component['name'], $component['version']);
-            $patch = $patches[$instance['instance']."\0".$component['ecosystem']."\0".$component['name']."\0".$component['version']] ?? null;
-            [$id, $escalates] = $this->upsert($teamId, $existing->get($key), $instance, $component, $item['key'], $item['group'], $item['kev'], $domain, $patch, $now, $touched);
-            $seen[$id] = true;
+            foreach ($pending as $item) {
+                $component = $item['component'];
+                $key = self::key($instance['instance'], $item['key'], $component['ecosystem'], $component['name'], $component['version']);
+                $patch = $patches[$instance['instance']."\0".$component['ecosystem']."\0".$component['name']."\0".$component['version']] ?? null;
+                [$id, $escalates] = $this->upsert($teamId, $existing->get($key), $instance, $component, $item['key'], $item['group'], $item['kev'], $domain, $patch, $now, $touched);
+                $seen[$id] = true;
 
-            if ($escalates) {
-                $escalated[] = $id;
+                if ($escalates) {
+                    $escalated[] = $id;
+                }
             }
-        }
 
-        foreach (array_chunk($touched, self::BATCH) as $ids) {
-            SecurityFinding::query()->whereKey($ids)->update(['last_seen_at' => $now]);
-        }
+            foreach (array_chunk($touched, self::BATCH) as $ids) {
+                SecurityFinding::query()->whereKey($ids)->update([
+                    'deployment_id' => $instance['deployment'],
+                    'inventory_id' => $instance['inventory_id'],
+                    'last_seen_at' => $now,
+                ]);
+            }
 
-        return $escalated;
+            return $escalated;
+        });
     }
 
     /**
@@ -252,10 +271,15 @@ final readonly class EvaluateSecurityFindings
         $resolved = 0;
 
         foreach (array_chunk($unseen, self::BATCH) as $ids) {
-            foreach (SecurityFinding::query()->whereKey($ids)->whereIn('status', [SecurityFindingStatus::Open->value, SecurityFindingStatus::Dismissed->value])->lockForUpdate()->get() as $finding) {
-                $finding->transitionTo(SecurityFindingStatus::Resolved);
-                $resolved++;
-            }
+            $resolved += DB::transaction(static function () use ($ids): int {
+                $findings = SecurityFinding::query()->whereKey($ids)->whereIn('status', [SecurityFindingStatus::Open->value, SecurityFindingStatus::Dismissed->value])->lockForUpdate()->get();
+
+                foreach ($findings as $finding) {
+                    $finding->transitionTo(SecurityFindingStatus::Resolved);
+                }
+
+                return $findings->count();
+            });
         }
 
         return $resolved;
@@ -263,8 +287,8 @@ final readonly class EvaluateSecurityFindings
 
     /**
      * Creates, reopens or refreshes one finding. Returns its id and whether
-     * it newly became an open "Action needed" finding; a finding whose only change
-     * is `last_seen_at` isn't saved but added to `$touched`.
+     * it newly became an open "Action needed" finding; a finding that only moves to
+     * a new deployment or scan (TOUCHED) isn't saved but added to `$touched`.
      *
      * @param  array{instance: int, project: int, environment: int, deployment: int, inventory_id: int, built: bool, dockerfile: bool, security_updates: bool, environment_kind: string, lockfiles: list<array{path: string, kind: string}>}  $instance
      * @param  array{ecosystem: string, name: string, version: string, kind: string, scope: string, presence: string, direct: bool, osv_ecosystem: string, osv_name: string, ids: list<string>}  $component
@@ -387,6 +411,12 @@ final readonly class EvaluateSecurityFindings
             return [$finding->id, $verdict->level === FindingLevel::ActionNeeded];
         }
 
+        if ($this->unchanged($finding, $attributes)) {
+            $touched[] = $finding->id;
+
+            return [$finding->id, false];
+        }
+
         // "Other findings" or "Fixing automatically" that becomes "Action needed"
         // (an automatic fix failed) notifies again.
         $escalates = $finding->level !== FindingLevel::ActionNeeded && $verdict->level === FindingLevel::ActionNeeded;
@@ -408,7 +438,7 @@ final readonly class EvaluateSecurityFindings
             $finding->forceFill(['notified_at' => null]);
         }
 
-        if (array_keys($finding->getDirty()) === ['last_seen_at']) {
+        if (array_diff(array_keys($finding->getDirty()), self::TOUCHED) === []) {
             $touched[] = $finding->id;
             $finding->syncOriginal();
         } else {
@@ -416,6 +446,47 @@ final readonly class EvaluateSecurityFindings
         }
 
         return [$finding->id, $escalates && $finding->status === SecurityFindingStatus::Open];
+    }
+
+    /**
+     * Whether only TOUCHED columns differ. Compares the stored values: the
+     * model's own comparison casts each of them, 2 ms per finding on a small
+     * server, and an image can have thousands. "Changed" is always safe to
+     * answer, the model decides then.
+     *
+     * @param  array<string, mixed>  $attributes
+     */
+    private function unchanged(SecurityFinding $finding, array $attributes): bool
+    {
+        foreach ($attributes as $column => $value) {
+            if (in_array($column, self::TOUCHED, true)) {
+                continue;
+            }
+
+            $stored = $finding->getRawOriginal($column);
+
+            if ($value === null || $stored === null) {
+                $same = $value === $stored;
+            } elseif (is_array($value)) {
+                $plain = array_map(static fn (mixed $item): mixed => $item instanceof FindingCheckData ? get_object_vars($item) : $item, $value);
+                // `==` on the outside: jsonb keeps its own order of keys.
+                $same = json_decode(Cast::string($stored), true) == $plain;
+            } elseif ($value instanceof BackedEnum) {
+                $same = $value->value === $stored;
+            } elseif ($value instanceof DateTimeInterface) {
+                $same = $value->getTimestamp() === CarbonImmutable::parse(Cast::string($stored))->getTimestamp();
+            } elseif (is_float($value)) {
+                $same = is_numeric($stored) && round($value, 1) === round((float) $stored, 1);
+            } else {
+                $same = $value === $stored;
+            }
+
+            if (! $same) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -576,6 +647,27 @@ final readonly class EvaluateSecurityFindings
         }
 
         return $out;
+    }
+
+    /**
+     * Live, non-preview service instances whose image has no ready inventory
+     * yet: a deployment goes live before its image is scanned.
+     *
+     * @return list<int>
+     */
+    private function unscannedInstances(int $teamId): array
+    {
+        return array_values(DB::table('service_instances as si')
+            ->join('environments as e', 'e.id', '=', 'si.environment_id')
+            ->join('deployments as d', 'd.id', '=', 'si.active_deployment_id')
+            ->leftJoin('image_inventories as i', 'i.id', '=', 'd.inventory_id')
+            ->where('si.team_id', $teamId)
+            ->whereNull('si.removed_at')
+            ->where('e.kind', '!=', EnvironmentKind::Preview->value)
+            ->where(static fn (Builder $q) => $q->whereNull('i.id')->orWhere('i.status', '!=', InventoryStatus::Ready->value))
+            ->pluck('si.id')
+            ->map(Cast::id(...))
+            ->all());
     }
 
     /**

@@ -162,10 +162,20 @@ by default: WebDAV methods for file sync, for example. A template can turn off s
 Each rule under the path becomes one exception of the service, the same as one you add by hand. They show in the
 service's **Settings → Web firewall** as "from the template", and anyone with the Developer role can remove them.
 
+An app that receives code or queries as content, such as an error tracker, can leave out the content of requests to one
+address instead. Everything else about these requests is still checked:
+
+```yaml
+          - body: true
+            path: /api/*/envelope/
+```
+
+The path is exact, and `*` stands for one part between slashes. The first part can't be `*`.
+
 What a template may turn off is narrower than what you can do by hand:
 
 - Only detection rules of the firewall (911000 to 944999) that launchroom knows by name.
-- Always below a path, and the path can't be `/`. It uses letters, digits, `.`, `_`, `~`, `-` and `/`, with no `//`,
+- Rules always below a path, and the path can't be `/` (only rule 930130 may be turned off for a whole service). It uses letters, digits, `.`, `_`, `~`, `-` and `/`, with no `//`,
   `.` or `..` segments.
 - 1 to 8 rules per entry and up to 16 exceptions per service, on app and image services only.
 
