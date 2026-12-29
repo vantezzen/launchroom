@@ -2,20 +2,31 @@
 
 declare(strict_types=1);
 
+use App\Actions\Canvas\AddService;
 use App\Actions\Daemons\CompleteTask;
 use App\Actions\Daemons\LeaseTasks;
 use App\Actions\Services\RecordPlanResult;
+use App\Actions\Variables\CreateVariable;
+use App\Data\Audit\AuditActor;
+use App\Data\Canvas\AddServiceData;
 use App\Data\Protocol\V1\LeaseRequest;
 use App\Data\Protocol\V1\TaskCompletion;
+use App\Data\Variables\VariableInput;
+use App\Data\Variables\VariableTargetData;
 use App\Enums\DaemonTaskStatus;
 use App\Enums\DaemonTaskType;
+use App\Enums\ServiceKind;
+use App\Enums\ServicePlanStatus;
 use App\Enums\TeamRole;
+use App\Enums\VariableExposure;
+use App\Enums\VariableType;
 use App\Models\DaemonTask;
 use App\Models\Server;
 use App\Models\ServiceInstance;
 use App\Models\Team;
 use App\Services\Canvas\PlanPreviewer;
 use App\Support\PublicId;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Tests\Support\GitHubFake;
 use Tests\Support\Projects;
@@ -235,3 +246,35 @@ test('a PHP app shows PHP, not the Node.js that builds its assets', function ():
         ->assertJsonPath('plan.runtime', 'PHP 8.4.1')
         ->assertJsonPath('plan.runtimeSource', 'composer.json');
 });
+
+test('adding the service right after its preview reuses what was detected', function (string $root, ?string $variable, int $tasks): void {
+    [$server] = Projects::server($this->team);
+
+    $this->actingAs($this->developer)->getJson(($this->url)())->assertJson(['status' => 'pending']);
+    ppComplete($server, DaemonTask::query()->sole(), ['outcome' => 'succeeded', 'plan' => ['durationMs' => 900, 'summary' => [
+        'builder' => 'railpack', 'builderReason' => 'preset', 'provider' => 'node', 'framework' => 'next', 'port' => 3000,
+    ]]]);
+
+    DB::transaction(function () use ($root, $variable): void {
+        $service = resolve(AddService::class)->handle($this->project, $this->production, AddServiceData::from([
+            'name' => 'web', 'kind' => ServiceKind::App, 'repository' => $this->repository->public_id, 'branch' => 'main', 'rootDirectory' => $root,
+        ]), $this->developer, AuditActor::system());
+
+        if ($variable !== null) {
+            resolve(CreateVariable::class)->handle($this->project, $service, VariableInput::from([
+                'key' => $variable, 'value' => '1', 'type' => VariableType::Config, 'exposureOverride' => VariableExposure::Both, 'targets' => [VariableTargetData::environment($this->production->public_id)],
+            ]), null, AuditActor::system());
+        }
+    });
+
+    $plan = ServiceInstance::query()->sole()->plan;
+    expect(DaemonTask::query()->count())->toBe($tasks)
+        ->and($plan?->status)->toBe($tasks === 1 ? ServicePlanStatus::Ready : ServicePlanStatus::Planning)
+        ->and($plan?->sha)->toBe(PP_SHA)
+        ->and($plan?->summary?->framework)->toBe($tasks === 1 ? 'next' : null);
+})->with([
+    'the same repository and folder' => ['', null, 1],
+    'with a variable of its own' => ['', 'GREETING', 1],
+    'another folder' => ['apps/web', null, 2],
+    'a variable that changes the plan' => ['', 'RAILPACK_NODE_VERSION', 2],
+]);

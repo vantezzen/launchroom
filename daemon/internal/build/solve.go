@@ -38,6 +38,9 @@ type solveRequest struct {
 	// NoCacheImport skips importing CacheRef (rebuild without cache); the
 	// cache is still exported.
 	NoCacheImport bool
+	// NoCacheExport keeps the cache in BuildKit's own store only (1-2 CPU
+	// hosts, docs/04 §5.2).
+	NoCacheExport bool
 	StepOf        func(vertexName string) string
 	Sink          LogSink
 	// Idle cancels the solve when BuildKit reports nothing (no vertex, log or
@@ -63,6 +66,36 @@ type solveResult struct {
 	FailedStep string
 }
 
+// exports are the image to push and the caches to read and write.
+func (r solveRequest) exports() (images []bkclient.ExportEntry, cacheTo, cacheFrom []bkclient.CacheOptionsEntry) {
+	if r.ImageName != "" {
+		images = []bkclient.ExportEntry{{
+			Type: bkclient.ExporterImage,
+			// zstd at its fastest level: new layers take a fraction of
+			// gzip's CPU time to pack and unpack. Base image layers stay as
+			// they are.
+			Attrs: map[string]string{
+				"name": r.ImageName, "push": "true", "oci-mediatypes": "true",
+				"compression": "zstd", "compression-level": "1",
+			},
+		}}
+	}
+	if r.CacheRef == "" {
+		return images, nil, nil
+	}
+	if !r.NoCacheExport {
+		cacheTo = []bkclient.CacheOptionsEntry{{Type: "registry", Attrs: map[string]string{
+			"ref": r.CacheRef, "mode": "max", "image-manifest": "true", "oci-mediatypes": "true", "ignore-error": "true",
+			// The image's compression, or every layer is packed twice.
+			"compression": "zstd", "compression-level": "1",
+		}}}
+	}
+	if !r.NoCacheImport {
+		cacheFrom = []bkclient.CacheOptionsEntry{{Type: "registry", Attrs: map[string]string{"ref": r.CacheRef}}}
+	}
+	return images, cacheTo, cacheFrom
+}
+
 func solve(ctx context.Context, c *bkclient.Client, r solveRequest) (*solveResult, error) {
 	mounts := map[string]fsutil.FS{}
 	for name, dir := range r.Locals {
@@ -82,20 +115,7 @@ func solve(ctx context.Context, c *bkclient.Client, r solveRequest) (*solveResul
 		LocalMounts:   mounts,
 		Session:       attach,
 	}
-	if r.ImageName != "" {
-		opt.Exports = []bkclient.ExportEntry{{
-			Type:  bkclient.ExporterImage,
-			Attrs: map[string]string{"name": r.ImageName, "push": "true", "oci-mediatypes": "true"},
-		}}
-	}
-	if r.CacheRef != "" {
-		opt.CacheExports = []bkclient.CacheOptionsEntry{{Type: "registry", Attrs: map[string]string{
-			"ref": r.CacheRef, "mode": "max", "image-manifest": "true", "oci-mediatypes": "true", "ignore-error": "true",
-		}}}
-		if !r.NoCacheImport {
-			opt.CacheImports = []bkclient.CacheOptionsEntry{{Type: "registry", Attrs: map[string]string{"ref": r.CacheRef}}}
-		}
-	}
+	opt.Exports, opt.CacheExports, opt.CacheImports = r.exports()
 
 	statusCh := make(chan *bkclient.SolveStatus)
 	lg := newLogMapper(r.StepOf, r.Sink)

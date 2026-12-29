@@ -55,7 +55,10 @@ type Options struct {
 	OnEvent func(event string)
 	// OnSubscribed is called after every (re)subscription: nudges sent while
 	// disconnected are lost, so the daemon catches up by polling once.
-	OnSubscribed  func()
+	OnSubscribed func()
+	// OnLost is called when a connection ended; until the next OnSubscribed
+	// nothing announces new work.
+	OnLost        func()
 	DaemonVersion string
 	Log           *slog.Logger
 	// HTTPClient dials the WebSocket (default: a client with TLS ≥ 1.2).
@@ -96,6 +99,9 @@ func (o *Options) defaults() {
 	if o.OnSubscribed == nil {
 		o.OnSubscribed = func() {}
 	}
+	if o.OnLost == nil {
+		o.OnLost = func() {}
+	}
 	if o.Now == nil {
 		o.Now = time.Now
 	}
@@ -129,6 +135,7 @@ func Run(ctx context.Context, o Options) {
 		}
 		started := o.Now()
 		err := session(ctx, o, cfg)
+		o.OnLost()
 		if ctx.Err() != nil {
 			return
 		}

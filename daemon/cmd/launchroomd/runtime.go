@@ -104,7 +104,9 @@ type daemonRuntime struct {
 	updateDocker  *mobyclient.Client
 
 	reconcileKick chan struct{}
-	reportKick    chan struct{}
+	// nudged: the nudge connection is up, so new tasks are announced.
+	nudged     atomic.Bool
+	reportKick chan struct{}
 	// stateKick makes the state syncer fetch now (realtime nudges).
 	stateKick chan struct{}
 	seq       atomic.Uint64
@@ -711,7 +713,7 @@ func (rt *daemonRuntime) run(ctx context.Context, syncState func(context.Context
 	}{{state.TaskBuild, max(1, rt.cfg.BuildSlots)}, {state.TaskPlan, planSlots}, {state.TaskInventory, inventorySlots}} {
 		if handler, ok := handlers[pool.typ]; ok {
 			buildRunners = append(buildRunners, tasks.New(tasks.Options{
-				Client: rt.client, Interval: taskInterval, Log: rt.log.With("component", "tasks", "type", pool.typ),
+				Client: rt.client, Interval: taskInterval, Announced: rt.nudged.Load, Log: rt.log.With("component", "tasks", "type", pool.typ),
 				Handlers: map[state.TaskType]tasks.Handler{pool.typ: handler}, MaxConcurrent: pool.slots,
 				ShutdownGrace: taskShutdownGrace, Journal: journal,
 			}))
@@ -719,7 +721,7 @@ func (rt *daemonRuntime) run(ctx context.Context, syncState func(context.Context
 		}
 	}
 	runner := tasks.New(tasks.Options{
-		Client: rt.client, Interval: taskInterval, Log: rt.log.With("component", "tasks"),
+		Client: rt.client, Interval: taskInterval, Announced: rt.nudged.Load, Log: rt.log.With("component", "tasks"),
 		Handlers: handlers, ShutdownGrace: taskShutdownGrace, Journal: journal,
 	})
 	start(func() { runner.Run(ctx) })
@@ -864,7 +866,9 @@ func (rt *daemonRuntime) nudges(ctx context.Context, runners ...*tasks.Runner) {
 				}
 			}
 		},
+		OnLost: func() { rt.nudged.Store(false) },
 		OnSubscribed: func() {
+			rt.nudged.Store(true)
 			notify(rt.stateKick)
 			for _, r := range runners {
 				r.Kick()

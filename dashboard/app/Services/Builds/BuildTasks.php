@@ -22,6 +22,8 @@ use App\Data\Tasks\EnvSeal;
 use App\Data\Tasks\TaskSeal;
 use App\Enums\BuildCacheScope;
 use App\Enums\DaemonFeature;
+use App\Enums\DaemonTaskStatus;
+use App\Enums\DaemonTaskType;
 use App\Enums\Git\GitProviderKind;
 use App\Enums\ServerRole;
 use App\Enums\VariableType;
@@ -33,6 +35,7 @@ use App\Models\Project;
 use App\Models\Server;
 use App\Models\ServiceInstance;
 use App\Scheduling\BuildRoutingFailed;
+use App\Services\Canvas\PlanPreviewer;
 use App\Services\Dockerfiles\GeneratedDockerfiles;
 use App\Services\Git\GitProviders;
 use App\Services\Git\Providers\PlainGitProvider;
@@ -40,12 +43,14 @@ use App\Services\Tasks\DaemonTasks;
 use App\Services\Variables\SpecVariableResolver;
 use App\Support\BuildKey;
 use App\Support\Builds\PhpExtensions;
+use App\Support\CanonicalJson;
 use App\Support\Git\GitRef;
 use App\Support\Images\AppImage;
 use App\Support\Protocol\Grammar;
 use App\Support\PublicId;
 use App\Support\Security\PatchRules;
 use App\Support\Variables\VariableKey;
+use stdClass;
 
 /**
  * Creates `build` and `plan` daemon tasks (docs/04 §5, §12–13, protocol
@@ -143,6 +148,50 @@ final readonly class BuildTasks
         $inputs = $this->inputs($teamId, PublicId::generate('svc'), $environmentId, new BuildSettings, [], $source, $sha, null, $this->routing->teamPlatform($teamId));
 
         return $this->plannedBy($teamId, new PlanSpec($inputs), $source, []);
+    }
+
+    /**
+     * The plan task that already answered this service's plan: "New project"
+     * and the add-service sheet planned the same commit, folder and builder
+     * moments ago ({@see self::previewPlan()}). Build variables only reach a
+     * plan as names, except `RAILPACK_*`, which change it.
+     */
+    public function answeredPlan(ServiceInstance $instance, EnvironmentSpec $environment, ServiceSpec $service, GitSource $source, string $sha): ?DaemonTask
+    {
+        $inputs = $this->inputs($instance->team_id, $service->id, $environment->environment->id, $service->build, $this->buildArgs($instance->environment->project, $environment, $service), $source, $sha, null, $this->routing->teamPlatform($instance->team_id), phpExtensions: $service->phpExtensions);
+
+        foreach (BuildKey::buildScopedKeys($environment, $service) as $key) {
+            if (str_starts_with($key, 'RAILPACK_')) {
+                return null;
+            }
+        }
+
+        $spec = json_decode((string) json_encode($inputs));
+        $question = $spec instanceof stdClass ? self::planQuestion($spec) : null;
+
+        return DaemonTask::query()
+            ->where('team_id', $instance->team_id)
+            ->where('type', DaemonTaskType::Plan)
+            ->where('status', DaemonTaskStatus::Succeeded)
+            ->where('created_at', '>=', now()->subSeconds(PlanPreviewer::TTL_SECONDS))
+            ->latest('id')
+            ->limit(10)
+            ->get()
+            ->first(static fn (DaemonTask $task): bool => $task->result?->plan?->summary !== null
+                && self::planQuestion($task->spec) === $question);
+    }
+
+    /**
+     * What a plan answers, without the ids that only name its scratch space.
+     *
+     * @param  stdClass  $spec  as sent and stored
+     */
+    private static function planQuestion(stdClass $spec): string
+    {
+        // A stored spec has no keys for empty fields.
+        $set = static fn (mixed $part): array => array_filter((array) $part, static fn (mixed $value): bool => $value !== null);
+
+        return CanonicalJson::encode([$set($spec->repo ?? null), $set($spec->builder ?? null), $spec->platform ?? null, $spec->rootDir ?? null]);
     }
 
     /**

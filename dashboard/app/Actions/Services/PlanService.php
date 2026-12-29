@@ -6,6 +6,7 @@ namespace App\Actions\Services;
 
 use App\Data\Services\GitSource;
 use App\Data\Services\ServicePlanData;
+use App\Data\Specs\EnvironmentSpec;
 use App\Data\Specs\ServiceSpec;
 use App\Enums\ServiceKind;
 use App\Enums\ServicePlanStatus;
@@ -87,6 +88,24 @@ final readonly class PlanService
                 return null;
             }
 
+            // "New project" asked the same a moment ago: a second clone and
+            // detection would compete with the first build for the server.
+            $answered = $current instanceof ServicePlanData ? null : $this->answered($instance, $environment, $service, $source, $sha);
+
+            if ($answered instanceof DaemonTask) {
+                $this->record($instance, new ServicePlanData(
+                    status: ServicePlanStatus::Ready,
+                    inputs: $inputs,
+                    sha: $sha,
+                    branch: $branch,
+                    requestedAt: now()->toIso8601ZuluString(),
+                    finishedAt: now()->toIso8601ZuluString(),
+                    summary: $answered->result?->plan?->summary,
+                ));
+
+                return null;
+            }
+
             try {
                 $task = $this->tasks->plan($instance, $environment, $service, $source, $sha);
             } catch (DomainRuleViolation $e) {
@@ -113,6 +132,15 @@ final readonly class PlanService
 
             return $task;
         });
+    }
+
+    private function answered(ServiceInstance $instance, EnvironmentSpec $environment, ServiceSpec $service, GitSource $source, string $sha): ?DaemonTask
+    {
+        try {
+            return $this->tasks->answeredPlan($instance, $environment, $service, $source, $sha);
+        } catch (DomainRuleViolation) {
+            return null; // plan() reports the reason
+        }
     }
 
     private function record(ServiceInstance $instance, ServicePlanData $plan): void

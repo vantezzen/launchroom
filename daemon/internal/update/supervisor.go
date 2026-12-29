@@ -298,6 +298,11 @@ func (s *Supervisor) repull(ctx context.Context, p *Plan) error {
 	if err := s.compose(ctx, p, timeout, "pull", "--quiet", "--ignore-pull-failures"); err != nil {
 		return err
 	}
+	// Compose replaces the queue store before its users; without it the job
+	// runner hangs until its stop timeout (60 s) with the dashboard down.
+	if err := s.compose(ctx, p, 5*time.Minute, "stop", "horizon", "scheduler"); err != nil {
+		return err
+	}
 	if err := s.compose(ctx, p, timeout, "up", "-d", "--wait", "--wait-timeout", "600", "--remove-orphans"); err != nil {
 		return err
 	}

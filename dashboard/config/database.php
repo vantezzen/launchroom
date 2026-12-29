@@ -45,6 +45,10 @@ return [
             'prefix_indexes' => true,
             'search_path' => 'public',
             'sslmode' => env('DB_SSLMODE', 'prefer'),
+            // The web container keeps its connections between requests
+            // (compose.yml): a login costs far more than the queries of a
+            // small request. PDO rolls back what a request left open.
+            'options' => env('DB_PERSISTENT', false) ? [PDO::ATTR_PERSISTENT => true] : [],
         ],
 
     ],

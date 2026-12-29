@@ -9,6 +9,11 @@ use Illuminate\Support\Str;
 // `redis-long` connection's retry_after (backup timeout + 15 min).
 $longTimeout = (int) env('LAUNCHROOM_BACKUP_TIMEOUT', 6 * 3600) + 600;
 
+// Workers a lane may grow to. The entrypoint sets it from the server's cores
+// (LR_QUEUE_WORKERS overrides): on one core, extra workers only take CPU from
+// the job they were started for (docs/02 §4.1).
+$workers = max(1, min(10, (int) env('LR_QUEUE_WORKERS', 10)));
+
 return [
 
     /*
@@ -260,15 +265,15 @@ return [
     'environments' => [
         'production' => [
             'supervisor-1' => [
-                'maxProcesses' => 10,
+                'maxProcesses' => $workers,
                 'balanceMaxShift' => 1,
                 'balanceCooldown' => 3,
             ],
             'supervisor-alerts' => [
-                'maxProcesses' => 2,
+                'maxProcesses' => min(2, $workers),
             ],
             'supervisor-long' => [
-                'maxProcesses' => 4,
+                'maxProcesses' => min(4, $workers),
             ],
         ],
 

@@ -115,7 +115,7 @@ The result also carries the image's `distro` (`/etc/os-release` `ID` and `VERSIO
 ### 3.5 Storage and size
 
 - The dashboard stores components only (`inventory_components`, §8). A Node app is typically 800–2,000 components, a Debian-based image adds 100–250 OS packages; a row is about 150 bytes plus indexes.
-- The SPDX document is not stored by the dashboard. Built images keep their SBOM attestation in the registry for as long as the image is retained ([04](04-build-and-deploy.md) §8).
+- The SPDX document is not stored by the dashboard. Builds don't attach one either (D187): the same scan inside the build delayed every deployment.
 - Inventories no deployment references any more are deleted with the registry's retention: an inventory is kept while a retained deployment (the last 10 per service, rollback targets included) uses its image, then pruned daily (`launchroom:security:prune`).
 
 ### 3.6 Images launchroom didn't build
@@ -809,7 +809,7 @@ Targeted runs per AGENTS.md; the full suites run once at integration.
 - Firewall settings and exclusions in `launchroom.json`.
 - Matched targets per rule in firewall event samples, so "Allow requests like this" can give every exclusion its target (§6.4).
 - Scoring CVSS v4 vectors.
-- SBOM download per deployment (from the registry attestation).
+- SBOM download per deployment (from a scan of the image).
 - API write endpoints for firewall settings and dismissals.
 - Inventories for preview environments.
 

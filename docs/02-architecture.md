@@ -113,6 +113,14 @@ Roles are chosen at enrollment (join token) and can be changed later on Servers 
 ```
 No mesh and no extra moving parts. Builds run locally. On servers with less than 2 GB of memory the server page suggests a separate build server, and a build that runs out of memory says so in its failure hints.
 
+**CPU use when idle** (D187). The control plane has to fit next to apps on one core:
+
+- `schedule:work` starts one `schedule:run` a minute, and its commands run inside that process (`routes/console.php`), not in a PHP process each. Scoped instances are forgotten between commands. A command must not call `exit`.
+- PHP on the command line keeps compiled code in `/var/cache/launchroom-php` (`php-cli.ini`), so a start takes about 0.26 s of CPU time instead of 0.66 s.
+- Horizon runs at most two workers per core (`LR_QUEUE_WORKERS`, at most 10), set by the entrypoint.
+- The web container keeps its database connections between requests on servers with up to 8 cores (`DB_PERSISTENT`).
+- Health checks run every 30 s, and every 5 s while a container starts.
+
 **Memory priority** (D90): apps and the control plane share one machine, so when it runs out of memory the kernel should kill an app, not Postgres. Compose sets it for the control plane ([11](11-installation-and-dev.md) §2.1):
 
 | Service | `oom_score_adj` | `mem_reservation` |

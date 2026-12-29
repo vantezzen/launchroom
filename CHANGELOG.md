@@ -2,6 +2,19 @@
 
 Changes per release. The release workflow copies the section of the released version into the GitHub release.
 
+## Unreleased
+
+### Improved
+
+- Deployments are faster on small servers. On a server with one CPU core, the first deployment of the example website went live after 4 minutes instead of 23.
+- launchroom uses less than half the CPU time when idle.
+- Builds no longer wait for the security scan. It runs once the deployment is live.
+- New projects are inspected once instead of twice.
+
+### Fixed
+
+- An update that restarted the queue store could keep the dashboard offline for an extra minute.
+
 ## 0.3.0
 
 ### What you need to do

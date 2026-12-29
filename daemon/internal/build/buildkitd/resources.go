@@ -58,6 +58,9 @@ type Resources struct {
 	NodeHeapMB int
 	// Workers bounds Rust worker threads (SWC/Turbopack) during Node builds.
 	Workers int
+	// LocalCache: keep the build cache in BuildKit's own store only. On 1-2
+	// CPU hosts packing and uploading it costs a large part of the build.
+	LocalCache bool
 	// Small: the host has under smallHostMB of memory.
 	Small bool
 	// NoSwap: a small host without swap (builds that need more memory fail).
@@ -108,6 +111,7 @@ func PlanResources(h HostFacts, o Overrides) Resources {
 	total := h.MemoryMB
 	r.Small = total > 0 && total < smallHostMB
 	r.NoSwap = r.Small && h.SwapMB <= 0
+	r.LocalCache = h.CPUs == 1 || h.CPUs == 2
 	switch {
 	case o.MemoryMB > 0:
 		r.MemoryMB = o.MemoryMB

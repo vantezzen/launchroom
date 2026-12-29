@@ -186,15 +186,24 @@ FROM base AS production
 ARG UID=1000
 ARG GID=1000
 
+COPY deploy/images/dashboard/php-cli.ini /tmp/php-cli.ini
 RUN cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini" \
     # Code is immutable in this image: never stat files for changes.
-    && printf 'opcache.validate_timestamps = 0\n' > "$PHP_INI_DIR/conf.d/zz-launchroom-production.ini"
+    && printf 'opcache.validate_timestamps = 0\n' > "$PHP_INI_DIR/conf.d/zz-launchroom-production.ini" \
+    # Commands and workers read compiled code from files instead of compiling
+    # Laravel on every start (0.26 s instead of 0.66 s of CPU on a small
+    # server). PHP reads php-cli.ini instead of php.ini on the command line;
+    # the web server keeps its shared memory.
+    && { cat "$PHP_INI_DIR/php.ini-production"; cat /tmp/php-cli.ini; } > "$PHP_INI_DIR/php-cli.ini" \
+    && rm /tmp/php-cli.ini \
+    && mkdir -m 0700 /var/cache/launchroom-php \
+    && sed -i '/^opcache.enable_cli/d' "$PHP_INI_DIR/conf.d/zz-launchroom.ini"
 
 RUN groupadd --gid "${GID}" launchroom \
     && useradd --uid "${UID}" --gid "${GID}" --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin launchroom \
     && mkdir -p /data/caddy /config/caddy /data/keys \
     && chmod 0700 /data/keys \
-    && chown -R launchroom:launchroom /data /config
+    && chown -R launchroom:launchroom /data /config /var/cache/launchroom-php
 
 COPY --from=vendor --chown=root:root /var/www/html /var/www/html
 COPY --from=assets --chown=root:root /var/www/html/public/build /var/www/html/public/build

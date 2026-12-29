@@ -96,7 +96,7 @@ All connections are **daemon → dashboard**. Daemons expose no ports.
 | Nudges | Reverb WebSocket, private channel `daemon.{server_id}`, auth via signed `POST /daemon/v1/broadcasting/auth` | "state changed" / "task available" / "start streaming logs for X" / "task cancelled". Content-free: launchroomd always fetches through the signed HTTP channel (§4.4) |
 | Sessions | Reverb WebSocket, private channel `session.{ses_id}` per console/data session, joined by the browser (single-use ticket) and launchroomd (signed broadcasting auth) | End-to-end MACed frames + Ed25519-signed dashboard commands (§11) |
 
-- **Polling fallback**: state every 30 s and tasks every 10 s (jittered). Polling runs whether or not Reverb is up; nudges make launchroomd act sooner.
+- **Polling fallback**: state every 30 s and tasks every 10 s (jittered). Polling runs whether or not Reverb is up; nudges make launchroomd act sooner. While the nudge connection is up, tasks are polled at a third of that rate (every 30 s): five task runners polling every 10 s were most of an idle dashboard's work (D187).
 - Daemon API routes live under `/daemon/v1`. Remote daemons reach them at the dashboard's public HTTPS URL, the control-plane host's daemon at its loopback port. The enroll endpoint must be public. Security does not depend on which network a request arrives over.
 - Why not gRPC streams or long-polling: PHP is poor at long-lived streams (they tie up workers), and a separate broker process is one more thing to build, secure and operate. Short requests plus a websocket nudge give the same latency with plain Laravel.
 

@@ -70,7 +70,7 @@ type Options struct {
 	// IdleTimeout stops a build that prints nothing for this long (0 =
 	// DefaultIdleTimeout, negative = never).
 	IdleTimeout time.Duration
-	// NoAttestations disables SBOM/provenance (tests only).
+	// NoAttestations disables provenance (tests only).
 	NoAttestations bool
 	Log            *slog.Logger
 	Now            func() time.Time
@@ -337,7 +337,7 @@ func (b *Builder) Run(ctx context.Context, job Job) (out *Outcome, err error) {
 	}
 	out.SecretsHash = SecretsHash(job.Env)
 	if !b.o.NoAttestations {
-		out.Attestations = []state.AttestationKind{state.AttestSBOM, state.AttestProvenance}
+		out.Attestations = []state.AttestationKind{state.AttestProvenance}
 	}
 	out.Duration = b.o.Now().Sub(start)
 	sink.Line("push", state.StreamStdout, "Pushed "+string(img))
@@ -776,8 +776,10 @@ func (b *Builder) build(ctx context.Context, job *Job, work string, r *resolved,
 		return "", buildkitUnavailable(err, sink)
 	}
 	defer func() { _ = c.Close() }()
+	localCache := false
 	if b.o.Resources != nil {
 		resources := b.o.Resources()
+		localCache = resources.LocalCache
 		sink.Line("setup", state.StreamStdout, resources.Summary())
 		if resources.NoSwap {
 			sink.Line("setup", state.StreamStdout, buildkitd.SwapHint)
@@ -790,16 +792,18 @@ func (b *Builder) build(ctx context.Context, job *Job, work string, r *resolved,
 	}
 	attrs := map[string]string{"platform": string(job.Inputs.Platform)}
 	if !b.o.NoAttestations {
-		attrs["attest:sbom"] = "generator=" + SBOMGenerator
+		// No SBOM attestation: the inventory task scans the image once it is
+		// live (docs/22 §3.2), so a scan here would only delay the deployment.
 		attrs["attest:provenance"] = "mode=min"
 	}
 	req := solveRequest{
-		Idle:      b.idleTimeout(),
-		Secrets:   secrets,
-		Auth:      newRegistryAuth(b.o.RegistryHost, job.Task, b.o.Tokens, b.allowedScope(job.Inputs)),
-		ImageName: pushName,
-		CacheRef:  registryCacheRef(b.o.RegistryHost, job.Inputs),
-		Sink:      sink,
+		Idle:          b.idleTimeout(),
+		Secrets:       secrets,
+		Auth:          newRegistryAuth(b.o.RegistryHost, job.Task, b.o.Tokens, b.allowedScope(job.Inputs)),
+		ImageName:     pushName,
+		CacheRef:      registryCacheRef(b.o.RegistryHost, job.Inputs),
+		NoCacheExport: localCache,
+		Sink:          sink,
 	}
 	if job.Inputs.CacheScope == state.CacheScopeFork {
 		sink.Line("setup", state.StreamStdout, "Pull request from a fork: building with caches of its own")

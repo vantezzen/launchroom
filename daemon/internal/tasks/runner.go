@@ -136,6 +136,10 @@ type Options struct {
 	Handlers map[state.TaskType]Handler
 	// Interval is the lease poll interval (default 10 s, jittered ±10%).
 	Interval time.Duration
+	// Announced reports whether new tasks are announced right now (the nudge
+	// connection is up): polling is then only the safety net and runs at a
+	// third of the rate (docs/03 §4).
+	Announced func() bool
 	// HeartbeatEvery is the heartbeat interval while a task runs (default 20 s; leases last 60 s).
 	HeartbeatEvery time.Duration
 	// MaxConcurrent bounds running tasks (default 4).
@@ -161,6 +165,9 @@ type Options struct {
 // (protocol/SIGNING.md §2.4). An older lease is a replay or arrived far too
 // late; it is not started and the dashboard re-queues it when it expires.
 const LeaseSkewTolerance = 60 * time.Second
+
+// announcedFactor stretches the poll interval while tasks are announced.
+const announcedFactor = 3
 
 // Runner leases and runs tasks.
 type Runner struct {
@@ -228,7 +235,7 @@ func (r *Runner) Run(ctx context.Context) {
 	for {
 		r.LeaseOnce(ctx)
 		f := 0.9 + 0.2*rand.Float64() //nolint:gosec // jitter does not need a CSPRNG
-		t := time.NewTimer(time.Duration(float64(r.o.Interval) * f))
+		t := time.NewTimer(time.Duration(float64(r.interval()) * f))
 		select {
 		case <-ctx.Done():
 			t.Stop()
@@ -238,6 +245,14 @@ func (r *Runner) Run(ctx context.Context) {
 		case <-t.C:
 		}
 	}
+}
+
+// interval is the current time between two leases without a kick.
+func (r *Runner) interval() time.Duration {
+	if r.o.Announced != nil && r.o.Announced() {
+		return announcedFactor * r.o.Interval
+	}
+	return r.o.Interval
 }
 
 func (r *Runner) types() []state.TaskType {

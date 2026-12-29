@@ -19,6 +19,8 @@
 # Env:
 #   LR_DB_WAIT_TIMEOUT         seconds to wait for the database (default 60)
 #   LR_RUN_MIGRATIONS          auto (default: only when the command is frankenphp) | true | false
+#   LR_QUEUE_WORKERS           queue workers a lane may grow to (default: 2 per core, at most 10)
+#   DB_PERSISTENT              keep database connections between web requests (default: up to 8 cores)
 #   LR_MIGRATION_WAIT_TIMEOUT  seconds the other roles wait for the migrations (default 600)
 set -eu
 
@@ -63,6 +65,19 @@ elif [ "${1:-} ${2:-}" = "php artisan" ] && { [ "${3:-}" = horizon ] || [ "${3:-
 		sleep 5
 		waited=$((waited + 5))
 	done
+fi
+
+# Two queue workers per core, at most 10 (config/horizon.php).
+if [ -z "${LR_QUEUE_WORKERS:-}" ]; then
+	LR_QUEUE_WORKERS=$(($(nproc) * 2))
+	[ "$LR_QUEUE_WORKERS" -le 10 ] || LR_QUEUE_WORKERS=10
+	export LR_QUEUE_WORKERS
+fi
+
+# The web server keeps its database connections (config/database.php). Not on
+# servers with many cores: every PHP thread holds one, and Postgres takes 100.
+if [ "${1:-}" = frankenphp ] && [ -z "${DB_PERSISTENT:-}" ] && [ "$(nproc)" -le 8 ]; then
+	export DB_PERSISTENT=true
 fi
 
 # Caches live in the container filesystem (bootstrap/cache), so each container

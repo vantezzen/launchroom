@@ -161,3 +161,11 @@ func TestPlanResourcesWaitsForBuilds(t *testing.T) {
 		t.Fatalf("config %s", m.Config())
 	}
 }
+
+func TestSmallHostsKeepTheCacheLocal(t *testing.T) {
+	for cpus, want := range map[int]bool{1: true, 2: true, 4: false} {
+		if got := PlanResources(HostFacts{CPUs: cpus, MemoryMB: 4096}, Overrides{}).LocalCache; got != want {
+			t.Errorf("%d CPUs: LocalCache %v, want %v", cpus, got, want)
+		}
+	}
+}

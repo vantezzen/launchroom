@@ -119,3 +119,16 @@ func TestHeartbeatAllDeliversCancellationAtOnce(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 }
+
+// While new tasks are announced, polling is the safety net and runs less often.
+func TestPollsLessWhileTasksAreAnnounced(t *testing.T) {
+	announced := false
+	r := New(Options{Interval: 10 * time.Second, Announced: func() bool { return announced }})
+	if got := r.interval(); got != 10*time.Second {
+		t.Fatalf("without announcements: %s", got)
+	}
+	announced = true
+	if got := r.interval(); got != 30*time.Second {
+		t.Fatalf("with announcements: %s", got)
+	}
+}

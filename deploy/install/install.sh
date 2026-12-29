@@ -2439,6 +2439,9 @@ start_stack() {
 	run dc run --rm dashboard php artisan launchroom:keys:generate --no-interaction ||
 		die "could not create launchroom's keys (see above). Running the installer again is safe."
 	detail "starting the control plane (first start runs database migrations)"
+	# Compose replaces the queue store before its users; without it the job
+	# runner hangs until its stop timeout (60 s) with the dashboard down.
+	run dc stop horizon scheduler >/dev/null 2>&1 || true
 	run dc up -d --wait --wait-timeout 600 --quiet-pull --remove-orphans dashboard horizon reverb scheduler mcp zot headscale postgres valkey ||
 		die "launchroom did not start (see above). $DIR/launchroom logs dashboard shows why; running the installer again is safe."
 	apply_domain

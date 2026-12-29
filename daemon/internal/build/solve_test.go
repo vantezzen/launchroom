@@ -42,3 +42,24 @@ func TestCacheImportNote(t *testing.T) {
 		t.Fatal("isCacheImport")
 	}
 }
+
+// The image is packed with zstd, and a small host keeps its cache in
+// BuildKit's own store while it still reads what another server uploaded.
+func TestSolveExports(t *testing.T) {
+	r := solveRequest{ImageName: "r/apps/x:1", CacheRef: "r/cache/x:buildcache"}
+	images, to, from := r.exports()
+	if len(images) != 1 || images[0].Attrs["compression"] != "zstd" || images[0].Attrs["push"] != "true" {
+		t.Fatalf("image export %+v", images)
+	}
+	if len(to) != 1 || to[0].Attrs["compression"] != images[0].Attrs["compression"] || len(from) != 1 {
+		t.Fatalf("cache export %+v, import %+v", to, from)
+	}
+	r.NoCacheExport = true
+	if _, to, from = r.exports(); len(to) != 0 || len(from) != 1 {
+		t.Fatalf("local cache: export %+v, import %+v", to, from)
+	}
+	r.NoCacheImport = true
+	if _, _, from = r.exports(); len(from) != 0 {
+		t.Fatalf("no cache: import %+v", from)
+	}
+}
