@@ -47,12 +47,14 @@ use App\Services\Instance\DashboardOrigin;
 use App\Services\Mail\InstanceMailManager;
 use App\Services\Realtime\ReverbApplications;
 use App\Support\Network\OwnNetworks;
+use App\Support\Validation\QuickValidator;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\Response as AccessResponse;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Contracts\Translation\Translator;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\Client\Factory as HttpFactory;
@@ -65,6 +67,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 use Laravel\Passkeys\Passkey;
@@ -211,6 +214,8 @@ final class AppServiceProvider extends ServiceProvider
             'domain' => Domain::class,
             'volume' => Volume::class,
         ]);
+
+        Validator::resolver(static fn (Translator $translator, array $data, array $rules, array $messages, array $attributes): QuickValidator => new QuickValidator($translator, $data, $rules, $messages, $attributes));
 
         Password::defaults(fn (): ?Password => app()->isProduction()
             ? Password::min(12)

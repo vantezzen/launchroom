@@ -33,6 +33,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	bkclient "github.com/moby/buildkit/client"
@@ -117,6 +118,7 @@ type Options struct {
 type Manager struct {
 	o Options
 
+	builds  atomic.Int32 // builds since buildkitd's last start (BeforeBuild)
 	mu      sync.Mutex
 	running string // container id when the current spec is running
 	res     Resources

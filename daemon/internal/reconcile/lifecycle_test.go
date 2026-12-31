@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -360,6 +361,66 @@ func TestPullsOfAPassRunTogether(t *testing.T) {
 		if !slices.Contains(calls, "create lr-"+strings.ToLower(string(id))) {
 			t.Fatalf("%s wasn't created: %q", id, calls)
 		}
+	}
+}
+
+// The image of a build that ended here is downloaded before the desired state
+// asks for it, and the pass that needs it joins that download.
+func TestABuiltImageIsPulledEarly(t *testing.T) {
+	const next = state.ImageRef("127.0.0.1:5000/apps/b@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")
+	h := newHarness(t)
+	var kicks atomic.Int32
+	h.r.o.OnPullDone = func() { kicks.Add(1) }
+	h.r.PullEarly(t.Context(), next)
+	w := h.workload(t, wlA, nil)
+	w.Image = "127.0.0.1:5000/apps/b@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+	if err := h.r.Reconcile(t.Context(), h.nodeState(t, 1, w)); err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(h.d.Calls(), "pull "+string(next)) {
+		t.Fatal("pulled the image of an app that doesn't run here")
+	}
+	kicks.Store(0)
+
+	h.r.PullEarly(t.Context(), "127.0.0.1:5000/apps/other@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")
+	h.r.PullEarly(t.Context(), next)
+	h.r.PullEarly(t.Context(), next)
+	h.r.mu.Lock()
+	bg := h.r.early[next]
+	n := len(h.r.early)
+	h.r.mu.Unlock()
+	if bg == nil || n != 1 {
+		t.Fatalf("early pulls: %d", n)
+	}
+	<-bg.done
+	w2 := h.workload(t, wlB, nil)
+	w2.Image = next
+	if err := h.r.Reconcile(t.Context(), h.nodeState(t, 2, w, w2)); err != nil {
+		t.Fatal(err)
+	}
+	calls, pulls := h.d.Calls(), 0
+	for _, c := range calls {
+		if c == "pull "+string(next) {
+			pulls++
+		}
+	}
+	if pulls != 1 || !slices.Contains(calls, "create lr-"+strings.ToLower(string(wlB))) || kicks.Load() != 0 {
+		t.Fatalf("%d pulls, %d extra passes: %q", pulls, kicks.Load(), calls)
+	}
+}
+
+// An early download that failed says nothing about the deployment: the pass
+// that needs the image starts its own.
+func TestAFailedEarlyPullIsForgotten(t *testing.T) {
+	h := newHarness(t)
+	bg := &bgPull{done: make(chan struct{}), err: errors.New("registry restarting")}
+	close(bg.done)
+	h.r.early[imgA] = bg
+	if err := h.r.Reconcile(t.Context(), h.nodeState(t, 1, h.workload(t, wlA, nil))); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(h.d.Calls(), "create lr-"+strings.ToLower(string(wlA))) {
+		t.Fatalf("not created: %q", h.d.Calls())
 	}
 }
 

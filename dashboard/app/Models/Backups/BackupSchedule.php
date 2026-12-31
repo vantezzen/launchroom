@@ -6,6 +6,7 @@ namespace App\Models\Backups;
 
 use App\Data\Backups\RetentionData;
 use App\Enums\Backups\BackupSubject;
+use App\Models\Concerns\HasDataColumns;
 use App\Models\Concerns\HasPublicId;
 use App\Models\ServiceInstance;
 use App\Models\Team;
@@ -43,7 +44,7 @@ use Illuminate\Support\Carbon;
 #[Fillable(['team_id', 'subject', 'service_instance_id', 'destination_id', 'cron', 'retention', 'enabled'])]
 final class BackupSchedule extends Model
 {
-    use HasPublicId;
+    use HasDataColumns, HasPublicId;
 
     /** @var array<string, mixed> */
     protected $attributes = [

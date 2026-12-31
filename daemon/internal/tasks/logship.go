@@ -11,8 +11,11 @@ import (
 const (
 	// LogBatchLines is the most lines shipped in one log batch.
 	LogBatchLines = 500
-	// LogFlushEvery is how often buffered task log lines are shipped.
+	// LogFlushEvery is how soon the first buffered task log lines are shipped.
 	LogFlushEvery = time.Second
+	// LogBatchEvery is how often they are shipped while lines keep coming: a
+	// batch costs the dashboard as much with one line as with a hundred.
+	LogBatchEvery = 3 * time.Second
 )
 
 // LineShipper ships step-grouped log lines of a task.
@@ -26,8 +29,8 @@ func NewTaskLogShipper(ctx context.Context, c Client, id state.TaskID, attempt i
 	return newStepShipper(ctx, c, state.LogSource{Kind: state.LogSourceTask, ID: string(id)}, attempt)
 }
 
-// stepShipper batches step-grouped log lines and ships them live (every
-// LogFlushEvery, or every LogBatchLines lines). Seq starts at a per-attempt
+// stepShipper batches step-grouped log lines and ships them live (the first
+// within LogFlushEvery, then every LogBatchEvery or LogBatchLines lines). Seq starts at a per-attempt
 // offset so a retried task's lines do not collide with the first attempt's
 // (the dashboard ignores chunks it already has for a (source, seq)).
 type stepShipper struct {
@@ -38,6 +41,7 @@ type stepShipper struct {
 	mu    sync.Mutex
 	lines []state.LogLine
 	seq   uint64
+	sent  time.Time // when the last batch was shipped
 	stop  chan struct{}
 	done  chan struct{}
 	once  sync.Once
@@ -65,9 +69,18 @@ func (s *stepShipper) loop() {
 			s.flush()
 			return
 		case <-t.C:
-			s.flush()
+			if s.due() {
+				s.flush()
+			}
 		}
 	}
+}
+
+// due allows half a tick, or a late tick would add a whole one to the wait.
+func (s *stepShipper) due() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return time.Since(s.sent) >= LogBatchEvery-LogFlushEvery/2
 }
 
 // Line implements LineShipper.
@@ -92,7 +105,7 @@ func (s *stepShipper) flush() {
 		TypeMeta: state.NewTypeMeta(state.KindLogBatch),
 		Chunks:   []state.LogChunk{{Source: s.source, Seq: s.seq, Lines: s.lines}},
 	}
-	s.lines = nil
+	s.lines, s.sent = nil, time.Now()
 	s.mu.Unlock()
 	ctx, cancel := context.WithTimeout(s.ctx, 30*time.Second)
 	defer cancel()

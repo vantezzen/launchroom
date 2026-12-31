@@ -6,6 +6,7 @@ namespace App\Models\Security;
 
 use App\Data\Security\AdvisoryCursorData;
 use App\Enums\Security\AdvisoryFeed;
+use App\Models\Concerns\HasDataColumns;
 use Illuminate\Database\Eloquent\Attributes\Table;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
@@ -34,6 +35,8 @@ use Illuminate\Support\Carbon;
 #[Table(name: 'advisory_feeds', key: 'feed', keyType: 'string', incrementing: false)]
 final class AdvisoryFeedState extends Model
 {
+    use HasDataColumns;
+
     /** @var array<string, mixed> */
     protected $attributes = [
         'enabled' => true,

@@ -50,10 +50,11 @@ final readonly class NodeStateInvalidated implements ShouldDispatchAfterCommit
      * state changed with them.
      *
      * @param  iterable<mixed>  $also
+     * @param  list<int>  $except  servers the caller renders itself
      */
-    public static function edges(int $teamId, iterable $also = []): void
+    public static function edges(int $teamId, iterable $also = [], array $except = []): void
     {
-        self::servers([...$also, ...Server::query()->where('team_id', $teamId)->edges()->pluck('id')->all()]);
+        self::servers([...$also, ...Server::query()->where('team_id', $teamId)->edges()->whereKeyNot($except)->pluck('id')->all()]);
     }
 
     /**

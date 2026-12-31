@@ -9,6 +9,7 @@ use App\Enums\Contracts\HasTransitionTable;
 use App\Enums\Git\GitProviderKind;
 use App\Enums\Previews\PreviewStatus;
 use App\Models\Concerns\BelongsToTeam;
+use App\Models\Concerns\HasDataColumns;
 use App\Models\Concerns\HasPublicId;
 use App\Models\Concerns\HasStatusTransitions;
 use App\Models\Environment;
@@ -71,7 +72,7 @@ use Illuminate\Support\Carbon;
 #[Fillable(['team_id', 'project_id', 'provider', 'github_installation_id', 'git_connection_id', 'repository_id', 'repository_name', 'pr_number', 'title', 'author_login', 'head_sha', 'head_ref', 'base_ref', 'is_fork', 'author_permission', 'labels', 'changed_files', 'last_activity_at'])]
 final class Preview extends Model
 {
-    use BelongsToTeam, HasPublicId;
+    use BelongsToTeam, HasDataColumns, HasPublicId;
 
     /** @use HasStatusTransitions<PreviewStatus> */
     use HasStatusTransitions;

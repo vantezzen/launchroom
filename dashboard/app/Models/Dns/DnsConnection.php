@@ -7,6 +7,7 @@ namespace App\Models\Dns;
 use App\Contracts\Crypto\SealedRow;
 use App\Data\Dns\DnsZoneData;
 use App\Enums\DnsProvider;
+use App\Models\Concerns\HasDataColumns;
 use App\Models\Concerns\HasPublicId;
 use App\Models\Concerns\HasSealedSecret;
 use App\Models\Team;
@@ -46,7 +47,7 @@ use Spatie\LaravelData\DataCollection;
 #[Hidden(['wrapped_dek', 'kek_id', 'token'])]
 final class DnsConnection extends Model implements SealedRow
 {
-    use HasPublicId;
+    use HasDataColumns, HasPublicId;
     use HasSealedSecret;
 
     public static function publicIdPrefix(): string

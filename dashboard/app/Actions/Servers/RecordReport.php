@@ -71,6 +71,7 @@ use App\Services\Volumes\VolumeRetirements;
 use App\Support\Network\ServerAddress;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Spatie\LaravelData\Optional;
 
@@ -223,7 +224,7 @@ final readonly class RecordReport
             }
 
             $staticWaiting = $this->recordStaticSites($server, $report);
-            $natReported = $server->isDirty('behind_nat') && $server->behind_nat === true;
+            $natReported = ! $server->originalIsEquivalent('behind_nat') && $server->behind_nat === true;
 
             $server->save();
             $this->doubts->handle($server);
@@ -501,6 +502,7 @@ final readonly class RecordReport
             ->lockForUpdate()
             ->get();
 
+        $unknownImages = $this->deploymentsWithoutBuiltFacts($placements, $byId);
         $changed = [];
         $progressed = [];
         $instances = [];
@@ -513,7 +515,7 @@ final readonly class RecordReport
                 continue;
             }
 
-            $this->recordImageFacts($placement, $status);
+            $this->recordImageFacts($unknownImages[$placement->deployment_id] ?? null, $status);
 
             $phase = $status->phase;
             $health = $status->health instanceof ProbeStatus ? $status->health->state : null;
@@ -619,19 +621,42 @@ final readonly class RecordReport
      * summary. A change re-renders the deployment's servers, so root images
      * get their capabilities and volumes their owner (NodeStateContent).
      */
-    private function recordImageFacts(Placement $placement, WorkloadStatus $status): void
+    private function recordImageFacts(?Deployment $deployment, WorkloadStatus $status): void
     {
-        if (! $status->image instanceof ImageFacts) {
-            return;
-        }
-
-        $deployment = Deployment::query()->whereKey($placement->deployment_id)->first();
-
-        if (! $deployment instanceof Deployment || ! $deployment->recordImageFacts($status->image)) {
+        if (! $deployment instanceof Deployment || ! $status->image instanceof ImageFacts || ! $deployment->recordImageFacts($status->image)) {
             return;
         }
 
         NodeStateInvalidated::servers(Placement::query()->where('deployment_id', $deployment->id)->distinct()->pluck('server_id'));
+    }
+
+    /**
+     * The deployments of these placements whose build summary doesn't name
+     * the image's user and ports, so the reported ones count. Most builds do:
+     * Postgres looks into their plans, which are large to load and decode.
+     *
+     * @param  Collection<int, Placement>  $placements
+     * @param  array<string, WorkloadStatus>  $statuses  by workload id
+     * @return array<int, Deployment>
+     */
+    private function deploymentsWithoutBuiltFacts(Collection $placements, array $statuses): array
+    {
+        $ids = $placements
+            ->filter(static fn (Placement $placement): bool => $statuses[$placement->workload_id]->image instanceof ImageFacts)
+            ->pluck('deployment_id')
+            ->unique();
+
+        if ($ids->isEmpty()) {
+            return [];
+        }
+
+        $deployments = [];
+
+        foreach (Deployment::query()->whereKey($ids->all())->whereRaw("jsonb_typeof(plan #> '{summary,image}') IS DISTINCT FROM 'object'")->get() as $deployment) {
+            $deployments[$deployment->id] = $deployment;
+        }
+
+        return $deployments;
     }
 
     /**

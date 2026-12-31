@@ -134,3 +134,22 @@ test('expired leases are requeued for the next attempt, then fail', function ():
 
     expect($task->refresh()->status)->toBe(DaemonTaskStatus::Failed);
 });
+
+test('a poll with nothing waiting still takes back expired leases, and a task for others stays theirs', function (): void {
+    // Expired on another server of the team: this poll takes it back and leases it.
+    $other = Server::factory()->online()->create(['team_id' => $this->server->team_id, 'roles' => [ServerRole::Runtime]]);
+    $expired = logsTask($this->server);
+    $expired->forceFill(['status' => DaemonTaskStatus::Leased, 'server_id' => $other->id, 'attempt' => 1, 'lease_expires_at' => now()->subMinute()])->save();
+
+    expect($this->daemon->send($this, 'POST', '/daemon/v1/tasks/lease', leaseBody())->json('tasks.0.id'))->toBe($expired->public_id);
+
+    // Waiting in the team, but pinned to the other server.
+    $pinned = logsTask($this->server, ['server_id' => $other->id, 'pinned_to_server' => true]);
+    expect($this->daemon->send($this, 'POST', '/daemon/v1/tasks/lease', leaseBody())->json('tasks'))->toBe([])
+        ->and($pinned->refresh()->status)->toBe(DaemonTaskStatus::Pending);
+});
+
+test('unknown task types are refused', function (): void {
+    $this->daemon->send($this, 'POST', '/daemon/v1/tasks/lease', leaseBody(['logs', 'shell']))->assertUnprocessable();
+    $this->daemon->send($this, 'POST', '/daemon/v1/tasks/lease', leaseBody([['logs']]))->assertUnprocessable();
+});

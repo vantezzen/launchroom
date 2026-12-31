@@ -38,6 +38,8 @@ Spring Boot usually needs 768 MB of memory or more. Set it under Settings → Sc
 
 Deno apps default to port 8000. Go apps build with Railpack without a preset.
 
+Gin compiles a MessagePack library into every app, and that library alone needs up to 1.3 GB of memory. A server with 2 GB then swaps until the build is stopped after 20 minutes. If your app doesn't call `c.MsgPack`, add the variable `GOFLAGS` with the value `-tags=nomsgpack` and set **Available at** to **Build only**, then click **Review & apply**. The first build of a new Gin app then took about 3 minutes on a server with one CPU core and 2 GB of memory. Later builds reuse the compiled packages.
+
 ## Ports
 
 When a service has no port set and the app listens on exactly one port, launchroom sets that port and deploys again. The deployment says so. This covers servers with a fixed port, such as a Go app on `:8080`. A port you set is never changed.

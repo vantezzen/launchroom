@@ -327,6 +327,7 @@ func TestPullFromUnreachableRegistryFails(t *testing.T) {
 		<-ctx.Done() // the registry never answers
 		return nil, ctx.Err()
 	})
+	pull(t.Context(), t, e.api, string(busyboxImage)) // it wouldn't answer for this one either
 	stuck := e.busyboxWorkload(t, state.WorkloadID(randomID("wl")), "127.0.0.1:5000/apps/svc_01j9z8x7w6v5t4s3r2q1p0lc02@sha256:1111111111111111111111111111111111111111111111111111111111111111", []string{"sleep", "3600"}, false)
 	other := e.busyboxWorkload(t, state.WorkloadID(randomID("wl")), busyboxImage, []string{"sleep", "3600"}, false)
 	refused := e.busyboxWorkload(t, state.WorkloadID(randomID("wl")), "ghcr.io/example/app@sha256:2222222222222222222222222222222222222222222222222222222222222222", []string{"sleep", "3600"}, false)

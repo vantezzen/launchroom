@@ -11,8 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/moby/moby/client"
-
 	"github.com/vantezzen/launchroom/daemon/internal/guard/guardapi"
 	"github.com/vantezzen/launchroom/daemon/internal/state"
 )
@@ -82,15 +80,15 @@ var _ RuntimeOps = (*Engine)(nil)
 func (e *Engine) Runtime(ctx context.Context) (RuntimeFacts, error) {
 	ctx, cancel := e.call(ctx)
 	defer cancel()
-	res, err := e.api.Info(ctx, client.InfoOptions{})
+	info, err := e.askInfo(ctx) // swarm mode can change
 	if err != nil {
-		return RuntimeFacts{}, wrap("info", err)
+		return RuntimeFacts{}, err
 	}
 	f := RuntimeFacts{
-		Rootless: slices.Contains(res.Info.SecurityOptions, "name=rootless"),
-		Engine:   EngineKindOf(res.Info.OperatingSystem, res.Info.Name),
-		Swarm:    SwarmModeOf(string(res.Info.Swarm.LocalNodeState), res.Info.Swarm.ControlAvailable),
-		OSType:   res.Info.OSType, Version: res.Info.ServerVersion,
+		Rootless: slices.Contains(info.SecurityOptions, "name=rootless"),
+		Engine:   EngineKindOf(info.OperatingSystem, info.Name),
+		Swarm:    SwarmModeOf(string(info.Swarm.LocalNodeState), info.Swarm.ControlAvailable),
+		OSType:   info.OSType, Version: info.ServerVersion,
 	}
 	var st guardapi.Status
 	if code, err := e.guardCall(ctx, http.MethodGet, guardapi.StatusPath, &st); err == nil && code == http.StatusOK && st.Guard {

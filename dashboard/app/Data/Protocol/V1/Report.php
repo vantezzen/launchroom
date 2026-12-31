@@ -8,12 +8,15 @@ use App\Data\Attributes\PublicIdOf;
 use App\Data\Protocol\ProtocolDocument;
 use App\Support\Protocol\Grammar;
 use App\Support\Protocol\Limits;
+use App\Support\Protocol\SectionRules;
 use App\Support\PublicId;
+use Illuminate\Contracts\Validation\ValidationRule;
 use Spatie\LaravelData\Attributes\Validation\In;
 use Spatie\LaravelData\Attributes\Validation\Min;
 use Spatie\LaravelData\Attributes\Validation\Regex;
 use Spatie\LaravelData\Data;
 use Spatie\LaravelData\Optional;
+use Spatie\LaravelData\Support\Validation\ValidationContext;
 
 /**
  * POST /daemon/v1/reports (protocol/schema/v1/report.json).
@@ -89,12 +92,12 @@ final class Report extends Data
     ) {}
 
     /**
-     * @return array<string, list<string>>
+     * @return array<string, list<string|ValidationRule>>
      */
-    public static function rules(): array
+    public static function rules(?ValidationContext $context = null): array
     {
         // Present even when empty (protocol/README.md: required arrays are always present).
-        return [
+        return SectionRules::for([
             'workloads' => ['present', 'array', 'max:'.Limits::LIST_ITEMS],
             // Items are checked one by one by MetricSamples (cheap for thousands of rows).
             'metrics' => ['nullable', 'array'],
@@ -161,6 +164,6 @@ final class Report extends Data
             'hibernationEvents.*.availableMb' => ['sometimes', 'integer', 'min:0'],
             'hibernationEvents.*.workload' => ['sometimes', 'string', 'regex:'.PublicId::regex('wl')],
             'hibernationEvents.*.message' => ['sometimes', 'string', 'max:1024'],
-        ];
+        ], is_array($context?->payload) ? $context->payload : null);
     }
 }

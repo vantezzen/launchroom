@@ -183,7 +183,9 @@ func TestObjectCopyBucket(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Present != int64(before) || res.Copied != int64(small+1-before) {
+	// The target may still store files whose upload was cancelled after its
+	// last byte, so a few more than counted can be there.
+	if res.Present < int64(before) || res.Copied == 0 || res.Present+res.Copied != small+1 {
 		t.Fatalf("resume after %d objects: %+v", before, res)
 	}
 	if n := countObjects(ctx, t, oe.tgtAdmin, "uploads"); n != small+1 {

@@ -3,26 +3,34 @@ package hostinfo
 import (
 	"cmp"
 	"context"
+	"fmt"
+	"log/slog"
 	"slices"
 	"time"
 
-	mobyclient "github.com/moby/moby/client"
-
+	"github.com/vantezzen/launchroom/daemon/internal/docker"
 	"github.com/vantezzen/launchroom/daemon/internal/names"
 	"github.com/vantezzen/launchroom/daemon/internal/state"
 )
 
-// DiskBreakdownInterval is how often the volume sizes are measured: Docker
-// walks every volume for it, which is slow on big hosts (docs/03 §9).
+// DiskBreakdownInterval is how often the volume sizes are measured: every file
+// of every volume is looked at for it (docs/03 §9).
 const DiskBreakdownInterval = 30 * time.Minute
+
+// diskTimeout bounds one measurement of all volumes.
+const diskTimeout = 5 * time.Minute
 
 // walSegmentMB is PostgreSQL's default WAL segment size.
 const walSegmentMB = 16
 
-// VolumeUsager is Docker's disk usage endpoint (GET /system/df?type=volume,
-// which dockerd-guard forwards).
-type VolumeUsager interface {
-	DiskUsage(ctx context.Context, options mobyclient.DiskUsageOptions) (mobyclient.DiskUsageResult, error)
+// VolumeSizer lists the managed volumes and measures one of them.
+//
+// Not Docker's disk usage endpoint: it measures every volume of the server,
+// also BuildKit's own (a million files), which took a minute and 30 s of CPU
+// for sizes nobody asked for.
+type VolumeSizer interface {
+	ListVolumes(ctx context.Context) ([]docker.Volume, error)
+	MeasureVolume(ctx context.Context, v docker.Volume) (int64, error)
 }
 
 // DiskBreakdownInput is what a measurement needs besides Docker.
@@ -33,24 +41,33 @@ type DiskBreakdownInput struct {
 	// WalPendingSegments are the WAL segments waiting to be shipped, summed
 	// over every archive (-1: no point-in-time recovery here).
 	WalPendingSegments int
-	Now                time.Time
+	// Before is the last breakdown (nil: none): a volume that can't be
+	// measured now keeps its size from there.
+	Before *state.DiskBreakdown
+	Now    time.Time
+	Log    *slog.Logger
 }
 
 // DiskBreakdown measures what takes the server's disk (HostHealth.disk):
 // the launchroom-managed volumes of this server by size, retired ones
-// marked, and the WAL backlog. Nil when Docker doesn't answer.
-func DiskBreakdown(ctx context.Context, api VolumeUsager, serverID string, in DiskBreakdownInput) *state.DiskBreakdown {
-	if api == nil {
+// marked, and the WAL backlog. A volume whose size isn't known is left out.
+// Nil when Docker doesn't answer or none of them could be measured.
+func DiskBreakdown(ctx context.Context, sizer VolumeSizer, serverID string, in DiskBreakdownInput) *state.DiskBreakdown {
+	if sizer == nil {
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	ctx, cancel := context.WithTimeout(ctx, diskTimeout)
 	defer cancel()
-	res, err := api.DiskUsage(ctx, mobyclient.DiskUsageOptions{Volumes: true, Verbose: true})
+	list, err := sizer.ListVolumes(ctx)
 	if err != nil {
 		return nil
 	}
-	d := &state.DiskBreakdown{MeasuredAt: in.Now.UTC()}
-	for _, v := range res.Volumes.Items {
+	type found struct {
+		volume docker.Volume
+		usage  state.VolumeUsage
+	}
+	var todo []found
+	for _, v := range list {
 		if v.Labels[names.LabelManaged] != "true" || v.Labels[names.LabelServer] != serverID {
 			continue
 		}
@@ -69,13 +86,39 @@ func DiskBreakdown(ctx context.Context, api VolumeUsager, serverID string, in Di
 				continue
 			}
 		}
-		if slices.ContainsFunc(d.Volumes, func(o state.VolumeUsage) bool { return o.ID == id && o.Name == u.Name }) {
+		if slices.ContainsFunc(todo, func(o found) bool { return o.usage.ID == id && o.usage.Name == u.Name }) {
 			continue
 		}
-		if v.UsageData != nil && v.UsageData.Size > 0 {
-			u.SizeMB = v.UsageData.Size >> 20
+		u.SizeMB = -1
+		if in.Before != nil {
+			if i := slices.IndexFunc(in.Before.Volumes, func(o state.VolumeUsage) bool { return o.ID == id && o.Name == u.Name }); i >= 0 {
+				u.SizeMB = in.Before.Volumes[i].SizeMB
+			}
 		}
-		d.Volumes = append(d.Volumes, u)
+		todo = append(todo, found{v, u})
+	}
+	// New ones and small ones first: one that takes too long holds up no other.
+	slices.SortStableFunc(todo, func(a, b found) int { return cmp.Compare(a.usage.SizeMB, b.usage.SizeMB) })
+	d := &state.DiskBreakdown{MeasuredAt: in.Now.UTC()}
+	var failed error
+	for _, f := range todo {
+		size, err := sizer.MeasureVolume(ctx, f.volume)
+		if err == nil {
+			f.usage.SizeMB = max(size, 0) >> 20
+		} else if failed == nil {
+			failed = fmt.Errorf("%s: %w", f.volume.Name, err)
+		}
+		if f.usage.SizeMB >= 0 {
+			d.Volumes = append(d.Volumes, f.usage)
+		}
+	}
+	if failed != nil {
+		if in.Log != nil {
+			in.Log.Warn("volumes couldn't be measured", "err", failed)
+		}
+		if len(d.Volumes) == 0 {
+			return nil
+		}
 	}
 	slices.SortFunc(d.Volumes, func(a, b state.VolumeUsage) int {
 		return cmp.Or(cmp.Compare(b.SizeMB, a.SizeMB), cmp.Compare(a.ID, b.ID))

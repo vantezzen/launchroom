@@ -91,8 +91,8 @@ type MonitorOptions struct {
 	// OnChange is called (from a probe goroutine) whenever a workload's probe
 	// state changes. It must not block.
 	OnChange func()
-	// OnProbe is called (from a probe goroutine) after every check of a
-	// target that hasn't passed yet, so its attempts and last error reach the
+	// OnProbe is called (from a probe goroutine) once per interval while a
+	// target hasn't passed yet, so its attempts and last error reach the
 	// dashboard while it starts (D68). It must not block.
 	OnProbe func()
 	// Now is the clock (default time.Now).
@@ -179,6 +179,21 @@ func (m *Monitor) Adopt(t Target) {
 	m.onChange()
 }
 
+// firstCheck is the shortest wait between two checks of a starting app.
+const firstCheck = 100 * time.Millisecond
+
+// nextCheck is how long to wait for the next check. An app that hasn't
+// answered yet is asked again after a quarter of the time it has been
+// running: one that starts in half a second goes live then, not at the next
+// interval, and a slow one isn't asked more often than its interval.
+func nextCheck(st Status, now, startedAt time.Time, startPeriod, interval time.Duration) time.Duration {
+	age := now.Sub(startedAt)
+	if st.EverPassed || startedAt.IsZero() || age >= startPeriod {
+		return interval
+	}
+	return min(max(age/4, firstCheck), interval)
+}
+
 func (m *Monitor) loop(ctx context.Context, t Target) {
 	defer m.wg.Done()
 	interval := t.Spec.Interval.Std()
@@ -186,6 +201,7 @@ func (m *Monitor) loop(ctx context.Context, t Target) {
 		interval = 5 * time.Second
 	}
 	key := t.key()
+	told := m.now() // when onProbe was last called
 	timer := time.NewTimer(0)
 	defer timer.Stop()
 	for {
@@ -211,10 +227,11 @@ func (m *Monitor) loop(ctx context.Context, t Target) {
 		if next.State != prev.State {
 			m.onChange()
 		}
-		if !next.EverPassed {
+		if now := m.now(); !next.EverPassed && now.Sub(told) >= interval {
+			told = now
 			m.onProbe()
 		}
-		timer.Reset(interval)
+		timer.Reset(nextCheck(next, m.now(), t.StartedAt, t.Spec.StartPeriod.Std(), interval))
 	}
 }
 

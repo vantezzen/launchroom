@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Str;
+use Pdo\Pgsql;
 
 return [
 
@@ -48,7 +49,11 @@ return [
             // The web container keeps its connections between requests
             // (compose.yml): a login costs far more than the queries of a
             // small request. PDO rolls back what a request left open.
-            'options' => env('DB_PERSISTENT', false) ? [PDO::ATTR_PERSISTENT => true] : [],
+            // Laravel never runs a prepared statement twice, so preparing is
+            // two extra trips per query. Values are still sent apart from the SQL.
+            // Both keys are integers: joined with +, a spread would number them anew.
+            'options' => [Pgsql::ATTR_DISABLE_PREPARES => true]
+                + (env('DB_PERSISTENT', false) ? [PDO::ATTR_PERSISTENT => true] : []),
         ],
 
     ],

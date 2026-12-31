@@ -86,12 +86,17 @@ return [
         // retry_after stays above the longest job timeout on each
         // connection: up to 300 s here (AdvancePreviewsJob); longer jobs
         // go to `redis-long` through the routes below.
+        //
+        // `block_for`: an idle worker waits in Redis for the next job and
+        // gets it at once. The usual sleep between two looks (3 s) held up a
+        // deployment at each of its jobs; Horizon's `sleep` is 0 for that.
+        // It is also how long a stop signal can wait, so keep it short.
         'redis' => [
             'driver' => 'redis',
             'connection' => env('REDIS_QUEUE_CONNECTION', 'default'),
             'queue' => env('REDIS_QUEUE', 'default'),
             'retry_after' => (int) env('REDIS_QUEUE_RETRY_AFTER', 360),
-            'block_for' => null,
+            'block_for' => 3,
             'after_commit' => false,
         ],
 
@@ -104,7 +109,7 @@ return [
             'connection' => env('REDIS_QUEUE_CONNECTION', 'default'),
             'queue' => 'long',
             'retry_after' => (int) env('LAUNCHROOM_BACKUP_TIMEOUT', 6 * 3600) + 900,
-            'block_for' => null,
+            'block_for' => 3,
             'after_commit' => false,
         ],
 

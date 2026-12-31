@@ -280,6 +280,32 @@ test('the evaluator is idempotent and the command runs', function (): void {
     expect(Alert::query()->count())->toBe(1);
 });
 
+test('more services don\'t mean more queries', function (): void {
+    $queries = function (): int {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        ($this->evaluate)();
+        DB::disableQueryLog();
+
+        return count(DB::getQueryLog());
+    };
+    ($this->evaluate)(); // what the first run of a minute loads
+    $one = $queries();
+
+    foreach (['api', 'worker', 'mail'] as $name) {
+        Projects::image($this->project, $name);
+    }
+
+    resolve(DeployEnvironment::class)->handle($this->project->production()->sole(), null, AuditActor::system());
+
+    foreach (Placement::query()->where('service_instance_id', '!=', $this->instance->id)->get() as $placement) {
+        ServiceInstance::query()->whereKey($placement->service_instance_id)->update(['active_deployment_id' => $placement->deployment_id]);
+    }
+
+    expect(ServiceInstance::query()->whereNotNull('active_deployment_id')->count())->toBe(4)
+        ->and($queries())->toBe($one);
+});
+
 test('alert links land on the filtered view of what is wrong', function (): void {
     $environment = $this->project->production()->sole();
     $service = "/p/{$this->project->public_id}/{$environment->public_id}/s/{$this->instance->service->public_id}";

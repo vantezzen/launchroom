@@ -11,6 +11,7 @@ use App\Enums\Moves\MoveItemKind;
 use App\Enums\Moves\MoveItemStatus;
 use App\Models\Backups\BackupRun;
 use App\Models\Concerns\BelongsToTeam;
+use App\Models\Concerns\HasDataColumns;
 use App\Models\Concerns\HasPublicId;
 use App\Models\Concerns\HasStatusTransitions;
 use App\Models\DaemonTask;
@@ -67,7 +68,7 @@ use Spatie\LaravelData\DataCollection;
 #[Fillable(['team_id', 'server_move_id', 'service_instance_id', 'kind', 'position', 'expected_bytes', 'places'])]
 final class ServerMoveItem extends Model
 {
-    use BelongsToTeam, HasPublicId;
+    use BelongsToTeam, HasDataColumns, HasPublicId;
 
     /** @use HasStatusTransitions<MoveItemStatus> */
     use HasStatusTransitions;

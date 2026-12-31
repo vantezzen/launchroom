@@ -722,6 +722,7 @@ func (b *Builder) resolve(dir, work string, job *Job, envNames []string, sink Lo
 	}
 	removeExcluded(rp.result.Plan)
 	shareVendor(rp.result.Plan)
+	shareStandaloneModules(rp.result.Plan)
 	runScriptsInBash(rp)
 	dropConfigSecrets(rp.result.Plan, envNames)
 	raw, err := json.Marshal(rp.result.Plan)

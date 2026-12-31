@@ -117,9 +117,13 @@ No mesh and no extra moving parts. Builds run locally. On servers with less than
 
 - `schedule:work` starts one `schedule:run` a minute, and its commands run inside that process (`routes/console.php`), not in a PHP process each. Scoped instances are forgotten between commands. A command must not call `exit`.
 - PHP on the command line keeps compiled code in `/var/cache/launchroom-php` (`php-cli.ini`), so a start takes about 0.26 s of CPU time instead of 0.66 s.
-- Horizon runs at most two workers per core (`LR_QUEUE_WORKERS`, at most 10), set by the entrypoint. With at most two workers it waits 30 s between starting and stopping one (`balanceCooldown`), because every start costs CPU time and about 85 MB.
-- The web container keeps its database connections between requests on servers with up to 8 cores (`DB_PERSISTENT`).
-- Health checks run every 30 s, and every 5 s while a container starts.
+- Horizon runs two workers for the default lane, and from three cores on up to two per core (`LR_QUEUE_WORKERS`, at most 10), set by the entrypoint. The first two always run (`minProcesses`): Horizon stops the oldest worker first, so one that scales between one and two runs most deployments in a worker that has nothing loaded yet. With at most two workers the other lanes wait 30 s between starting and stopping one (`balanceCooldown`), because every start costs CPU time and about 85 MB.
+- Queries go to Postgres in one step instead of prepare, execute and discard (`ATTR_DISABLE_PREPARES`): Laravel never runs a prepared statement twice. Values are still sent apart from the SQL.
+- The web container keeps its database connections between requests on servers with up to 8 cores (`DB_PERSISTENT`). Each PHP thread holds one, so two threads per core and at least four always run (`LR_PHP_THREADS`): a thread that starts on demand logs in anew and stops after a few idle seconds.
+- Queue workers wait for a job in Valkey (`block_for`) instead of asking every few seconds, so the steps of a deployment follow each other at once.
+- A command that runs every minute must not ask per service or per rule: `launchroom:alerts:evaluate` reads the open alerts and the services once.
+- Health checks run every 30 s, and every 5 s while a container starts. Those of Horizon and the scheduler read Valkey with a small script (`deploy/images/dashboard/alive.php`) instead of starting Laravel.
+- Servers report every few seconds, so a report is the dashboard's most expensive regular request. Rules for sections a report doesn't carry are left out (`SectionRules`), an attribute's rules are parsed once (`QuickValidator`, the validator of the whole application), and models compare their JSON columns as JSON when they are saved, so a section that says the same isn't written again. Every model with a Data column uses `HasDataColumns` (arch test) for that; it also returns the object when a column is read, where Eloquent would write it to JSON first.
 
 **Memory priority** (D90): apps and the control plane share one machine, so when it runs out of memory the kernel should kill an app, not Postgres. Compose sets it for the control plane ([11](11-installation-and-dev.md) §2.1):
 

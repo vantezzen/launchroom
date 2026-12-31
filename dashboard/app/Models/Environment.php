@@ -8,6 +8,7 @@ use App\Data\Domains\EnvironmentProtectionData;
 use App\Data\Environments\EnvironmentTriggers;
 use App\Enums\EnvironmentKind;
 use App\Models\Concerns\BelongsToTeam;
+use App\Models\Concerns\HasDataColumns;
 use App\Models\Concerns\HasPublicId;
 use App\Support\Protocol\Grammar;
 use App\Support\PublicId;
@@ -52,7 +53,7 @@ use Illuminate\Support\Str;
 #[Fillable(['team_id', 'project_id', 'name', 'slug', 'kind', 'base_environment_id', 'triggers', 'pr_number', 'pr_head_sha', 'pr_head_ref', 'secrets_withheld', 'expires_at', 'network_subnet'])]
 final class Environment extends Model
 {
-    use BelongsToTeam, HasPublicId;
+    use BelongsToTeam, HasDataColumns, HasPublicId;
 
     /** @var array<string, mixed> */
     protected $attributes = [

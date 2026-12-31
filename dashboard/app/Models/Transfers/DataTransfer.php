@@ -12,6 +12,7 @@ use App\Enums\Transfers\TransferMode;
 use App\Enums\Transfers\TransferPurpose;
 use App\Enums\Transfers\TransferStatus;
 use App\Models\Concerns\BelongsToTeam;
+use App\Models\Concerns\HasDataColumns;
 use App\Models\Concerns\HasPublicId;
 use App\Models\Concerns\HasStatusTransitions;
 use App\Models\ServiceInstance;
@@ -78,7 +79,7 @@ use InvalidArgumentException;
 #[Hidden(['wrapped_dek', 'kek_id', 'link_token_hash', 'chunk_digests', 'sniff'])]
 final class DataTransfer extends Model implements SealedRow
 {
-    use BelongsToTeam, HasPublicId;
+    use BelongsToTeam, HasDataColumns, HasPublicId;
 
     /** @use HasStatusTransitions<TransferStatus> */
     use HasStatusTransitions;

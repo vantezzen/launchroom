@@ -10,6 +10,7 @@ use App\Enums\Contracts\HasTransitionTable;
 use App\Enums\Moves\ServerMoveScope;
 use App\Enums\Moves\ServerMoveStatus;
 use App\Models\Concerns\BelongsToTeam;
+use App\Models\Concerns\HasDataColumns;
 use App\Models\Concerns\HasPublicId;
 use App\Models\Concerns\HasStatusTransitions;
 use App\Models\DaemonTask;
@@ -68,7 +69,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable(['team_id', 'source_server_id', 'target_server_id', 'control_plane', 'options', 'plan', 'edge_added', 'created_by', 'scope', 'parent_id', 'storage_id'])]
 final class ServerMove extends Model
 {
-    use BelongsToTeam, HasPublicId;
+    use BelongsToTeam, HasDataColumns, HasPublicId;
 
     /** @use HasStatusTransitions<ServerMoveStatus> */
     use HasStatusTransitions;

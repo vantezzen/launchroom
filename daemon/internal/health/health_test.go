@@ -180,6 +180,29 @@ func TestMonitorSync(t *testing.T) {
 	}
 }
 
+func TestStartingAppsAreCheckedOften(t *testing.T) {
+	t0 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	sp := spec("30s", 3)
+	at := func(age string) time.Duration {
+		d, err := time.ParseDuration(age)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return nextCheck(Status{}, t0.Add(d), t0, sp.StartPeriod.Std(), 5*time.Second)
+	}
+	for age, want := range map[string]time.Duration{
+		"0s": firstCheck, "200ms": firstCheck, "2s": 500 * time.Millisecond, "12s": 3 * time.Second,
+		"25s": 5 * time.Second, "31s": 5 * time.Second,
+	} {
+		if got := at(age); got != want {
+			t.Errorf("after %s the next check comes in %s, want %s", age, got, want)
+		}
+	}
+	if got := nextCheck(Status{EverPassed: true}, t0.Add(time.Second), t0, sp.StartPeriod.Std(), 5*time.Second); got != 5*time.Second {
+		t.Errorf("an app that answered is checked again in %s", got)
+	}
+}
+
 const procTCP = `  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode
    0: 00000000:1F90 00000000:0000 0A 00000000:00000000 00:00000000 00000000     0        0 1 1 0000000000000000 100 0 0 10 0
    1: 0100007F:1435 00000000:0000 0A 00000000:00000000 00:00000000 00000000     0        0 2 1 0000000000000000 100 0 0 10 0

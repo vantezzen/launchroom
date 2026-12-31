@@ -4,8 +4,10 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"sync"
 	"time"
 
+	cerrdefs "github.com/containerd/errdefs"
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/client"
 
@@ -46,28 +48,84 @@ const (
 // NewEngine adapts a Docker client (launchroomd's DOCKER_HOST: the guard).
 func NewEngine(api *client.Client) Engine { return &mobyEngine{api: api} }
 
-type mobyEngine struct{ api *client.Client }
+// knownFor is how long the containers' ids are remembered. A list costs
+// Docker about 14 ms of CPU per container on a small server, inspecting one
+// half a millisecond (D189).
+const knownFor = 10 * time.Minute
+
+type mobyEngine struct {
+	api *client.Client
+
+	mu    sync.Mutex
+	known []service
+	at    time.Time
+}
+
+type service struct {
+	id   string
+	name state.ControlPlaneService
+}
 
 func (e *mobyEngine) Containers(ctx context.Context) ([]Container, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if len(e.known) > 0 && time.Since(e.at) < knownFor {
+		if out, gone := e.inspect(ctx, e.known); !gone {
+			return out, nil
+		}
+	}
+	list, err := e.list(ctx)
+	if err != nil {
+		return nil, err
+	}
+	// A missing service can appear at any time, and only a list shows it.
+	e.known, e.at = nil, time.Now()
+	if complete(list) {
+		e.known = list
+	}
+	out, _ := e.inspect(ctx, list)
+	return out, nil
+}
+
+func (e *mobyEngine) list(ctx context.Context) ([]service, error) {
 	f := client.Filters{}
 	f.Add("label", names.LabelManaged+"=true", names.LabelRole+"=control-plane", labelComposeProject+"="+controlPlaneProject)
 	list, err := e.api.ContainerList(ctx, client.ContainerListOptions{All: true, Filters: f})
 	if err != nil {
 		return nil, fmt.Errorf("list control-plane containers: %w", err)
 	}
-	var out []Container
+	var out []service
 	for _, s := range list.Items {
 		svc := state.ControlPlaneService(s.Labels[labelComposeService])
 		if svc.Validate() != nil {
 			continue // launchroomd, dockerd-guard, headscale: not watched
 		}
-		res, err := e.api.ContainerInspect(ctx, s.ID, client.ContainerInspectOptions{})
-		if err != nil {
-			continue
-		}
-		out = append(out, fromInspect(svc, res.Container))
+		out = append(out, service{id: s.ID, name: svc})
 	}
 	return out, nil
+}
+
+// inspect looks at the containers. gone: one no longer exists, so it was
+// probably recreated under another id.
+func (e *mobyEngine) inspect(ctx context.Context, list []service) (out []Container, gone bool) {
+	for _, s := range list {
+		res, err := e.api.ContainerInspect(ctx, s.id, client.ContainerInspectOptions{})
+		if err != nil {
+			gone = gone || cerrdefs.IsNotFound(err)
+			continue
+		}
+		out = append(out, fromInspect(s.name, res.Container))
+	}
+	return out, gone
+}
+
+func complete(list []service) bool {
+	for _, svc := range allServices {
+		if !slices.ContainsFunc(list, func(s service) bool { return s.name == svc }) {
+			return false
+		}
+	}
+	return true
 }
 
 func fromInspect(svc state.ControlPlaneService, r container.InspectResponse) Container {

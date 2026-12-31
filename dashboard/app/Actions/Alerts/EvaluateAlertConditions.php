@@ -37,6 +37,8 @@ final readonly class EvaluateAlertConditions
         $teamIds = array_values(array_map(Cast::id(...), Team::query()->pluck('id')->all()));
         $rules = $this->settings->forTeams($teamIds);
         $counts = ['raised' => 0, 'resolved' => 0];
+        $open = Alert::query()->where('status', AlertStatus::Firing->value)->get(['team_id', 'rule', 'subject_key'])
+            ->groupBy(static fn (Alert $alert): string => $alert->rule->value);
 
         foreach ($this->conditions->all as $condition) {
             $rule = $condition->rule();
@@ -44,7 +46,7 @@ final readonly class EvaluateAlertConditions
             /** @var array<string, true> $firing "team|subject" */
             $firing = [];
 
-            foreach (Alert::query()->where('rule', $rule->value)->where('status', AlertStatus::Firing->value)->get(['team_id', 'subject_key']) as $alert) {
+            foreach ($open->get($rule->value, []) as $alert) {
                 if ($prefix === null || str_starts_with($alert->subject_key, $prefix)) {
                     $firing[$alert->team_id.'|'.$alert->subject_key] = true;
                 }

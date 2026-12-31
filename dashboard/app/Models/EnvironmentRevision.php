@@ -6,6 +6,7 @@ namespace App\Models;
 
 use App\Data\Specs\EnvironmentSpec;
 use App\Models\Concerns\BelongsToTeam;
+use App\Models\Concerns\HasDataColumns;
 use App\Models\Concerns\HasPublicId;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -32,7 +33,7 @@ use Illuminate\Support\Carbon;
 #[Hidden(['spec'])]
 final class EnvironmentRevision extends Model
 {
-    use BelongsToTeam, HasPublicId;
+    use BelongsToTeam, HasDataColumns, HasPublicId;
 
     public const ?string UPDATED_AT = null;
 

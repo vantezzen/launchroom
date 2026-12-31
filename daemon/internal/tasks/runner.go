@@ -138,7 +138,7 @@ type Options struct {
 	Interval time.Duration
 	// Announced reports whether new tasks are announced right now (the nudge
 	// connection is up): polling is then only the safety net and runs at a
-	// third of the rate (docs/03 §4).
+	// sixth of the rate (docs/03 §4).
 	Announced func() bool
 	// HeartbeatEvery is the heartbeat interval while a task runs (default 20 s; leases last 60 s).
 	HeartbeatEvery time.Duration
@@ -167,7 +167,7 @@ type Options struct {
 const LeaseSkewTolerance = 60 * time.Second
 
 // announcedFactor stretches the poll interval while tasks are announced.
-const announcedFactor = 3
+const announcedFactor = 6
 
 // Runner leases and runs tasks.
 type Runner struct {
@@ -313,8 +313,12 @@ func (r *Runner) run(parent context.Context, t state.Task, prog *progress) {
 	defer r.wg.Done()
 	defer func() {
 		r.mu.Lock()
+		full := len(r.running) >= r.o.MaxConcurrent
 		delete(r.running, t.ID)
 		r.mu.Unlock()
+		if full {
+			r.Kick() // a task may have waited for this slot
+		}
 	}()
 	log := r.o.Log.With("task", t.ID, "type", t.Type, "attempt", t.Attempt)
 	log.Info("task started")

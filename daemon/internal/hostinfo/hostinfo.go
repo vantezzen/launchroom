@@ -19,6 +19,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/vantezzen/launchroom/daemon/internal/docker"
@@ -34,13 +35,77 @@ type Options struct {
 	BuildCacheMB func(ctx context.Context) (int64, bool)
 	// ClockSkew returns the dashboard clock minus the daemon clock.
 	ClockSkew func() (time.Duration, bool)
+	// Building reports whether a build runs (nil: never): images and the
+	// build cache are not measured meanwhile.
+	Building func() bool
+	// LastCleanup is when the last disk cleanup started (nil or zero: none).
+	// It waits for a running one. Sizes from before it are measured again.
+	LastCleanup func() time.Time
 	// ProcRoot is /proc (tests use a fake tree).
 	ProcRoot string
 	Now      func() time.Time
 }
 
 // Collector gathers host health snapshots.
-type Collector struct{ o Options }
+type Collector struct {
+	o Options
+
+	mu         sync.Mutex
+	images     measured[docker.Usage]
+	buildCache measured[int64]
+}
+
+// UsageInterval is how often the size of the images and of the build cache
+// is measured: Docker reads every image and container for it, which takes
+// seconds of CPU.
+const UsageInterval = 30 * time.Minute
+
+// usageRetry is when a reading that failed is tried again. On a slow server
+// it fails because it takes too long, so not with every snapshot.
+const usageRetry = 15 * time.Minute
+
+// measured is a value that is expensive to read.
+type measured[T any] struct {
+	value T
+	ok    bool
+	// at is when the last reading started; failed: it brought nothing.
+	at     time.Time
+	failed bool
+}
+
+// refresh reads the value again when it is unknown, UsageInterval old or
+// from before the last cleanup. A failed reading keeps the last value.
+func (m *measured[T]) refresh(now, cleanup time.Time, read func() (T, bool)) {
+	if since := now.Sub(m.at); m.failed && since < usageRetry || !m.failed && m.ok && since < UsageInterval && m.at.After(cleanup) {
+		return
+	}
+	v, ok := read()
+	m.at, m.failed = now, !ok
+	if ok {
+		m.value, m.ok = v, true
+	}
+}
+
+// measure refreshes what Docker and BuildKit use, never while a build runs.
+func (c *Collector) measure(ctx context.Context) {
+	var cleanup time.Time
+	if c.o.LastCleanup != nil {
+		cleanup = c.o.LastCleanup()
+	}
+	if c.o.Building != nil && c.o.Building() {
+		return
+	}
+	now := c.o.Now()
+	if d := c.o.Docker; d != nil {
+		c.images.refresh(now, cleanup, func() (docker.Usage, bool) {
+			_, u, err := d.Images(ctx)
+			return u, err == nil
+		})
+	}
+	if c.o.BuildCacheMB != nil {
+		c.buildCache.refresh(now, cleanup, func() (int64, bool) { return c.o.BuildCacheMB(ctx) })
+	}
+}
 
 // New returns a Collector.
 func New(o Options) *Collector {
@@ -75,15 +140,16 @@ func (c *Collector) Collect(ctx context.Context) *state.HostHealth {
 		if total, managed, err := d.CountNetworks(ctx); err == nil {
 			h.Networks = &state.NetworkUsage{Total: total, Managed: managed}
 		}
-		if _, u, err := d.Images(ctx); err == nil {
-			h.Docker = &state.DockerUsage{ImagesMB: u.ImagesMB, ImagesReclaimableMB: u.ImagesReclaimableMB, ContainersMB: u.ContainersMB}
-		}
 	}
-	if c.o.BuildCacheMB != nil {
-		if mb, ok := c.o.BuildCacheMB(ctx); ok {
-			h.BuildCacheMB = &mb
-		}
+	c.mu.Lock()
+	c.measure(ctx)
+	if u := c.images.value; c.images.ok {
+		h.Docker = &state.DockerUsage{ImagesMB: u.ImagesMB, ImagesReclaimableMB: u.ImagesReclaimableMB, ContainersMB: u.ContainersMB}
 	}
+	if mb := c.buildCache.value; c.buildCache.ok {
+		h.BuildCacheMB = &mb
+	}
+	c.mu.Unlock()
 	if c.o.ClockSkew != nil {
 		if d, ok := c.o.ClockSkew(); ok {
 			ms := d.Milliseconds()

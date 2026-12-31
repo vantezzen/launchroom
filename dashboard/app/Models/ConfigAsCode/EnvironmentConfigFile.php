@@ -8,6 +8,7 @@ use App\Data\ConfigAsCode\ConfigFileProblemData;
 use App\Data\ConfigAsCode\ManagedConfigData;
 use App\Enums\ConfigAsCode\ConfigFileStatus;
 use App\Models\Concerns\BelongsToTeam;
+use App\Models\Concerns\HasDataColumns;
 use App\Models\Environment;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
@@ -38,7 +39,7 @@ use Spatie\LaravelData\DataCollection;
 #[Fillable(['team_id', 'environment_id', 'path', 'repository', 'commit_sha', 'status', 'managed', 'errors', 'warnings', 'ignored', 'content_hash', 'checked_at', 'applied_at'])]
 final class EnvironmentConfigFile extends Model
 {
-    use BelongsToTeam;
+    use BelongsToTeam, HasDataColumns;
 
     /** @var array<string, mixed> */
     protected $attributes = [

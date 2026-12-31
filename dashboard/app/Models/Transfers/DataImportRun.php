@@ -13,6 +13,7 @@ use App\Enums\Transfers\ImportSourceKind;
 use App\Events\Broadcasts\ServiceActivityChanged;
 use App\Models\Backups\BackupRun;
 use App\Models\Concerns\BelongsToTeam;
+use App\Models\Concerns\HasDataColumns;
 use App\Models\Concerns\HasPublicId;
 use App\Models\Concerns\HasStatusTransitions;
 use App\Models\DaemonTask;
@@ -67,7 +68,7 @@ use Illuminate\Support\Carbon;
 #[Hidden(['sealed_source', 'reserved_task_id'])]
 final class DataImportRun extends Model
 {
-    use BelongsToTeam, HasPublicId;
+    use BelongsToTeam, HasDataColumns, HasPublicId;
 
     /** @use HasStatusTransitions<ImportRunStatus> */
     use HasStatusTransitions;

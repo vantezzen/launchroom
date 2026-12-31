@@ -757,7 +757,8 @@ final readonly class AdvanceDeployment
 
         if ($assets !== null) {
             $deployment->forceFill(['asset_site' => $assets])->save();
-            NodeStateInvalidated::edges($deployment->team_id);
+            // Not the servers rendered here: the queued render would repeat it while the app starts.
+            NodeStateInvalidated::edges($deployment->team_id, except: $servers);
         }
 
         $versions = $this->render($servers, $deployment);

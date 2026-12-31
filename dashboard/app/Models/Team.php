@@ -6,6 +6,7 @@ namespace App\Models;
 
 use App\Data\Teams\TeamSettingsData;
 use App\Enums\TeamRole;
+use App\Models\Concerns\HasDataColumns;
 use App\Models\Concerns\HasPublicId;
 use App\Models\Dns\DnsConnection;
 use App\Models\Imports\ImportRun;
@@ -31,7 +32,7 @@ use Illuminate\Support\Carbon;
 final class Team extends Model
 {
     /** @use HasFactory<TeamFactory> */
-    use HasFactory, HasPublicId;
+    use HasDataColumns, HasFactory, HasPublicId;
 
     /** @var array<string, mixed> */
     protected $attributes = [

@@ -15,6 +15,7 @@ use App\Enums\ServerRole;
 use App\Events\DaemonTaskFinished;
 use App\Events\DaemonTaskQueued;
 use App\Models\Concerns\BelongsToTeam;
+use App\Models\Concerns\HasDataColumns;
 use App\Models\Concerns\HasPublicId;
 use App\Models\Concerns\HasStatusTransitions;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -45,6 +46,7 @@ use stdClass;
  * @property Carbon|null $lease_expires_at
  * @property Carbon|null $deadline_at
  * @property int $timeout_seconds
+ * @property int|null $expected_seconds how long a build will probably take (App\Services\Builds\BuildDurations)
  * @property Carbon|null $cancel_requested_at
  * @property int|null $completed_attempt
  * @property TaskResult|null $result
@@ -62,10 +64,10 @@ use stdClass;
  * @property Carbon|null $updated_at
  * @property-read Server|null $server
  */
-#[Fillable(['team_id', 'server_id', 'pinned_to_server', 'required_role', 'type', 'spec', 'max_attempts', 'timeout_seconds', 'deployment_id', 'purpose', 'seal', 'required_features', 'required_platform', 'platform_emulation', 'requested_by_id'])]
+#[Fillable(['team_id', 'server_id', 'pinned_to_server', 'required_role', 'type', 'spec', 'max_attempts', 'timeout_seconds', 'expected_seconds', 'deployment_id', 'purpose', 'seal', 'required_features', 'required_platform', 'platform_emulation', 'requested_by_id'])]
 final class DaemonTask extends Model
 {
-    use BelongsToTeam, HasPublicId;
+    use BelongsToTeam, HasDataColumns, HasPublicId;
 
     /** @use HasStatusTransitions<DaemonTaskStatus> */
     use HasStatusTransitions;
@@ -157,6 +159,7 @@ final class DaemonTask extends Model
             'attempt' => 'integer',
             'max_attempts' => 'integer',
             'timeout_seconds' => 'integer',
+            'expected_seconds' => 'integer',
             'completed_attempt' => 'integer',
             'leased_at' => 'datetime',
             'lease_expires_at' => 'datetime',

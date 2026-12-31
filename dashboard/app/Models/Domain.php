@@ -14,6 +14,7 @@ use App\Enums\CertFailureKind;
 use App\Enums\CertStatus;
 use App\Enums\DomainKind;
 use App\Models\Concerns\BelongsToTeam;
+use App\Models\Concerns\HasDataColumns;
 use App\Models\Concerns\HasPublicId;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
@@ -57,7 +58,7 @@ use Spatie\LaravelData\DataCollection;
 #[Fillable(['team_id', 'service_instance_id', 'hostname', 'kind', 'redirect_to', 'redirect', 'target_port', 'headers', 'allow_from', 'paths', 'rate_limit', 'bot_check'])]
 final class Domain extends Model
 {
-    use BelongsToTeam, HasPublicId;
+    use BelongsToTeam, HasDataColumns, HasPublicId;
 
     public static function publicIdPrefix(): string
     {

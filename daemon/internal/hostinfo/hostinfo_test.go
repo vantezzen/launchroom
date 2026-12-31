@@ -93,3 +93,83 @@ func TestBehindNAT(t *testing.T) {
 		t.Error("an unknown address is never reported behind NAT")
 	}
 }
+
+// countingHost counts how often the images are measured.
+type countingHost struct {
+	fakeHost
+	reads int
+}
+
+func (h *countingHost) Images(context.Context) ([]docker.Image, docker.Usage, error) {
+	h.reads++
+	return nil, docker.Usage{ImagesMB: int64(h.reads)}, nil
+}
+
+func TestCollectMeasuresImagesSeldom(t *testing.T) {
+	now := time.Date(2026, 10, 18, 12, 0, 0, 0, time.UTC)
+	var cleanup time.Time
+	building := true
+	host := &countingHost{}
+	caches := 0
+	c := New(Options{
+		Docker: host, ProcRoot: t.TempDir(), Now: func() time.Time { return now },
+		Building: func() bool { return building }, LastCleanup: func() time.Time { return cleanup },
+		BuildCacheMB: func(context.Context) (int64, bool) { caches++; return int64(caches), true },
+	})
+	collect := func(what string, after time.Duration, want int64) {
+		t.Helper()
+		now = now.Add(after)
+		h := c.Collect(t.Context())
+		if want == 0 {
+			if h.Docker != nil || h.BuildCacheMB != nil {
+				t.Fatalf("%s: %+v, build cache %v", what, h.Docker, h.BuildCacheMB)
+			}
+			return
+		}
+		if h.Docker == nil || h.Docker.ImagesMB != want || h.BuildCacheMB == nil || *h.BuildCacheMB != want {
+			t.Fatalf("%s: %+v, build cache %v, want reading %d", what, h.Docker, h.BuildCacheMB, want)
+		}
+	}
+	collect("a build runs, nothing known yet", 0, 0)
+	building = false
+	collect("first reading", 5*time.Minute, 1)
+	collect("reused", 5*time.Minute, 1)
+	collect("due", UsageInterval, 2)
+
+	now = now.Add(time.Minute)
+	cleanup = now
+	collect("after a cleanup", time.Minute, 3)
+	collect("reused after the cleanup", time.Minute, 3)
+
+	building = true
+	collect("due while a build runs", UsageInterval, 3)
+	building = false
+	collect("after the build", 5*time.Minute, 4)
+}
+
+// A slow server fails to answer in time: asking again with every snapshot
+// would keep it busy for good.
+func TestAFailedReadingWaits(t *testing.T) {
+	at, reads, answers := time.Date(2026, 12, 29, 12, 0, 0, 0, time.UTC), 0, false
+	var m measured[int]
+	read := func(after time.Duration, want int) {
+		t.Helper()
+		at = at.Add(after)
+		m.refresh(at, time.Time{}, func() (int, bool) { reads++; return reads, answers })
+		if reads != want {
+			t.Fatalf("%d readings after %v, want %d", reads, after, want)
+		}
+	}
+	read(0, 1)
+	read(5*time.Minute, 1)
+	read(usageRetry, 2)
+	answers = true
+	read(usageRetry, 3)
+	read(usageRetry, 3)
+	answers = false
+	read(UsageInterval, 4)
+	read(5*time.Minute, 4)
+	if !m.ok || m.value != 3 {
+		t.Fatalf("a failed reading lost the last value: %+v", m)
+	}
+}

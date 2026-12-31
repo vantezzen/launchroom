@@ -10,6 +10,7 @@ use App\Data\Imports\ImportPlan;
 use App\Enums\Contracts\HasTransitionTable;
 use App\Enums\Imports\ImportRunStatus;
 use App\Models\Concerns\BelongsToTeam;
+use App\Models\Concerns\HasDataColumns;
 use App\Models\Concerns\HasPublicId;
 use App\Models\Concerns\HasSealedSecret;
 use App\Models\Concerns\HasStatusTransitions;
@@ -72,7 +73,7 @@ use InvalidArgumentException;
 #[UseFactory(ImportRunFactory::class)]
 final class ImportRun extends Model implements SealedRow
 {
-    use BelongsToTeam;
+    use BelongsToTeam, HasDataColumns;
 
     /** @use HasFactory<ImportRunFactory> */
     use HasFactory;

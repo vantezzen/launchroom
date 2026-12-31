@@ -49,3 +49,45 @@ func TestAssetRoutes(t *testing.T) {
 		t.Errorf("roots %+v", got[0].StaticRoots)
 	}
 }
+
+// Hashed files the edge has are served before the firewall, everything else
+// after it.
+func TestHashedFilesComeBeforeTheFirewall(t *testing.T) {
+	app := Route{Spec: state.RouteSpec{
+		ID: "rt_01J9Z8X7W6V5T4S3R2Q1P0N9S6", Hosts: []state.Hostname{"next.example.com"}, TLS: state.TLSACME,
+		Upstreams: []state.RouteUpstream{{Workload: wlB, Port: 3000}}, Waf: &state.RouteWaf{Mode: state.WafModeBlock, Paranoia: 1},
+		Headers: map[state.HeaderName]string{"X-Robots-Tag": "noindex"},
+		Assets:  &state.RouteAssets{Path: "/_next/static", Versions: []state.RouteAssetVersion{{Site: siteA, Version: "dpl_2"}}},
+	}, Dial: []string{"10.231.4.6:3000"}, StaticRoots: map[state.StaticSiteID]string{siteA: siteRoot(siteA)}}
+	site := app
+	site.Spec.Assets, site.Spec.Upstreams, site.Spec.Static = nil, nil, &state.RouteStatic{Site: siteA, SPA: true}
+
+	for name, r := range map[string]Route{"app": app, "static site": site} {
+		out := flatten(hashedFilesFirst(r))
+		if !strings.Contains(out, `"handler":"file_server"`) || !strings.Contains(out, `"method":["GET","HEAD"]`) || !strings.Contains(out, "noindex") || !strings.Contains(out, "immutable") {
+			t.Errorf("%s: %s", name, out)
+		}
+		if strings.Contains(out, "index.html") || strings.Contains(out, "reverse_proxy") {
+			t.Errorf("%s: more than exact files before the firewall: %s", name, out)
+		}
+		protected, paths, missing := r, r, r
+		protected.Spec.Protection = &state.RouteProtection{}
+		paths.Spec.Paths = []state.RoutePath{{}}
+		missing.StaticRoots = nil
+		for why, x := range map[string]Route{"protected": protected, "paths": paths, "not copied": missing} {
+			if got := hashedFilesFirst(x); got != nil {
+				t.Errorf("%s, %s: %s", name, why, flatten(got))
+			}
+		}
+	}
+
+	o := renderOpts
+	o.Waf = &WafOptions{LogAddress: "127.0.0.1:2025"}
+	cfg, err := Render([]Route{app}, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if file, waf := strings.Index(string(cfg), `"file_server"`), strings.Index(string(cfg), `"waf"`); file < 0 || waf < file {
+		t.Errorf("file at %d, firewall at %d", file, waf)
+	}
+}

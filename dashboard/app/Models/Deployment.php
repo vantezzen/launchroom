@@ -20,6 +20,7 @@ use App\Enums\DeploymentStatus;
 use App\Enums\DeploymentTrigger;
 use App\Events\DeploymentStatusChanged;
 use App\Models\Concerns\BelongsToTeam;
+use App\Models\Concerns\HasDataColumns;
 use App\Models\Concerns\HasPublicId;
 use App\Models\Concerns\HasStatusTransitions;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -97,7 +98,7 @@ use LogicException;
 #[Hidden(['env_snapshot'])]
 final class Deployment extends Model
 {
-    use BelongsToTeam, HasPublicId;
+    use BelongsToTeam, HasDataColumns, HasPublicId;
 
     /** @use HasStatusTransitions<DeploymentStatus> */
     use HasStatusTransitions;
@@ -268,7 +269,7 @@ final class Deployment extends Model
      */
     public function recordImageFacts(ImageFacts $facts): bool
     {
-        if ($this->plan?->summary?->image instanceof ImageFacts || $this->image_facts?->toArray() === $facts->toArray()) {
+        if ($this->image_facts?->toArray() === $facts->toArray() || $this->plan?->summary?->image instanceof ImageFacts) {
             return false;
         }
 

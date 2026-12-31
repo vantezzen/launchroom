@@ -9,6 +9,7 @@ use App\Data\Security\InvestigationReportData;
 use App\Enums\Contracts\HasTransitionTable;
 use App\Enums\Security\InvestigationStatus;
 use App\Models\Concerns\BelongsToTeam;
+use App\Models\Concerns\HasDataColumns;
 use App\Models\Concerns\HasPublicId;
 use App\Models\Concerns\HasStatusTransitions;
 use App\Models\Project;
@@ -55,7 +56,7 @@ use Spatie\LaravelData\DataCollection;
 #[Table(name: 'security_investigations')]
 final class SecurityInvestigation extends Model
 {
-    use BelongsToTeam, HasPublicId;
+    use BelongsToTeam, HasDataColumns, HasPublicId;
 
     /** @use HasStatusTransitions<InvestigationStatus> */
     use HasStatusTransitions;

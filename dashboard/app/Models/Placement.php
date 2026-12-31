@@ -12,6 +12,7 @@ use App\Enums\ProbeState;
 use App\Enums\WorkloadPhase;
 use App\Enums\WorkloadRole;
 use App\Models\Concerns\BelongsToTeam;
+use App\Models\Concerns\HasDataColumns;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
@@ -56,7 +57,7 @@ use Illuminate\Support\Carbon;
 #[Fillable(['team_id', 'service_instance_id', 'deployment_id', 'server_id', 'slot', 'workload_id', 'memory_mb', 'cpus', 'role', 'drain_until'])]
 final class Placement extends Model
 {
-    use BelongsToTeam;
+    use BelongsToTeam, HasDataColumns;
 
     /** @var array<string, mixed> */
     protected $attributes = [

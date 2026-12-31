@@ -52,8 +52,11 @@ type Options struct {
 	// Ingress may be nil (no ingress management).
 	Ingress   Ingress
 	StopGrace time.Duration
-	// OnProgress is called (non-blocking) when statuses change mid-pass, e.g. before a long pull.
+	// OnProgress is called (non-blocking) when statuses change mid-pass.
 	OnProgress func()
+	// OnPullProgress is called (non-blocking) when a pull starts or moves
+	// (default: OnProgress).
+	OnPullProgress func()
 	// PullWait is how long a pass waits for an image pull it started
 	// before it goes on without the workloads that need it (default
 	// DefaultPullWait); the pull goes on in the background.
@@ -123,6 +126,9 @@ type Reconciler struct {
 	// in the background, so one stuck download never holds back the rest
 	// of the desired state (D68); AbandonPulls cancels the unneeded ones.
 	pulls map[state.ImageRef]*bgPull
+	// early are pulls of images built here that no desired state asked for
+	// yet (PullEarly).
+	early map[state.ImageRef]*bgPull
 	// slow is the work beside the pass, by what it is about (remote.go).
 	slow       map[string]*besideWork
 	remoteWait time.Duration
@@ -202,6 +208,9 @@ func New(o Options) *Reconciler {
 	if o.OnProgress == nil {
 		o.OnProgress = func() {}
 	}
+	if o.OnPullProgress == nil {
+		o.OnPullProgress = o.OnProgress
+	}
 	if o.OnPullDone == nil {
 		o.OnPullDone = func() {}
 	}
@@ -211,7 +220,7 @@ func New(o Options) *Reconciler {
 	r := &Reconciler{
 		o: o, observed: map[state.WorkloadID]observed{}, book: map[state.WorkloadID]note{}, deletions: map[state.HostName]state.VolumeDeletionResult{},
 		emptying: map[string]bool{}, emptied: map[string]state.VolumeDeletionResult{}, restarts: map[string]restartBook{},
-		marks: map[state.WorkloadID]mark{}, boot: o.Now(), pulls: map[state.ImageRef]*bgPull{},
+		marks: map[state.WorkloadID]mark{}, boot: o.Now(), pulls: map[state.ImageRef]*bgPull{}, early: map[state.ImageRef]*bgPull{},
 		watchers: map[string]*exitWatcher{}, slow: map[string]*besideWork{}, remoteWait: defaultRemoteWait, stopping: map[string]time.Time{}, images: map[state.ImageRef]docker.ImageConfig{},
 	}
 	r.loadMarks()
@@ -749,7 +758,7 @@ func (r *Reconciler) markPulling(p Plan, image state.ImageRef) {
 			r.setNote(a.Workload, state.PhasePulling, "pulling "+string(image))
 		}
 	}
-	r.o.OnProgress()
+	r.o.OnPullProgress()
 }
 
 // pullProgress records an in-flight pull's progress on the workloads waiting
@@ -776,7 +785,7 @@ func (r *Reconciler) pullProgress(image state.ImageRef, pp docker.PullProgress) 
 		}
 	}
 	r.mu.Unlock()
-	r.o.OnProgress()
+	r.o.OnPullProgress()
 }
 
 // removeContainer stops and removes a container; a workload container's

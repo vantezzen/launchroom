@@ -595,6 +595,7 @@ func RenderTLS(routes []Route, t TLS, o Options) ([]byte, error) {
 			// (D158).
 			sub = append(sub, o.botCheckRoutes(r.Spec)...)
 			if o.wafOn(r) {
+				sub = append(sub, hashedFilesFirst(r)...)
 				sub = append(sub, wafHandlers(r.Spec.ID, wafDirs, o.Trace != nil)...)
 			}
 			sub = append(sub, o.appRoutes(r)...)
@@ -794,12 +795,20 @@ func encodeRoute() obj {
 // to an address that never works, so the edge puts the route's own there.
 const listenAddress = `^https?://(0\.0\.0\.0|\[::\])(?::[0-9]+)?(/.*)?$`
 
+// streamCloseDelay is how long a WebSocket opened under an earlier config
+// stays open. Its config stays in memory as long (about 1 MB with 13 routes
+// and the web firewall), so a busy server must not collect them for days.
+const streamCloseDelay = "1h"
+
 // proxyHandler is the reverse proxy to dials (static: with upstreams; the
 // wake handler's routes take theirs from the module instead).
 func (o Options) proxyHandler(dials []string, static bool) obj {
 	proxy := obj{
 		"handler":        "reverse_proxy",
 		"flush_interval": -1, // streaming / SSE / WebSocket pass-through
+		// Every config change (each deployment of any app) would otherwise
+		// close all open WebSockets on this server, at once (D193).
+		"stream_close_delay": streamCloseDelay,
 	}
 	// Proxy hold (docs/24 §6.6): launchroomd's active probe decides which
 	// replicas are dials. Caddy's passive check only helps to skip a dead

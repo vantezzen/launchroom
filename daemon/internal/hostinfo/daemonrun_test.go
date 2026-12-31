@@ -6,12 +6,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/moby/moby/api/types/volume"
-	mobyclient "github.com/moby/moby/client"
 
 	"github.com/vantezzen/launchroom/daemon/internal/docker"
 	"github.com/vantezzen/launchroom/daemon/internal/names"
@@ -155,57 +153,73 @@ func TestDockerCheckAndReconcile(t *testing.T) {
 	validHost(t, &state.HostStatus{CPUs: 1, DaemonVersion: "1.0.0", Docker: d.Snapshot(), Reconcile: rs})
 }
 
-type fakeDF struct {
-	res mobyclient.DiskUsageResult
-	err error
+// fakeSizer measures volumes: a size below zero fails.
+type fakeSizer struct {
+	volumes  []docker.Volume
+	sizes    map[string]int64
+	err      error
+	measured []string
 }
 
-func (f fakeDF) DiskUsage(context.Context, mobyclient.DiskUsageOptions) (mobyclient.DiskUsageResult, error) {
-	return f.res, f.err
+func (f *fakeSizer) ListVolumes(context.Context) ([]docker.Volume, error) { return f.volumes, f.err }
+
+func (f *fakeSizer) MeasureVolume(_ context.Context, v docker.Volume) (int64, error) {
+	f.measured = append(f.measured, v.Name)
+	if n := f.sizes[v.Name]; n >= 0 {
+		return n, nil
+	}
+	return 0, errors.New("can't be measured")
 }
 
 // G18: per-volume sizes of this server's managed volumes, retired ones
 // marked, WAL backlog.
 func TestDiskBreakdown(t *testing.T) {
-	vol := func(id, server string, size int64) volume.Volume {
-		return volume.Volume{
-			Name:      names.VolumePrefix + id,
-			Labels:    map[string]string{names.LabelManaged: "true", names.LabelServer: server, names.LabelVolume: id},
-			UsageData: &volume.UsageData{Size: size, RefCount: 1},
-		}
+	const a, b, old = "vol_01J9Z8X7W6V5T4S3R2Q1P0N9AA", "vol_01J9Z8X7W6V5T4S3R2Q1P0N9BB", "lr-v_0123456789abcdef"
+	vol := func(name, id, server string) docker.Volume {
+		return docker.Volume{Name: name, Labels: map[string]string{names.LabelManaged: "true", names.LabelServer: server, names.LabelVolume: id}}
 	}
-	df := fakeDF{res: mobyclient.DiskUsageResult{Volumes: mobyclient.VolumesDiskUsage{Items: []volume.Volume{
-		vol("vol_01J9Z8X7W6V5T4S3R2Q1P0N9AA", testServer, 3<<30),
-		vol("vol_01J9Z8X7W6V5T4S3R2Q1P0N9BB", testServer, 5<<20),
-		vol("vol_01J9Z8X7W6V5T4S3R2Q1P0N9CC", "srv_01J9Z8X7W6V5T4S3R2Q1P0N9ZZ", 1<<30),
-		vol("caddy-data", testServer, 1<<20),
-		{Name: "foreign", Labels: map[string]string{}},
-		// The old copy of a moved volume, and one that isn't on Docker's disk.
-		{Name: "lr-v_0123456789abcdef", Labels: vol("vol_01J9Z8X7W6V5T4S3R2Q1P0N9AA", testServer, 0).Labels, UsageData: &volume.UsageData{Size: 1 << 20}},
-		{Name: "lr-v_fedcba9876543210", Labels: map[string]string{
-			names.LabelManaged: "true", names.LabelServer: testServer, names.LabelVolume: "vol_01J9Z8X7W6V5T4S3R2Q1P0N9DD",
-			names.LabelStorage: "sto_01J9Z8X7W6V5T4S3R2Q1P0N9DD",
-		}},
-	}}}}
+	nameA, nameB := names.VolumePrefix+a, names.VolumePrefix+b
+	elsewhere := vol("lr-v_fedcba9876543210", "vol_01J9Z8X7W6V5T4S3R2Q1P0N9DD", testServer)
+	elsewhere.Labels[names.LabelStorage] = "sto_01J9Z8X7W6V5T4S3R2Q1P0N9DD"
+	f := &fakeSizer{
+		volumes: []docker.Volume{
+			vol(nameA, a, testServer), vol(nameB, b, testServer),
+			vol("lr-v_other", "vol_01J9Z8X7W6V5T4S3R2Q1P0N9CC", "srv_01J9Z8X7W6V5T4S3R2Q1P0N9ZZ"),
+			vol("lr-system-buildkit-state", "", testServer), {Name: "foreign", Labels: map[string]string{}},
+			vol(old, a, testServer), // the old copy of a moved volume
+			elsewhere,               // not on Docker's disk
+		},
+		sizes: map[string]int64{nameA: 3 << 30, nameB: 5 << 20, old: 1 << 20},
+	}
 	at := time.Date(2026, 11, 17, 10, 0, 0, 0, time.UTC)
-	d := DiskBreakdown(context.Background(), df, testServer, DiskBreakdownInput{
-		Declared: map[state.VolumeID]state.HostName{"vol_01J9Z8X7W6V5T4S3R2Q1P0N9AA": state.HostName(names.VolumePrefix + "vol_01J9Z8X7W6V5T4S3R2Q1P0N9AA")}, WalPendingSegments: 3, Now: at,
-	})
-	if d == nil || len(d.Volumes) != 3 || d.WalBacklogMB == nil || *d.WalBacklogMB != 48 {
+	in := DiskBreakdownInput{Declared: map[state.VolumeID]state.HostName{a: state.HostName(nameA)}, WalPendingSegments: 3, Now: at}
+	d := DiskBreakdown(t.Context(), f, testServer, in)
+	want := []state.VolumeUsage{{ID: a, SizeMB: 3072}, {ID: b, SizeMB: 5, Retired: true}, {ID: a, SizeMB: 1, Name: old}}
+	if d == nil || !slices.Equal(d.Volumes, want) || d.WalBacklogMB == nil || *d.WalBacklogMB != 48 {
 		t.Fatalf("breakdown %+v", d)
 	}
-	if d.Volumes[0] != (state.VolumeUsage{ID: "vol_01J9Z8X7W6V5T4S3R2Q1P0N9AA", SizeMB: 3072}) ||
-		d.Volumes[1] != (state.VolumeUsage{ID: "vol_01J9Z8X7W6V5T4S3R2Q1P0N9BB", SizeMB: 5, Retired: true}) ||
-		d.Volumes[2] != (state.VolumeUsage{ID: "vol_01J9Z8X7W6V5T4S3R2Q1P0N9AA", SizeMB: 1, Name: "lr-v_0123456789abcdef"}) {
-		t.Fatalf("volumes %+v", d.Volumes)
+	if !slices.Equal(f.measured, []string{nameA, nameB, old}) {
+		t.Fatalf("measured %v: only this server's volumes on Docker's disk are", f.measured)
 	}
 	validHost(t, &state.HostStatus{CPUs: 1, DaemonVersion: "1.0.0", Health: &state.HostHealth{CollectedAt: at, Disk: d}})
 
-	if DiskBreakdown(context.Background(), fakeDF{err: errors.New("down")}, testServer, DiskBreakdownInput{Now: at}) != nil {
-		t.Fatal("breakdown without Docker")
+	// The next time the largest comes last, and one that fails keeps its size.
+	f.measured, f.sizes[nameA] = nil, -1
+	in.Before, in.WalPendingSegments = d, -1
+	d = DiskBreakdown(t.Context(), f, testServer, in)
+	if !slices.Equal(d.Volumes, want) || d.WalBacklogMB != nil || !slices.Equal(f.measured, []string{old, nameB, nameA}) {
+		t.Fatalf("again %+v, measured %v", d, f.measured)
 	}
-	if d := DiskBreakdown(context.Background(), df, testServer, DiskBreakdownInput{WalPendingSegments: -1, Now: at}); d.WalBacklogMB != nil {
-		t.Fatal("WAL backlog without archives")
+	in.Before = nil
+	if d = DiskBreakdown(t.Context(), f, testServer, in); !slices.Equal(d.Volumes, want[1:]) {
+		t.Fatalf("a size that isn't known: %+v", d.Volumes)
+	}
+	f.sizes = map[string]int64{nameA: -1, nameB: -1, old: -1}
+	if d = DiskBreakdown(t.Context(), f, testServer, in); d != nil {
+		t.Fatalf("no size is known, which isn't the same as no volumes: %+v", d)
+	}
+	if DiskBreakdown(t.Context(), &fakeSizer{err: errors.New("down")}, testServer, in) != nil {
+		t.Fatal("breakdown without Docker")
 	}
 }
 

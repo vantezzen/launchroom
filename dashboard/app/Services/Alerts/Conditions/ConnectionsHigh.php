@@ -80,6 +80,7 @@ final readonly class ConnectionsHigh extends AlertCondition
         }
 
         $out = [];
+        $models = ServiceInstance::query()->whereKey(array_keys($databases))->with(['service', 'environment.project'])->get()->keyBy('id');
 
         foreach ($databases as $id => $database) {
             $rule = $rules[$database['team']][AlertRule::ConnectionsHigh->value];
@@ -89,7 +90,7 @@ final readonly class ConnectionsHigh extends AlertCondition
             }
 
             $percent = array_sum($database['percent']) / count($database['percent']);
-            $instance = ServiceInstance::query()->whereKey($id)->with(['service', 'environment.project'])->first();
+            $instance = $models->get($id);
 
             if (! $instance instanceof ServiceInstance) {
                 continue;

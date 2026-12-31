@@ -9,6 +9,7 @@ use App\Data\Moves\HandoverManifestData;
 use App\Data\Moves\MoveReceiverData;
 use App\Enums\Contracts\HasTransitionTable;
 use App\Enums\Moves\ControlPlaneMoveStatus;
+use App\Models\Concerns\HasDataColumns;
 use App\Models\Concerns\HasPublicId;
 use App\Models\Concerns\HasStatusTransitions;
 use App\Models\Server;
@@ -64,7 +65,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 #[Hidden(['token_hash', 'sealed_join_token', 'handover'])]
 final class ControlPlaneMove extends Model
 {
-    use HasPublicId;
+    use HasDataColumns, HasPublicId;
 
     /** @use HasStatusTransitions<ControlPlaneMoveStatus> */
     use HasStatusTransitions;

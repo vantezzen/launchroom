@@ -6,6 +6,29 @@ Changes per release. The release workflow copies the section of the released ver
 
 ### Improved
 
+- A new version goes live sooner after its build: its image is downloaded as soon as it is built, health checks of a starting app run more often at first, and the steps of a deployment no longer wait for the next poll of a queue.
+- Pushes of Next.js apps are much smaller: unchanged packages are no longer packed, uploaded and downloaded again. For a small app that is 2 MB per push instead of 42.
+- Builds with a lot of output no longer keep the dashboard busy: storing 300 log lines takes a seventh of the CPU.
+- Housekeeping stays out of the way of deployments: the daily cleanup waits for a running build, and the jobs of every full minute leave the CPU to a starting app.
+- Copying images between servers that only reach each other through the relay is about three times as fast.
+- When several builds wait, short ones go first. A long build is never held back for longer than it is expected to take.
+- Several builds in a row no longer get slower and slower: the build engine is restarted between them.
+- launchroom uses about half as much CPU while nothing happens on a server with one core, which leaves more for builds and your apps.
+- Measuring how large your volumes are takes a few seconds. On servers with a large build cache it kept the CPU busy for over a minute, twice an hour.
+- The security scan of a new version starts once it has been live for 10 minutes, and is skipped when another version replaced it by then. Automatic security updates are still scanned at once.
+- JavaScript, CSS and font files that the edge serves itself take a quarter of the CPU and a third of the time on apps with the web firewall: they no longer go through its rules. Pages, API requests and missing files still do.
+
+### Fixed
+
+- A secret that launchroom generated for the first deployment of an app, such as Laravel's `APP_KEY`, is hidden in the logs of that deployment as well.
+- Deploying an app no longer closes the WebSocket connections of the other apps on the server. They stay open for up to an hour after a change.
+- `./launchroom uninstall` with `delete` also removes the images of earlier deployments. They stayed on the server before.
+- Small servers no longer log "this first build starts from scratch" on every build.
+
+## 0.3.2
+
+### Improved
+
 - Pushes go live faster on small servers. A build no longer waits for the security scan of the previous deployment, which took up to 2.5 minutes on one CPU core.
 - An open project page no longer slows down the deployment it shows, and launchroom checks its own containers less often.
 - Images of Node.js apps are up to 270 MB smaller, so servers download and start them sooner.

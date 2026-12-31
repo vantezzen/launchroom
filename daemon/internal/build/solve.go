@@ -333,9 +333,10 @@ func (m *logMapper) failedStep() string {
 	return m.failed
 }
 
-// NoCacheYet replaces BuildKit's "cache importer … not found" error on the
-// first build of a service (no cache/<service>:buildcache pushed yet).
-const NoCacheYet = "No build cache yet for this service: this first build starts from scratch."
+// NoCacheYet replaces BuildKit's "cache importer … not found" error while no
+// cache/<service>:buildcache was pushed: on the first build of a service, and
+// on every build of small servers, which don't export it (D187).
+const NoCacheYet = "No build cache yet for this service in the registry. Steps this server built before are reused."
 
 // isCacheImport is BuildKit's "importing cache manifest from <ref>" vertex.
 // Its errors never fail the solve: a cache source that can't be loaded just

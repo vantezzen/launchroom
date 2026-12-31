@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Data\Servers\NodeStateFacts;
+use App\Models\Concerns\HasDataColumns;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -25,6 +26,8 @@ use Illuminate\Support\Carbon;
 #[Fillable(['server_id', 'version', 'document', 'document_hash', 'facts', 'created_at'])]
 final class NodeStateVersion extends Model
 {
+    use HasDataColumns;
+
     public const ?string UPDATED_AT = null;
 
     /**

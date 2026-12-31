@@ -504,6 +504,8 @@ services:
       - ../deploy/daemon/compose.yml:/var/www/install/daemon-compose.yml:ro
       # The installer's Zot config template, to keep the dashboard's renderer in sync (docs/14 §9.11).
       - ../deploy/images/zot/config.json:/var/www/install/zot-config.json:ro
+      # The horizon and scheduler healthchecks, run against what both really write.
+      - ../deploy/images/dashboard/alive.php:/var/www/install/alive.php:ro
     entrypoint: ["/opt/launchroom-dev/with-node-modules.sh"]
     depends_on:
       postgres:

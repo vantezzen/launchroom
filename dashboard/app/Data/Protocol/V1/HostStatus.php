@@ -5,13 +5,17 @@ declare(strict_types=1);
 namespace App\Data\Protocol\V1;
 
 use App\Data\Attributes\UnknownCodeAsNull;
+use App\Support\Protocol\EachMatches;
 use App\Support\Protocol\Grammar;
+use App\Support\Protocol\SectionRules;
 use App\Support\PublicId;
+use Illuminate\Contracts\Validation\ValidationRule;
 use Spatie\LaravelData\Attributes\Validation\Max;
 use Spatie\LaravelData\Attributes\Validation\Min;
 use Spatie\LaravelData\Attributes\Validation\Regex;
 use Spatie\LaravelData\Data;
 use Spatie\LaravelData\Optional;
+use Spatie\LaravelData\Support\Validation\ValidationContext;
 
 /**
  * Report.host (protocol/schema/v1/report.json): host facts with the latest
@@ -74,14 +78,14 @@ final class HostStatus extends Data
     public const string ORIGIN_PATTERN = '#^https://(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?::[1-9][0-9]{0,4})?$#D';
 
     /**
-     * @return array<string, list<string>>
+     * @return array<string, list<string|ValidationRule>>
      */
-    public static function rules(): array
+    public static function rules(?ValidationContext $context = null): array
     {
         $size = ['sometimes', 'integer', 'min:0'];
         $time = ['string', 'regex:'.Report::TIME_PATTERN];
 
-        return [
+        return SectionRules::for([
             'health' => ['nullable', 'array'],
             'health.collectedAt' => ['required_with:health', ...$time],
             'health.dataDisk' => ['nullable', 'array'],
@@ -155,8 +159,7 @@ final class HostStatus extends Data
             'links.*.error' => ['sometimes', 'string', 'max:256'],
             'links.*.throughputMbps' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:400000', 'required_with:links.*.throughputAt'],
             'links.*.throughputAt' => ['sometimes', 'nullable', 'required_with:links.*.throughputMbps', ...$time],
-            'features' => ['sometimes', 'nullable', 'array', 'max:128'],
-            'features.*' => ['string', 'regex:'.Grammar::DAEMON_FEATURE],
+            'features' => ['sometimes', 'nullable', 'array', 'max:128', new EachMatches(Grammar::DAEMON_FEATURE)],
             // Which dashboard URL launchroomd uses (docs/05 §4.1), stored by RecordReport.
             // required_array_keys, not required_with: nested rules see the report's root keys (Report.controlPlane).
             'controlPlane' => ['sometimes', 'nullable', 'array', 'required_array_keys:state'],
@@ -220,6 +223,6 @@ final class HostStatus extends Data
             'lastRefusal.status' => ['sometimes', 'integer', 'min:400', 'max:599'],
             'lastRefusal.clockSkewMs' => ['sometimes', 'nullable', 'integer'],
             'lastRefusal.message' => ['sometimes', 'string', 'max:512'],
-        ];
+        ], is_array($context?->payload) ? $context->payload : null);
     }
 }

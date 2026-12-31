@@ -8,6 +8,7 @@ use App\Data\Promotions\PinnedImageData;
 use App\Data\Promotions\PromotionSnapshot;
 use App\Enums\PromotionKind;
 use App\Models\Concerns\BelongsToTeam;
+use App\Models\Concerns\HasDataColumns;
 use App\Models\Concerns\HasPublicId;
 use Illuminate\Contracts\Database\Query\Builder;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -46,7 +47,7 @@ use Spatie\LaravelData\DataCollection;
 #[Hidden(['snapshot', 'target_snapshot'])]
 final class EnvironmentPromotion extends Model
 {
-    use BelongsToTeam, HasPublicId;
+    use BelongsToTeam, HasDataColumns, HasPublicId;
 
     public const ?string UPDATED_AT = null;
 

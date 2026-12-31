@@ -176,8 +176,13 @@ services:
     stop_grace_period: 60s
     oom_score_adj: -500
     mem_reservation: 192m
+    # A small script of the image asks Valkey what `artisan horizon:status`
+    # would, without starting Laravel for it. Images from before it have
+    # only the command.
     healthcheck:
-      test: ["CMD", "php", "artisan", "horizon:status"]
+      test:
+        - CMD-SHELL
+        - f=/usr/local/lib/launchroom/alive.php; [ -f "$$f" ] && exec php -n -d extension=redis "$$f" horizon; exec php artisan horizon:status
       interval: 30s
       timeout: 10s
       start_period: 180s
@@ -222,13 +227,18 @@ services:
     <<: *dashboard
     command: ["php", "artisan", "schedule:work"]
     oom_score_adj: -500
+    # A quarter of the usual share while the CPU is busy: at every full
+    # minute some 20 housekeeping jobs run, and on one core they held up a
+    # deployment for up to 8 s. Builds have less (64).
+    cpu_shares: 256
     # The scheduler writes a heartbeat every minute; the check fails when it
-    # is older than 3 minutes (a hung loop). Dashboards from before the
-    # heartbeat have no such command and count as healthy.
+    # is older than 3 minutes (a hung loop). Read like Horizon's state above;
+    # images without the script have the command, and dashboards from before
+    # the heartbeat have neither and count as healthy.
     healthcheck:
       test:
         - CMD-SHELL
-        - out=$$(php artisan launchroom:scheduler:alive 2>&1) && exit 0; case "$$out" in *"not defined"*) exit 0 ;; esac; echo "$$out"; exit 1
+        - f=/usr/local/lib/launchroom/alive.php; [ -f "$$f" ] && exec php -n -d extension=redis "$$f" scheduler; out=$$(php artisan launchroom:scheduler:alive 2>&1) && exit 0; case "$$out" in *"not defined"*) exit 0 ;; esac; echo "$$out"; exit 1
       interval: 60s
       timeout: 20s
       start_period: 180s

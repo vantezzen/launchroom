@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -500,6 +501,10 @@ func TestReconcileReportsPullProgress(t *testing.T) {
 	h := newHarness(t)
 	w := h.workload(t, wlA, nil)
 	ns := h.nodeState(t, 1, w)
+	// Reported apart from what a deployment waits for.
+	var moves, progress atomic.Int32
+	h.r.o.OnPullProgress = func() { moves.Add(1) }
+	h.r.o.OnProgress = func() { progress.Add(1) }
 	var during state.WorkloadStatus
 	h.d.OnPull = func(ctx context.Context, _ string) {
 		docker.ReportPullProgress(ctx, docker.PullProgress{Stage: docker.PullMirroring})
@@ -509,6 +514,9 @@ func TestReconcileReportsPullProgress(t *testing.T) {
 	}
 	if err := h.r.Reconcile(ctx, ns); err != nil {
 		t.Fatal(err)
+	}
+	if moves.Load() != 3 || progress.Load() != 0 { // the start and two moves
+		t.Fatalf("%d pull reports and %d others, want 3 and 0", moves.Load(), progress.Load())
 	}
 	want := state.PullProgress{Stage: state.PullDownloading, DownloadedBytes: 412_000_000, TotalBytes: 690_000_000}
 	if during.Phase != state.PhasePulling || during.Pull == nil || during.Pull.UpdatedAt == nil || !during.Pull.UpdatedAt.Equal(t0) {

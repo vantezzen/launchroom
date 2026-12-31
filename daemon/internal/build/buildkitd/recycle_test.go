@@ -46,6 +46,41 @@ func TestKeepSmallRestartsAnIdleBuildkitdOnce(t *testing.T) {
 	}
 }
 
+func TestBuildsInARowGetANewBuildkitd(t *testing.T) {
+	r := newReadyRig(t, 5*time.Second)
+	r.container(t)
+	slots := make(chan struct{}, 2)
+	stops := func() (n int) {
+		for _, c := range r.d.Calls() {
+			if strings.HasPrefix(c, "stop") {
+				n++
+			}
+		}
+		return n
+	}
+	slots <- struct{}{} // the build's own
+	for range recycleAfter {
+		r.m.BeforeBuild(t.Context(), slots)
+	}
+	if stops() != 0 {
+		t.Fatal("restarted too early")
+	}
+	slots <- struct{}{} // another build runs
+	r.m.BeforeBuild(t.Context(), slots)
+	if stops() != 0 {
+		t.Fatal("restarted under a running build")
+	}
+	<-slots
+	r.m.BeforeBuild(t.Context(), slots)
+	if n := stops(); n != 1 || len(slots) != 1 {
+		t.Fatalf("%d restarts, %d slots taken", n, len(slots))
+	}
+	r.m.BeforeBuild(t.Context(), slots)
+	if stops() != 0 {
+		t.Fatal("restarted again")
+	}
+}
+
 func TestTakeAll(t *testing.T) {
 	slots := make(chan struct{}, 3)
 	slots <- struct{}{}

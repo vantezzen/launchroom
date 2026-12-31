@@ -29,6 +29,7 @@ use App\Enums\Storage\StorageUnavailable;
 use App\Events\ServerStatusChanged;
 use App\Exceptions\DomainRuleViolation;
 use App\Models\Concerns\BelongsToTeam;
+use App\Models\Concerns\HasDataColumns;
 use App\Models\Concerns\HasPublicId;
 use App\Models\Concerns\HasStatusTransitions;
 use Carbon\CarbonImmutable;
@@ -130,7 +131,7 @@ use Illuminate\Support\Collection;
 #[Hidden(['signing_public_key', 'sealing_public_key'])]
 final class Server extends Model
 {
-    use BelongsToTeam, HasPublicId;
+    use BelongsToTeam, HasDataColumns, HasPublicId;
 
     /** @use HasFactory<ServerFactory> */
     use HasFactory;

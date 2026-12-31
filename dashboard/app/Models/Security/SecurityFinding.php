@@ -12,6 +12,7 @@ use App\Enums\Security\FindingLevel;
 use App\Enums\Security\SecurityFindingStatus;
 use App\Enums\Security\Severity;
 use App\Models\Concerns\BelongsToTeam;
+use App\Models\Concerns\HasDataColumns;
 use App\Models\Concerns\HasPublicId;
 use App\Models\Concerns\HasStatusTransitions;
 use App\Models\Deployment;
@@ -88,7 +89,7 @@ use Spatie\LaravelData\DataCollection;
 #[Table(name: 'security_findings')]
 final class SecurityFinding extends Model
 {
-    use BelongsToTeam, HasPublicId;
+    use BelongsToTeam, HasDataColumns, HasPublicId;
 
     /** @use HasStatusTransitions<SecurityFindingStatus> */
     use HasStatusTransitions;

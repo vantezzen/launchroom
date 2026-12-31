@@ -54,13 +54,8 @@ var _ HostOps = (*Engine)(nil)
 
 // RootDir implements HostOps.
 func (e *Engine) RootDir(ctx context.Context) (string, error) {
-	ctx, cancel := e.call(ctx)
-	defer cancel()
-	res, err := e.api.Info(ctx, client.InfoOptions{})
-	if err != nil {
-		return "", wrap("info", err)
-	}
-	return res.Info.DockerRootDir, nil
+	info, err := e.knownInfo(ctx)
+	return info.DockerRootDir, err
 }
 
 // CountNetworks implements HostOps.

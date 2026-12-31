@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/coder/websocket"
 	"github.com/moby/moby/client"
 
 	"github.com/vantezzen/launchroom/daemon/internal/ingress/caddy"
@@ -174,6 +175,36 @@ func TestEdgeUploadsAndStreams(t *testing.T) {
 		if arrivals[0] > 5*time.Second || arrivals[n-1]-arrivals[0] < time.Duration(n-1)*time.Second/2 || maxGap > 5*time.Second {
 			t.Errorf("events were buffered: %v", arrivals)
 		}
+	})
+
+	// Another app's change reloads Caddy; open WebSockets stay (D193).
+	t.Run("websocket across a config change", func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+		defer cancel()
+		ws, resp, err := websocket.Dial(ctx, "wss://"+testHost+"/echo", &websocket.DialOptions{HTTPClient: streamClient(0)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if resp.Body != nil {
+			defer func() { _ = resp.Body.Close() }()
+		}
+		defer func() { _ = ws.CloseNow() }()
+		echo := func(msg string) {
+			t.Helper()
+			if err := ws.Write(ctx, websocket.MessageText, []byte(msg)); err != nil {
+				t.Fatalf("%s: %v", msg, err)
+			}
+			if _, got, err := ws.Read(ctx); err != nil || string(got) != msg {
+				t.Fatalf("%s: got %q, %v", msg, got, err)
+			}
+		}
+		echo("before")
+		ns.Routes[1].Waf = nil
+		converge(t, e, ns, func() bool {
+			_, _, ing := e.rec.Snapshot()
+			return ing != nil && ing.State == state.IngressApplied && ing.Waf != nil && ing.Waf.Routes == 1
+		})
+		echo("after")
 	})
 }
 

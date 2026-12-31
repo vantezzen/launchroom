@@ -8,6 +8,7 @@ use App\Data\Projects\ProjectSettingsData;
 use App\Enums\EnvironmentKind;
 use App\Enums\ProjectIconMode;
 use App\Models\Concerns\BelongsToTeam;
+use App\Models\Concerns\HasDataColumns;
 use App\Models\Concerns\HasPublicId;
 use App\Support\Slug;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -37,7 +38,7 @@ use Illuminate\Support\Carbon;
 #[Fillable(['team_id', 'name', 'slug', 'settings'])]
 final class Project extends Model
 {
-    use BelongsToTeam, HasPublicId;
+    use BelongsToTeam, HasDataColumns, HasPublicId;
 
     /** @var array<string, mixed> */
     protected $attributes = [

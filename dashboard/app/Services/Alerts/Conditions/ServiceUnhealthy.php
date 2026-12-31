@@ -90,12 +90,13 @@ final readonly class ServiceUnhealthy extends AlertCondition
         }
 
         $out = [];
+        $models = ServiceInstance::query()->whereKey(array_keys($instances))->get()->keyBy('id');
 
         foreach ($instances as $id => $state) {
             $bad = $state['down'] > 0;
             $badFor = $this->since("alerts:unhealthy:{$id}", $bad, $now);
             $goodFor = $this->since("alerts:healthy:{$id}", ! $bad, $now);
-            $instance = ServiceInstance::query()->whereKey($id)->with(['service', 'environment.project', 'activeDeployment'])->first();
+            $instance = $models->get($id);
 
             if (! $instance instanceof ServiceInstance) {
                 continue;
@@ -111,6 +112,7 @@ final readonly class ServiceUnhealthy extends AlertCondition
             }
 
             $out[$key] = function () use ($instance, $state, $now): AlertSignal {
+                $instance->loadMissing(['service', 'environment.project', 'activeDeployment']);
                 $name = $instance->service->name;
                 $environment = $instance->environment;
                 $crashing = $state['restarts'] >= self::CRASH_RESTARTS;

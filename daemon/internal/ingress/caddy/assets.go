@@ -57,5 +57,37 @@ func assetRoutes(a *state.RouteAssets, roots map[state.StaticSiteID]string) []an
 	}}
 }
 
+// hashedFilesFirst answer requests for hashed files the edge has before the
+// firewall: they never reach an app, and the firewall's rules took two thirds
+// of the CPU of such a request (D191). Only an exact file ends here; every
+// other request goes on to the firewall as it came. Pages stay behind it,
+// also those of static sites: their scripts can read the query. A protected
+// route or one with path rules keeps the order of appRoutes.
+func hashedFilesFirst(r Route) []any {
+	if r.Spec.Protection != nil || len(r.Spec.Paths) > 0 {
+		return nil
+	}
+	var files []any
+	if s := r.Spec.Static; s == nil {
+		files = assetRoutes(r.Spec.Assets, r.StaticRoots)
+	} else if root := staticRoot(r.StaticRoots, s.Site); root != "" && s.Base == "" {
+		files = []any{obj{
+			"match": []any{obj{
+				"method": []string{"GET", "HEAD"}, "path": state.HashedAssetDirs,
+				"file": obj{"root": root, "try_files": []string{"{http.request.uri.path}"}},
+			}},
+			"handle":   []any{staticHeaders(cacheImmutable), fileServer(root, 0)},
+			"terminal": true,
+		}}
+	}
+	if len(files) == 0 {
+		return nil
+	}
+	if hdr := headersHandler(r.Spec.Headers); hdr != nil {
+		files = append([]any{obj{"match": files[0].(obj)["match"], "handle": []any{hdr}}}, files...) //nolint:forcetypeassert // built above
+	}
+	return files
+}
+
 // assetMatch names the path match whose first group is the file.
 const assetMatch = "lr_asset"

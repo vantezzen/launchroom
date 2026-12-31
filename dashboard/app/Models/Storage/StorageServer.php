@@ -10,6 +10,7 @@ use App\Data\Protocol\V1\StorageMarker;
 use App\Enums\Storage\StorageKind;
 use App\Enums\Storage\StorageProblem;
 use App\Enums\Storage\StorageState;
+use App\Models\Concerns\HasDataColumns;
 use App\Models\DaemonTask;
 use App\Models\Server;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -55,6 +56,8 @@ use Spatie\LaravelData\DataCollection;
 #[Fillable(['storage_id', 'server_id', 'kind', 'mount_point', 'connected'])]
 final class StorageServer extends Model
 {
+    use HasDataColumns;
+
     /** @var array<string, mixed> */
     protected $attributes = [
         'in_use' => false,

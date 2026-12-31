@@ -18,7 +18,7 @@ final class QueueRuntimeFindings
     {
         foreach ($event->sources as $source) {
             if ($source['kind'] !== LogSourceKind::Deployment) {
-                dispatch(new DetectRuntimeFindingsJob($event->serverId));
+                dispatch(new DetectRuntimeFindingsJob($event->serverId))->delay(DetectRuntimeFindingsJob::DELAY_SECONDS);
 
                 return;
             }

@@ -49,8 +49,10 @@ final class TaskEligibility
             }))
             ->where(static fn (QueryBuilder $query) => $query->whereNull('deadline_at')->orWhere('deadline_at', '>', now()));
 
+        $announced = $server->daemon_features ?? [];
+
         foreach (DaemonFeature::cases() as $feature) {
-            if (! $server->supportsDaemonFeature($feature)) {
+            if (! in_array($feature->value, $announced, true)) {
                 $tasks->whereJsonDoesntContain('required_features', $feature->value);
             }
         }

@@ -17,7 +17,7 @@ final class RequestInventoryOnLive
     public function handle(DeploymentStatusChanged $event): void
     {
         if ($event->to === DeploymentStatus::Active) {
-            dispatch(new RequestInventoryJob($event->deploymentId));
+            dispatch(new RequestInventoryJob($event->deploymentId, settled: false));
         }
     }
 }

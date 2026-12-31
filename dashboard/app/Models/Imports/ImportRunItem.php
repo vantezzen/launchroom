@@ -10,6 +10,7 @@ use App\Enums\Imports\ImportItemKind;
 use App\Enums\Imports\ImportItemStatus;
 use App\Enums\Imports\ImportItemStep;
 use App\Models\Concerns\BelongsToTeam;
+use App\Models\Concerns\HasDataColumns;
 use App\Models\Concerns\HasPublicId;
 use App\Models\Concerns\HasStatusTransitions;
 use App\Models\DaemonTask;
@@ -74,7 +75,7 @@ use LogicException;
 #[UseFactory(ImportRunItemFactory::class)]
 final class ImportRunItem extends Model
 {
-    use BelongsToTeam;
+    use BelongsToTeam, HasDataColumns;
 
     /** @use HasFactory<ImportRunItemFactory> */
     use HasFactory;

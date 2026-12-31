@@ -50,8 +50,7 @@ Everything that leaves a server is typed protocol data ([03](03-daemon-protocol.
 - Every image of a **live deployment** in a non-preview environment: built apps (`127.0.0.1:5000/apps/…`), image services and database engines (`127.0.0.1:5000/mirror/…`). Preview environments are not inventoried (they are short-lived and would multiply scan work).
 - An inventory belongs to a **team and an image digest and platform** (`image_inventories`). Two services of the same team running the same image share one inventory; teams never share one (§13).
 - Triggers:
-  - a build succeeds: the dashboard creates an `inventory` task with the build's source (repository, commit, root dir) and the pushed image, preferring the server that built it (its BuildKit has the layers);
-  - a deployment goes live with an image that has no inventory in its team (image services, engines, promoted images): an `inventory` task without source;
+  - a deployment goes live with an image that has no inventory in its team: an `inventory` task, for a built image with the build's source (repository, commit, root dir), preferring the server that built it (its BuildKit has the layers). It is created once the version has been live for 10 minutes (`RequestInventoryJob::SETTLE_MINUTES`) and not at all when another version replaced it by then: a scan takes as much CPU as a small build, and pushes often follow each other. Security updates are scanned at once;
   - backfill after the update that brings this feature: one task per live image without an inventory, created by `launchroom:security:backfill` (runs once from the update flow and hourly until nothing is missing), at most 2 pending per build server.
 - Inventory never blocks a deployment: a scan gives its build slot to a waiting build and starts again afterwards, up to 3 times ([03](03-daemon-protocol.md) §13.5). A task that failed all its attempts is created again twice (after 10 min and 1 h), then the image shows "Couldn't read the packages of this image" with the reason.
 
@@ -481,6 +480,8 @@ So the default bounds what one unauthenticated request can cost the shared edge 
 Help text for the setting: "Larger limits check more of each request but cost more server time: one request can take up to about 0.1 s of CPU at 32 KiB, 0.35 s at 128 KiB and 3 s at 1 MiB. Anything past the limit, and any form field past the 256th, is passed on unchecked."
 
 Suggested site wording: "The firewall checks the first 32 KiB of each request body (more if you choose) and the first 256 fields. Anything after that reaches your app unchecked, so a determined attacker can hide a payload behind padding. Treat the firewall as a filter against common attacks, not as a replacement for fixing a vulnerable app."
+
+**Hashed files skip the firewall** (D191): a GET or HEAD for a file the edge serves itself ends before the rules run ([05](05-networking-ingress.md) §4.5). Coraza's `SecRxPreFilter` was measured and left off: 16 % less CPU per page request, and it is marked experimental.
 
 No knob caps how many requests the edge inspects at once: neither Caddy nor coraza-caddy has a concurrency limit for a handler, and Caddy uses every core (`GOMAXPROCS`). The cost is bounded per request (above), not per edge. A flood of worst-case requests can keep every core busy, as a flood of TLS handshakes can. Capping the Caddy container's CPUs would bound it, but it would also slow TLS and proxying for every app on the server, so it is not done.
 

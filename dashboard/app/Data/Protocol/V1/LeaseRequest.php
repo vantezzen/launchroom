@@ -6,7 +6,6 @@ namespace App\Data\Protocol\V1;
 
 use App\Data\Protocol\ProtocolDocument;
 use App\Enums\DaemonTaskType;
-use Illuminate\Validation\Rule;
 use Spatie\LaravelData\Attributes\Validation\In;
 use Spatie\LaravelData\Attributes\Validation\Max;
 use Spatie\LaravelData\Attributes\Validation\Min;
@@ -32,11 +31,12 @@ final class LeaseRequest extends Data
     ) {}
 
     /**
-     * @return array<string, list<mixed>>
+     * @return array<string, list<string>>
      */
     public static function rules(): array
     {
-        return ['types.*' => ['string', Rule::enum(DaemonTaskType::class)]];
+        // The names as text: Laravel's enum rule spells out all cases each time it looks at the rule.
+        return ['types.*' => ['string', 'in:'.implode(',', array_column(DaemonTaskType::cases(), 'value'))]];
     }
 
     /**

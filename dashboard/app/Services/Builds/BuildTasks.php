@@ -83,6 +83,7 @@ final readonly class BuildTasks
         private GeneratedDockerfiles $generated,
         private DaemonTasks $tasks,
         private SpecVariableResolver $variables,
+        private BuildDurations $durations,
     ) {}
 
     private const string GIT_URL = GitSource::CLONE_URL_PATTERN;
@@ -120,6 +121,7 @@ final readonly class BuildTasks
                 cloneToken: new CloneSeal($source),
             ),
             deploymentId: $deployment->id,
+            expectedSeconds: $this->durations->expectedSeconds($deployment->serviceInstance->service_id),
         );
     }
 
@@ -236,6 +238,7 @@ final readonly class BuildTasks
             pin: $this->buildServer($instance->team_id, $platform, $this->sticky($instance->id)),
             role: ServerRole::Build,
             seal: new TaskSeal(env: $keys === [] ? null : EnvSeal::names($keys), cloneToken: new CloneSeal($source)),
+            expectedSeconds: $this->durations->expectedSeconds($instance->service_id),
         );
     }
 

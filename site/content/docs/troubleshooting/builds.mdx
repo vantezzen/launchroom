@@ -232,6 +232,8 @@ The card title reads "server-2 ran out of disk during the build".
 
 **Fix.** Read the last lines of the build log. A command that asks a question needs a flag such as `--yes` or `CI=true`.
 
+If it is a Go app with Gin on a small server, leave out Gin's MessagePack support, see [Go](/docs/builds/frameworks/other-languages#deno-and-go).
+
 ## Registry or network trouble
 
 The class is `transient`. Pushing the image to launchroom's registry, pulling a base image or downloading a toolchain failed.

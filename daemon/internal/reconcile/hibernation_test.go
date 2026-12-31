@@ -104,7 +104,5 @@ func TestReconcileHibernation(t *testing.T) {
 	if err := h.r.Reconcile(ctx, hibernationState(t, h, 2, w2)); err != nil {
 		t.Fatal(err)
 	}
-	if st := phaseOf(h.r, wlA); st.Phase != state.PhaseHealthy {
-		t.Fatalf("after the wake %+v", st)
-	}
+	eventually(t, func() bool { return phaseOf(h.r, wlA).Phase == state.PhaseHealthy }) // the new check answers
 }

@@ -7,6 +7,7 @@ namespace App\Models\Mail;
 use App\Contracts\Crypto\SealedRow;
 use App\Data\External\ExternalCheckData;
 use App\Enums\Mail\MailProvider;
+use App\Models\Concerns\HasDataColumns;
 use App\Models\Concerns\HasSealedSecret;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -39,7 +40,7 @@ use InvalidArgumentException;
 #[WithoutIncrementing]
 final class MailSettings extends Model implements SealedRow
 {
-    use HasSealedSecret;
+    use HasDataColumns, HasSealedSecret;
 
     public const int ID = 1;
 

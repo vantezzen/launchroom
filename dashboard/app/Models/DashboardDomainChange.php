@@ -9,6 +9,7 @@ use App\Data\Instance\DashboardCertificateData;
 use App\Data\Instance\DashboardProbeData;
 use App\Enums\Contracts\HasTransitionTable;
 use App\Enums\DashboardDomainStatus;
+use App\Models\Concerns\HasDataColumns;
 use App\Models\Concerns\HasStatusTransitions;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
@@ -42,7 +43,7 @@ use Illuminate\Support\Carbon;
 final class DashboardDomainChange extends Model
 {
     /** @use HasStatusTransitions<DashboardDomainStatus> */
-    use HasStatusTransitions;
+    use HasDataColumns, HasStatusTransitions;
 
     /** @var array<string, mixed> */
     protected $attributes = [

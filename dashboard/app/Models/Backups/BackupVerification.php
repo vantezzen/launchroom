@@ -11,6 +11,7 @@ use App\Enums\Backups\VerificationReason;
 use App\Enums\Backups\VerificationStatus;
 use App\Enums\Contracts\HasTransitionTable;
 use App\Models\Concerns\BelongsToTeam;
+use App\Models\Concerns\HasDataColumns;
 use App\Models\Concerns\HasPublicId;
 use App\Models\Concerns\HasStatusTransitions;
 use App\Models\DaemonTask;
@@ -64,7 +65,7 @@ use Spatie\LaravelData\DataCollection;
 #[Fillable(['team_id', 'service_instance_id', 'backup_run_id', 'destination_id', 'subject', 'volume_id', 'snapshot_id', 'snapshot_taken_at', 'reason', 'daemon_task_id', 'server_id', 'actor_id'])]
 final class BackupVerification extends Model
 {
-    use BelongsToTeam, HasPublicId;
+    use BelongsToTeam, HasDataColumns, HasPublicId;
 
     /** @use HasStatusTransitions<VerificationStatus> */
     use HasStatusTransitions;

@@ -13,6 +13,7 @@ use App\Enums\Storage\StorageSharing;
 use App\Enums\Storage\StorageStatus;
 use App\Events\Broadcasts\StorageUpdated;
 use App\Models\Concerns\BelongsToTeam;
+use App\Models\Concerns\HasDataColumns;
 use App\Models\Concerns\HasPublicId;
 use App\Models\Concerns\HasStatusTransitions;
 use App\Models\DaemonTask;
@@ -77,7 +78,7 @@ use Illuminate\Support\Carbon;
 #[Fillable(['team_id', 'name', 'kind', 'filesystem', 'uuid', 'source', 'host', 'port', 'export_path', 'nfs_version', 'sharing', 'owner_server_id', 'model', 'serial', 'temporary_ack_at'])]
 final class Storage extends Model
 {
-    use BelongsToTeam, HasPublicId;
+    use BelongsToTeam, HasDataColumns, HasPublicId;
 
     /** @use HasStatusTransitions<StorageStatus> */
     use HasStatusTransitions;

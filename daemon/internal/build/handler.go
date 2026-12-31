@@ -28,8 +28,13 @@ type HandlerOptions struct {
 	// Preempt is unbuffered: a build that finds no free slot asks a package
 	// scan holding one to stop and start again later (inventory.Options.Preempt).
 	Preempt chan struct{}
+	// Before runs once the build has its slot (buildkitd.Manager.BeforeBuild; optional).
+	Before func(ctx context.Context)
 	// Forget drops cached registry tokens of a finished task (optional).
 	Forget func(state.TaskID)
+	// Built is told about a saved image before the task is reported
+	// (optional). It must not block.
+	Built func(state.ImageRef)
 }
 
 // Handler returns the task handler for "build" and "plan" tasks: it opens
@@ -88,6 +93,9 @@ func Handler(o HandlerOptions) tasks.Handler {
 			}
 			defer func() { <-o.Slots }()
 		}
+		if o.Before != nil {
+			o.Before(ctx)
+		}
 
 		out, err := o.Builder.Run(ctx, Job{Task: t.ID, Inputs: *inputs, Image: image, CloneToken: token, SSHKey: sshKey, Env: env, Sink: logs, Inspect: inspect})
 		if err != nil {
@@ -101,6 +109,9 @@ func Handler(o HandlerOptions) tasks.Handler {
 		ms := out.Duration.Milliseconds()
 		if image == "" {
 			return state.TaskResults{Plan: &state.PlanResult{DurationMs: ms, Summary: out.Summary}, Inspection: out.Inspection}, nil
+		}
+		if o.Built != nil {
+			o.Built(out.Image)
 		}
 		s := out.Summary
 		return state.TaskResults{Build: &state.BuildResult{

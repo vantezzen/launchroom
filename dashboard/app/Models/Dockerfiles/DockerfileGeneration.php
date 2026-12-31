@@ -13,6 +13,7 @@ use App\Enums\Dockerfiles\DockerfileConfidence;
 use App\Enums\Dockerfiles\DockerfileGenerationStatus;
 use App\Enums\Dockerfiles\DockerfileGenerationTrigger;
 use App\Models\Concerns\BelongsToTeam;
+use App\Models\Concerns\HasDataColumns;
 use App\Models\Concerns\HasPublicId;
 use App\Models\Concerns\HasStatusTransitions;
 use App\Models\DaemonTask;
@@ -78,7 +79,7 @@ use Spatie\LaravelData\DataCollection;
 #[Hidden(['context'])]
 final class DockerfileGeneration extends Model
 {
-    use BelongsToTeam, HasPublicId;
+    use BelongsToTeam, HasDataColumns, HasPublicId;
 
     /** @use HasStatusTransitions<DockerfileGenerationStatus> */
     use HasStatusTransitions;

@@ -347,8 +347,8 @@ The command asks twice:
 
 1. Type `uninstall` to stop the stack, remove launchroomd's firewall rules and remove every container and network
    labelled `launchroom.managed=true`, including your deployed apps, Caddy and BuildKit.
-2. Type `delete` to also remove the labelled volumes (your databases and app data), the images those containers used
-   and the folder. Skip this step and your data stays on disk.
+2. Type `delete` to also remove the labelled volumes (your databases and app data), the images those containers used,
+   the images of earlier deployments and the folder. Skip this step and your data stays on disk.
 
 What stays on the server:
 

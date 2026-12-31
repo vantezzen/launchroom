@@ -8,6 +8,7 @@ use App\Data\Hibernation\HibernationWakeData;
 use App\Enums\Hibernation\HibernationHold;
 use App\Enums\Hibernation\HibernationState;
 use App\Models\Concerns\BelongsToTeam;
+use App\Models\Concerns\HasDataColumns;
 use App\Models\Environment;
 use App\Models\Server;
 use App\Models\ServiceInstance;
@@ -45,7 +46,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 #[Table(name: 'hibernation_groups')]
 final class HibernationGroup extends Model
 {
-    use BelongsToTeam;
+    use BelongsToTeam, HasDataColumns;
 
     public const ?string CREATED_AT = null;
 

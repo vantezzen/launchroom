@@ -8,6 +8,7 @@ use App\Data\Servers\ReplacedServiceData;
 use App\Enums\Contracts\HasTransitionTable;
 use App\Enums\ServerReplacementStatus;
 use App\Models\Concerns\BelongsToTeam;
+use App\Models\Concerns\HasDataColumns;
 use App\Models\Concerns\HasPublicId;
 use App\Models\Concerns\HasStatusTransitions;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -43,7 +44,7 @@ use Spatie\LaravelData\DataCollection;
 #[Fillable(['team_id', 'old_server_id', 'new_server_id', 'services', 'recovery', 'created_by'])]
 final class ServerReplacement extends Model
 {
-    use BelongsToTeam, HasPublicId;
+    use BelongsToTeam, HasDataColumns, HasPublicId;
 
     /** @use HasStatusTransitions<ServerReplacementStatus> */
     use HasStatusTransitions;

@@ -6,7 +6,7 @@
 //
 // It is cheap and bounded on purpose:
 //   - one follower goroutine per workload, batches of at most 500 lines,
-//     flushed every 2 s;
+//     the first within a second, then every 3 s while lines keep coming;
 //   - a per-workload rate limit (200 lines/s sustained, 2,000 burst): lines
 //     above it are dropped and the next batch says how many;
 //   - at most 5,000 unshipped lines per workload while the dashboard is
@@ -42,7 +42,7 @@ import (
 
 // Defaults (Options fields override them in tests).
 const (
-	DefaultFlushEvery = 2 * time.Second
+	DefaultFlushEvery = 3 * time.Second
 	DefaultRate       = 200
 	DefaultBurst      = 2000
 	batchLines        = 500
@@ -61,9 +61,11 @@ type Options struct {
 	Docker docker.Client
 	Client Shipper
 	// Dir keeps one cursor file per workload (created on demand).
-	Dir        string
-	Log        *slog.Logger
-	Now        func() time.Time
+	Dir string
+	Log *slog.Logger
+	Now func() time.Time
+	// FlushEvery is the time between two shipments of a workload; lines after
+	// a quiet time are shipped within a third of it.
 	FlushEvery time.Duration
 	// Rate and Burst limit lines per second per workload.
 	Rate, Burst int
@@ -325,7 +327,8 @@ func after(c cursor, chunk *state.LogChunk) cursor {
 }
 
 func (f *follower) loop(ctx context.Context) {
-	tick := time.NewTicker(f.m.opts.FlushEvery)
+	every := f.m.opts.FlushEvery
+	tick := time.NewTicker(every / 3)
 	defer tick.Stop()
 	done := make(chan struct{})
 	go func() {
@@ -352,7 +355,7 @@ func (f *follower) loop(ctx context.Context) {
 		}
 	}()
 	backoff := time.Duration(0)
-	var nextTry time.Time
+	var nextTry, sent time.Time
 	for {
 		select {
 		case <-ctx.Done():
@@ -364,12 +367,15 @@ func (f *follower) loop(ctx context.Context) {
 			return
 		case <-tick.C:
 		}
-		if f.m.opts.Now().Before(nextTry) {
+		// Half a tick early, or a late tick would add a whole one to the wait.
+		now := f.m.opts.Now()
+		if now.Before(nextTry) || now.Sub(sent) < every-every/6 || !f.waiting() {
 			continue
 		}
+		sent = now
 		if err := f.flush(ctx); err != nil && ctx.Err() == nil {
 			backoff = min(max(backoff*2, retryMin), retryMax)
-			nextTry = f.m.opts.Now().Add(backoff)
+			nextTry, sent = f.m.opts.Now().Add(backoff), time.Time{}
 			f.m.opts.Log.Warn("runtime logs not shipped; retrying", "workload", f.id, "retry_in", backoff, "err", err)
 			continue
 		}
@@ -487,6 +493,13 @@ func (f *follower) flush(ctx context.Context) error {
 		f.mu.Unlock()
 		f.save(saved)
 	}
+}
+
+// waiting reports whether there is anything to ship.
+func (f *follower) waiting() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.inflight != nil || len(f.pending) > 0 || f.dropped > 0
 }
 
 // nextBatch is the batch in flight, else a new one from the buffer (nil:

@@ -27,6 +27,7 @@ final readonly class DaemonTasks
      * @param  ServerRole|null  $role  the role a server of the pool needs
      * @param  string|null  $publicId  a reserved id (a value sealed before the task exists is bound to it)
      * @param  int|null  $attempts  how often it may start; null: what is usual for the type
+     * @param  int|null  $expectedSeconds  how long a build will probably take; null: not known
      */
     public function create(
         int $teamId,
@@ -40,6 +41,7 @@ final readonly class DaemonTasks
         ?string $publicId = null,
         ?int $requestedById = null,
         ?int $attempts = null,
+        ?int $expectedSeconds = null,
     ): DaemonTask {
         if ($pin instanceof Server && $pin->team_id !== $teamId) {
             throw new InvalidArgumentException('A task runs on a server of its own team.');
@@ -58,6 +60,7 @@ final readonly class DaemonTasks
             'platform_emulation' => $spec->platformEmulation(),
             'max_attempts' => $attempts ?? self::attempts($spec->type()),
             'timeout_seconds' => $timeoutSeconds,
+            'expected_seconds' => $expectedSeconds,
             'purpose' => $purpose,
             'deployment_id' => $deploymentId,
             'requested_by_id' => $requestedById,

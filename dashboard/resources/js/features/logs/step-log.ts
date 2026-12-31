@@ -46,7 +46,7 @@ export type StepRow =
  * still carry the raw "ERROR" line.
  */
 export const NO_CACHE_YET =
-    'No build cache yet for this service: this first build starts from scratch.';
+    'No build cache yet for this service in the registry. Steps this server built before are reused.';
 const CACHE_IMPORT_ERROR =
     /^(#\d+ )?ERROR: failed to configure registry cache importer: (.*)$/s;
 const CACHE_NOTE =

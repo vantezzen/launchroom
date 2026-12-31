@@ -3,6 +3,8 @@ package reconcile
 import (
 	"context"
 	"errors"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/vantezzen/launchroom/daemon/internal/docker"
@@ -29,18 +31,55 @@ type bgPull struct {
 	err    error // set before done is closed
 }
 
+// failed reports whether the pull ended with an error.
+func (b *bgPull) failed() bool {
+	select {
+	case <-b.done:
+		return b.err != nil
+	default:
+		return false
+	}
+}
+
 // startPull starts the background pull of image, or joins the one in flight.
 func (r *Reconciler) startPull(ctx context.Context, image state.ImageRef) *bgPull {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	bg, ok := r.pulls[image]
 	if !ok {
-		pctx, cancel := context.WithCancelCause(context.WithoutCancel(ctx))
-		bg = &bgPull{cancel: cancel, done: make(chan struct{})}
+		bg = r.early[image]
+		delete(r.early, image)
+		if bg == nil || bg.failed() {
+			bg = r.newPull(ctx, image)
+		}
 		r.pulls[image] = bg
-		go r.runPull(pctx, image, bg)
 	}
 	return bg
+}
+
+func (r *Reconciler) newPull(ctx context.Context, image state.ImageRef) *bgPull {
+	pctx, cancel := context.WithCancelCause(context.WithoutCancel(ctx))
+	bg := &bgPull{cancel: cancel, done: make(chan struct{})}
+	go r.runPull(pctx, image, bg)
+	return bg
+}
+
+// PullEarly downloads an image this server just built before a desired state
+// asks for it, when the server runs an older image of the same app: the new
+// one goes live here next, and the download runs while the dashboard decides.
+// The pass that needs the image joins the download. Safe from any goroutine.
+func (r *Reconciler) PullEarly(ctx context.Context, image state.ImageRef) {
+	repo, _, _ := strings.Cut(string(image), "@")
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.ns == nil || r.pulls[image] != nil || r.early[image] != nil {
+		return
+	}
+	if !slices.ContainsFunc(r.ns.Workloads, func(w state.WorkloadSpec) bool { return strings.HasPrefix(string(w.Image), repo+"@") }) {
+		return
+	}
+	clear(r.early) // one that nothing asked for, such as a cancelled deployment's
+	r.early[image] = r.newPull(ctx, image)
 }
 
 // passPulls are the pulls one pass started or joined. The pass waits for
@@ -100,8 +139,13 @@ func (r *Reconciler) runPull(ctx context.Context, image state.ImageRef, bg *bgPu
 	if err != nil {
 		r.o.Log.Warn("image pull failed", "image", image, "err", err)
 	}
-	// The workloads waiting for it are created by the next pass.
-	r.o.OnPullDone()
+	r.mu.Lock()
+	unasked := r.early[image] == bg
+	r.mu.Unlock()
+	if !unasked {
+		// The workloads waiting for it are created by the next pass.
+		r.o.OnPullDone()
+	}
 }
 
 // waitingFor lists the desired workloads that need image (r.mu held).

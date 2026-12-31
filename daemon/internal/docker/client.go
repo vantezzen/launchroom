@@ -27,6 +27,7 @@ var ErrNotFound = errors.New("docker: not found")
 // launchroom.managed=true and launchroom.server=<this server>.
 type Client interface {
 	// Info returns engine facts for reports.
+	// Info may be some minutes old; it doesn't tell whether Docker answers now.
 	Info(ctx context.Context) (EngineInfo, error)
 
 	// ListContainers returns all managed containers (running or not), optionally

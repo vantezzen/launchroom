@@ -13,6 +13,11 @@ const recyclePoll = 5 * time.Second
 // anew: a scan follows a build, and a second push often comes right after.
 const recycleIdle = time.Minute
 
+// recycleAfter is how many builds one buildkitd runs when they follow each
+// other without an idle minute: the same build took 87 s at first and up to
+// 196 s later in a row. A restart takes 1 to 6 s.
+const recycleAfter = 3
+
 // stopGrace is what buildkitd gets to close its databases.
 const stopGrace = 20 * time.Second
 
@@ -50,6 +55,7 @@ func (m *Manager) keepSmall(ctx context.Context, slots chan struct{}, poll, idle
 			continue
 		}
 		err := m.restart(ctx)
+		m.builds.Store(0)
 		release()
 		if err != nil && ctx.Err() == nil {
 			m.o.Log.Warn("system buildkitd: restart after builds failed", "err", err)
@@ -58,15 +64,35 @@ func (m *Manager) keepSmall(ctx context.Context, slots chan struct{}, poll, idle
 	}
 }
 
+// BeforeBuild starts buildkitd anew when recycleAfter builds ran since its
+// last start. The caller holds one slot; with another one in use nothing
+// happens, and the next build tries again.
+func (m *Manager) BeforeBuild(ctx context.Context, slots chan struct{}) {
+	if m.builds.Add(1) <= recycleAfter {
+		return
+	}
+	release, ok := take(slots, cap(slots)-1)
+	if !ok {
+		return
+	}
+	defer release()
+	if err := m.restart(ctx); err != nil && ctx.Err() == nil {
+		m.o.Log.Warn("system buildkitd: restart between builds failed", "err", err)
+	}
+	m.builds.Store(1) // the caller's
+}
+
 // takeAll takes every slot, or none when one is in use.
-func takeAll(slots chan struct{}) (release func(), ok bool) {
+func takeAll(slots chan struct{}) (release func(), ok bool) { return take(slots, cap(slots)) }
+
+func take(slots chan struct{}, n int) (release func(), ok bool) {
 	taken := 0
 	release = func() {
 		for range taken {
 			<-slots
 		}
 	}
-	for range cap(slots) {
+	for range n {
 		select {
 		case slots <- struct{}{}:
 			taken++

@@ -13,9 +13,10 @@ use Throwable;
  * The scheduler's heartbeat: written every minute by the schedule itself
  * (routes/console.php), together with the locks that look stale
  * ({@see ScheduleLocks}), so pages and checks outside the scheduler can read
- * both. `launchroom:scheduler:alive` (the scheduler container's healthcheck)
- * fails once the beat is older than {@see ALIVE_SECONDS}; launchroomd's
- * watchdog then restarts the scheduler.
+ * both. The scheduler container's healthcheck (deploy/images/dashboard/alive.php,
+ * the same answer as `launchroom:scheduler:alive`) fails once the beat is
+ * older than {@see ALIVE_SECONDS}; launchroomd's watchdog then restarts the
+ * scheduler.
  */
 final readonly class SchedulerHeartbeat
 {

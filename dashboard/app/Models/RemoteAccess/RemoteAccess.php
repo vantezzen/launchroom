@@ -15,6 +15,7 @@ use App\Enums\RemoteAccess\RemoteAccessKind;
 use App\Enums\TaskBackedAccessStatus;
 use App\Events\Broadcasts\ServiceActivityChanged;
 use App\Models\Concerns\BelongsToTeam;
+use App\Models\Concerns\HasDataColumns;
 use App\Models\Concerns\HasPublicId;
 use App\Models\Concerns\HasStatusTransitions;
 use App\Models\Concerns\OpenedByUser;
@@ -94,7 +95,7 @@ use Illuminate\Support\Carbon;
 #[Table(name: 'remote_accesses')]
 final class RemoteAccess extends Model
 {
-    use BelongsToTeam, HasPublicId, OpenedByUser;
+    use BelongsToTeam, HasDataColumns, HasPublicId, OpenedByUser;
 
     /** @use HasStatusTransitions<TaskBackedAccessStatus> */
     use HasStatusTransitions;

@@ -11,6 +11,7 @@ use App\Data\Services\ConnectionVariableData;
 use App\Data\Services\ServiceSource;
 use App\Enums\ServiceKind;
 use App\Models\Concerns\BelongsToTeam;
+use App\Models\Concerns\HasDataColumns;
 use App\Models\Concerns\HasPublicId;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
@@ -45,7 +46,7 @@ use Spatie\LaravelData\DataCollection;
 #[Fillable(['team_id', 'project_id', 'slug', 'name', 'kind', 'parent_service_id', 'source', 'icon'])]
 final class Service extends Model
 {
-    use BelongsToTeam, HasPublicId;
+    use BelongsToTeam, HasDataColumns, HasPublicId;
 
     public static function publicIdPrefix(): string
     {

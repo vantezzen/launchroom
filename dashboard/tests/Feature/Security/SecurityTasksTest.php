@@ -18,12 +18,15 @@ use App\Data\Services\GitSource;
 use App\Enums\DaemonFeature;
 use App\Enums\DaemonTaskStatus;
 use App\Enums\DaemonTaskType;
+use App\Enums\DeploymentTrigger;
 use App\Enums\Security\InventorySource;
 use App\Enums\Security\InventoryStatus;
 use App\Enums\Security\InvestigationStatus;
 use App\Enums\ServerStatus;
 use App\Enums\TeamRole;
 use App\Exceptions\DomainRuleViolation;
+use App\Jobs\Security\EvaluateSecurityFindingsJob;
+use App\Jobs\Security\RequestInventoryJob;
 use App\Models\DaemonTask;
 use App\Models\Placement;
 use App\Models\Security\ImageInventory;
@@ -34,6 +37,7 @@ use App\Services\Registry\RegistryTokenKeyFile;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Tests\Support\Projects;
 use Tests\Support\ProtocolSchemas;
 use Tests\Support\Security;
@@ -94,6 +98,40 @@ test('a live image of a registry gets an inventory task without source', functio
     // The same image again only links.
     expect(resolve(RequestInventory::class)->handle($this->deployment)?->id)->toBe($inventory?->id)
         ->and(ImageInventory::query()->count())->toBe(1);
+});
+
+test('a new version is scanned once it has been live for ten minutes, unless another replaced it', function (): void {
+    Queue::fake();
+    $run = fn (bool $settled) => app()->call([new RequestInventoryJob($this->deployment->id, $settled), 'handle']);
+    $this->instance->forceFill(['active_deployment_id' => $this->deployment->id])->save();
+
+    $run(false);
+    expect(ImageInventory::query()->count())->toBe(0);
+    Queue::assertPushed(RequestInventoryJob::class, fn (RequestInventoryJob $job): bool => $job->settled
+        && $job->delay instanceof DateTimeInterface && $job->delay->getTimestamp() === now()->addMinutes(10)->getTimestamp());
+
+    $this->instance->forceFill(['active_deployment_id' => null])->save();
+    $run(true);
+    expect(ImageInventory::query()->count())->toBe(0);
+
+    $this->instance->forceFill(['active_deployment_id' => $this->deployment->id])->save();
+    $run(true);
+    expect(ImageInventory::query()->count())->toBe(1);
+});
+
+test('security updates and images that were scanned before don\'t wait', function (): void {
+    Queue::fake();
+    $this->instance->forceFill(['active_deployment_id' => $this->deployment->id])->save();
+    $this->deployment->forceFill(['trigger' => DeploymentTrigger::SecurityUpdate])->save();
+    app()->call([new RequestInventoryJob($this->deployment->id, settled: false), 'handle']);
+    expect(ImageInventory::query()->count())->toBe(1);
+
+    ImageInventory::query()->update(['status' => InventoryStatus::Ready->value]);
+    $this->deployment->forceFill(['trigger' => DeploymentTrigger::Rollback])->save();
+    app()->call([new RequestInventoryJob($this->deployment->id, settled: false), 'handle']);
+
+    Queue::assertNotPushed(RequestInventoryJob::class);
+    Queue::assertPushed(EvaluateSecurityFindingsJob::class);
 });
 
 test('built images carry their service and the build\'s commit', function (): void {

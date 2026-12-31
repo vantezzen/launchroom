@@ -87,6 +87,7 @@ RUN set -eux; \
 COPY deploy/images/dashboard/Caddyfile /etc/frankenphp/Caddyfile
 COPY deploy/images/dashboard/php.ini "$PHP_INI_DIR/conf.d/zz-launchroom.ini"
 COPY deploy/images/dashboard/wait-for-db.php /usr/local/lib/launchroom/wait-for-db.php
+COPY deploy/images/dashboard/alive.php /usr/local/lib/launchroom/alive.php
 
 ENV SERVER_NAME=:8000 \
     SERVER_ROOT=/var/www/html/public

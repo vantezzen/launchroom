@@ -271,6 +271,8 @@ func (f *Forwarder) pipe(ctx context.Context, c net.Conn) {
 		return
 	}
 	defer func() { _ = u.Close() }()
+	useBBR(c)
+	useBBR(u)
 	stop := context.AfterFunc(ctx, func() { _ = c.Close(); _ = u.Close() })
 	defer stop()
 	done := make(chan struct{}, 2)

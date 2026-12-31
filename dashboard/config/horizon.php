@@ -218,6 +218,7 @@ return [
     */
 
     'defaults' => [
+        // `sleep` 0: idle workers wait in Redis instead (`block_for` in config/queue.php).
         // `timeout` is also how long a worker Horizon scales away may finish
         // its job before it is killed (ProcessPool::stopTerminatingProcessesThatAreHanging):
         // it stays at or above the longest job of the lane (300 s here) and
@@ -231,6 +232,7 @@ return [
             'maxProcesses' => 1,
             'maxTime' => 0,
             'maxJobs' => 0,
+            'sleep' => 0,
             'memory' => 128,
             'tries' => 1,
             'timeout' => 330,
@@ -247,6 +249,7 @@ return [
             'maxProcesses' => 1,
             'maxTime' => 0,
             'maxJobs' => 0,
+            'sleep' => 0,
             'memory' => 128,
             'tries' => 1,
             'timeout' => 60,
@@ -260,6 +263,7 @@ return [
             'maxProcesses' => 1,
             'maxTime' => 0,
             'maxJobs' => 0,
+            'sleep' => 0,
             'memory' => 256,
             'tries' => 1,
             'timeout' => $longTimeout,
@@ -270,6 +274,10 @@ return [
     'environments' => [
         'production' => [
             'supervisor-1' => [
+                // Horizon stops the oldest worker first, the one that has
+                // everything loaded: with two that stay, a small server never
+                // starts or stops one.
+                'minProcesses' => min(2, $workers),
                 'maxProcesses' => $workers,
                 'balanceMaxShift' => 1,
                 'balanceCooldown' => $cooldown,

@@ -71,7 +71,6 @@ import (
 
 const (
 	reconcileInterval = 30 * time.Second
-	minReportGap      = time.Second
 	// taskShutdownGrace lets running tasks finish when launchroomd stops
 	// (SIGTERM); unfinished ones are released for another attempt. Keep it
 	// below the container stop timeout (deploy/daemon/compose.yml stop_grace_period).
@@ -105,8 +104,8 @@ type daemonRuntime struct {
 
 	reconcileKick chan struct{}
 	// nudged: the nudge connection is up, so new tasks are announced.
-	nudged     atomic.Bool
-	reportKick chan struct{}
+	nudged  atomic.Bool
+	reports *reportTimer
 	// stateKick makes the state syncer fetch now (realtime nudges).
 	stateKick chan struct{}
 	seq       atomic.Uint64
@@ -233,7 +232,7 @@ func newRuntime(ctx context.Context, cfg config.Config, id *identity.Identity, s
 ) (*daemonRuntime, error) {
 	rt := &daemonRuntime{
 		cfg: cfg, serverID: serverID, client: client, store: store, log: log, now: d.now,
-		reconcileKick: make(chan struct{}, 1), reportKick: make(chan struct{}, 1), stateKick: make(chan struct{}, 1), ask: &caddy.Ask{},
+		reconcileKick: make(chan struct{}, 1), reports: newReportTimer(), stateKick: make(chan struct{}, 1), ask: &caddy.Ask{},
 	}
 	if rt.now == nil {
 		rt.now = time.Now
@@ -298,8 +297,8 @@ func newRuntime(ctx context.Context, cfg config.Config, id *identity.Identity, s
 		Log: log.With("component", "publicip"),
 	})
 	rt.registryCheck = registry.NewReachChecker(rt.now, rt.kickReport)
-	rt.traffic = traffic.New(traffic.Options{OnMinute: rt.kickReport, Now: rt.now, Log: log.With("component", "traffic")})
-	rt.waf = waf.New(waf.Options{OnWindow: rt.kickReport, Now: rt.now, Log: log.With("component", "waf")})
+	rt.traffic = traffic.New(traffic.Options{OnMinute: rt.reportLater, Now: rt.now, Log: log.With("component", "traffic")})
+	rt.waf = waf.New(waf.Options{OnWindow: rt.reportLater, Now: rt.now, Log: log.With("component", "waf")})
 	rt.setupHibernation(admin)
 	rt.setupStatic(ctx, dc)
 	var staticSites caddy.StaticSites
@@ -360,7 +359,12 @@ func newRuntime(ctx context.Context, cfg config.Config, id *identity.Identity, s
 	rt.addFeatures(rt.hibernationFeatures)
 	rt.addFeatures(rt.hostInspectionFeatures)
 	rt.addFeatures(rt.screenshotFeatures)
-	rt.monitor = health.NewMonitor(ctx, health.MonitorOptions{OnChange: rt.kickReconcile, OnProbe: rt.kickReport})
+	rt.monitor = health.NewMonitor(ctx, health.MonitorOptions{
+		// The report first: a deployment waits for "healthy", and a pass can
+		// take seconds on a busy server.
+		OnChange: func() { rt.kickReport(); rt.kickReconcile() },
+		OnProbe:  rt.reportLater, // attempts and the last error of a starting app
+	})
 	rt.sealingKey = priv
 	rt.setupStorages()
 	recStorages := reconcile.Storages(nil)
@@ -376,9 +380,10 @@ func newRuntime(ctx context.Context, cfg config.Config, id *identity.Identity, s
 		OpenHeaders: func(s *state.CronRequestSpec) (map[string]secret.Secret, error) {
 			return sealed.OpenCronRequestHeaders(*s.Headers, priv, serverID, s.ID)
 		},
-		OnProgress: rt.kickReport,
-		OnPullDone: rt.kickReconcile,
-		MeshIP:     rt.meshIP,
+		OnProgress:     rt.kickReport,
+		OnPullProgress: rt.reportLater,
+		OnPullDone:     rt.kickReconcile,
+		MeshIP:         rt.meshIP,
 		BeforeNetworkRemove: func(ctx context.Context, network string) error {
 			if rt.ambassador == nil {
 				return nil
@@ -678,7 +683,12 @@ func (rt *daemonRuntime) features() []state.DaemonFeature {
 }
 
 func (rt *daemonRuntime) kickReconcile() { notify(rt.reconcileKick) }
-func (rt *daemonRuntime) kickReport()    { notify(rt.reportKick) }
+
+// kickReport reports now: a deployment, a wake or a person waits for it.
+func (rt *daemonRuntime) kickReport() { rt.reports.now() }
+
+// reportLater reports soon: only what the dashboard shows changed.
+func (rt *daemonRuntime) reportLater() { rt.reports.later() }
 
 // newState runs after a newer NodeState was accepted: a pull the running
 // pass waits for is abandoned when no workload of the new state needs its
@@ -734,7 +744,7 @@ func (rt *daemonRuntime) run(ctx context.Context, syncState func(context.Context
 		}
 	})
 	start(func() { rt.reportLoop(ctx) })
-	handlers := rt.handlers()
+	handlers := rt.handlers() //nolint:contextcheck // an early download outlives the build task that starts it
 	journal := rt.taskJournal()
 	var buildRunners []*tasks.Runner
 	for _, pool := range []struct {
@@ -793,7 +803,7 @@ func (rt *daemonRuntime) run(ctx context.Context, syncState func(context.Context
 			rt.log.Warn("web firewall record listener failed; no firewall events", "err", err, "addr", rt.cfg.WafLogAddr.String())
 		}
 	})
-	start(func() { rt.links.Run(ctx, rt.kickReport) })
+	start(func() { rt.links.Run(ctx, rt.reportLater) })
 	start(func() { rt.ingress.RunCertificates(ctx, 0) })
 	start(func() { rt.follow.Run(ctx) })
 	if rt.clientCert != nil {
@@ -896,18 +906,28 @@ func (rt *daemonRuntime) nudges(ctx context.Context, runners ...*tasks.Runner) {
 				}
 			}
 		},
-		OnLost: func() { rt.nudged.Store(false) },
+		OnLost: func() { rt.setNudged(false, runners) },
 		OnSubscribed: func() {
-			rt.nudged.Store(true)
 			notify(rt.stateKick)
-			for _, r := range runners {
-				r.Kick()
-			}
+			rt.setNudged(true, runners)
 		},
 	})
 }
 
+// setNudged records whether the nudge connection is up. Every runner leases
+// once when it comes up, since nudges in between are lost, and once when it
+// drops, which also ends the long wait between two polls.
+func (rt *daemonRuntime) setNudged(up bool, runners []*tasks.Runner) {
+	if was := rt.nudged.Swap(up); !up && !was {
+		return // another failed attempt to connect
+	}
+	for _, r := range runners {
+		r.Kick()
+	}
+}
+
 func (rt *daemonRuntime) reconcileLoop(ctx context.Context) {
+	reported := "" // the last pass result that was reported at once
 	for {
 		select {
 		case <-ctx.Done():
@@ -954,8 +974,20 @@ func (rt *daemonRuntime) reconcileLoop(ctx context.Context) {
 			_ = rt.firewall.Sync(ctx)
 			rt.kickReconcile()
 		}
-		rt.kickReport()
+		// A pass that changed nothing has only new times to tell.
+		if result := rt.passResult(err); result != reported || len(rt.rec.PendingEvents()) > 0 {
+			reported = result
+			rt.kickReport()
+		} else {
+			rt.reportLater()
+		}
 	}
+}
+
+// passResult is what a reconcile pass can change in a report.
+func (rt *daemonRuntime) passResult(err error) string {
+	version, workloads, ingress := rt.rec.Snapshot()
+	return passFingerprint(err, version, workloads, ingress, rt.rec.VolumeDeletions())
 }
 
 // watchLoop looks at starting workloads every couple of seconds (D68):
@@ -999,21 +1031,7 @@ func (rt *daemonRuntime) scheduleLoop(ctx context.Context) {
 }
 
 func (rt *daemonRuntime) reportLoop(ctx context.Context) {
-	var last time.Time
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-rt.reportKick:
-		}
-		if wait := minReportGap - time.Since(last); wait > 0 {
-			select {
-			case <-ctx.Done():
-				return
-			case <-time.After(wait):
-			}
-		}
-		last = time.Now()
+	for rt.reports.wait(ctx) {
 		end := rt.self.Begin("sending a report", reportDeadline)
 		rep := rt.buildReport(ctx)
 		if rep == nil {
@@ -1209,12 +1227,19 @@ func (rt *daemonRuntime) setupHealth(dc docker.Client) {
 	})
 	rt.collector = hostinfo.New(hostinfo.Options{
 		DataDir: rt.cfg.DataDir, Docker: host, BuildCacheMB: rt.buildCacheMB, ClockSkew: rt.client.ClockSkew, Now: rt.now,
+		Building: func() bool { return len(rt.buildSlots) > 0 },
+		LastCleanup: func() time.Time {
+			if last := rt.cleaner.Last(); last != nil {
+				return last.At
+			}
+			return time.Time{}
+		},
 	})
 	stats, _ := dc.(docker.StatsOps)
 	own, _ := dc.(docker.OwnOps)
 	rt.metrics = metrics.New(metrics.Options{
 		Disk: hostinfo.DockerDisk(host, rt.cfg.DataDir), Containers: dc, Stats: stats, Own: own,
-		OnMinute: rt.kickReport, Now: rt.now, Log: rt.log.With("component", "metrics"),
+		OnMinute: rt.reportLater, Now: rt.now, Log: rt.log.With("component", "metrics"),
 	})
 }
 
@@ -1330,7 +1355,7 @@ func (rt *daemonRuntime) healthLoop(ctx context.Context) {
 		now := rt.now()
 		trigger := state.CleanupTrigger("")
 		switch {
-		case !now.Before(nextCleanup):
+		case !now.Before(nextCleanup) && len(rt.buildSlots) == 0: // a build needs the CPU and disk now
 			trigger = state.CleanupScheduled
 			nextCleanup = now.Add(controlplane.Jitter(cleanupInterval))
 		case diskPressure(h) && now.Sub(lastCleanup) >= cleanupPressureGap:
@@ -1366,8 +1391,14 @@ func diskDue(since time.Duration, declared, measured map[state.VolumeID]state.Ho
 	return false
 }
 
-// measureDisk measures the disk breakdown when it is due: this server's
-// volumes by size through Docker's disk usage, and the WAL backlog.
+// volumeSizer measures volumes with the storage helper.
+type volumeSizer struct {
+	docker.Client
+	*storage.Manager
+}
+
+// measureDisk measures the disk breakdown when it is due and no build runs:
+// this server's volumes by size, and the WAL backlog.
 func (rt *daemonRuntime) measureDisk(ctx context.Context) {
 	now := rt.now()
 	declared := map[state.VolumeID]state.HostName{}
@@ -1376,22 +1407,18 @@ func (rt *daemonRuntime) measureDisk(ctx context.Context) {
 			declared[v.ID] = v.Name
 		}
 	}
-	if !rt.hostAPI || !diskDue(now.Sub(rt.diskAt), declared, rt.diskOf) {
-		return
-	}
-	api := rt.updateAPI()
-	if api == nil {
+	if rt.storages == nil || len(rt.buildSlots) > 0 || !diskDue(now.Sub(rt.diskAt), declared, rt.diskOf) {
 		return
 	}
 	rt.diskAt, rt.diskOf = now, declared
-	in := hostinfo.DiskBreakdownInput{Now: now, WalPendingSegments: -1, Declared: declared}
+	in := hostinfo.DiskBreakdownInput{Now: now, WalPendingSegments: -1, Declared: declared, Before: rt.disk.Load(), Log: rt.log}
 	if st := rt.walArchiveStatus(); len(st) > 0 {
 		in.WalPendingSegments = 0
 		for _, s := range st {
 			in.WalPendingSegments += s.PendingSegments
 		}
 	}
-	if d := hostinfo.DiskBreakdown(ctx, api, string(rt.serverID), in); d != nil {
+	if d := hostinfo.DiskBreakdown(ctx, volumeSizer{rt.docker, rt.storages}, string(rt.serverID), in); d != nil {
 		rt.disk.Store(d)
 	}
 }
@@ -1409,7 +1436,7 @@ func (rt *daemonRuntime) collectHealth(ctx context.Context) *state.HostHealth {
 		return h
 	}
 	rt.health.Store(h)
-	rt.kickReport()
+	rt.reportLater()
 	return h
 }
 
@@ -1441,6 +1468,8 @@ func (rt *daemonRuntime) handlers() map[state.TaskType]tasks.Handler {
 		h[state.TaskBuild] = build.Handler(build.HandlerOptions{
 			ServerID: rt.serverID, SealingKey: rt.sealingKey, Builder: rt.builder, Client: rt.client,
 			Slots: rt.buildSlots, Preempt: rt.buildPreempt, Forget: rt.tokens.Forget,
+			Before: func(ctx context.Context) { rt.buildkit.BeforeBuild(ctx, rt.buildSlots) },
+			Built:  func(image state.ImageRef) { rt.rec.PullEarly(context.Background(), image) },
 		})
 		h[state.TaskPlan] = build.Handler(build.HandlerOptions{
 			ServerID: rt.serverID, SealingKey: rt.sealingKey, Builder: rt.builder, Client: rt.client,
@@ -1504,6 +1533,7 @@ func (rt *daemonRuntime) cleanupTask(ctx context.Context, _ state.Task) (state.T
 		return state.TaskResults{}, ctx.Err()
 	}
 	rt.collectHealth(ctx)
+	rt.kickReport() // someone waits for the free space
 	return state.TaskResults{Cleanup: &res}, nil
 }
 

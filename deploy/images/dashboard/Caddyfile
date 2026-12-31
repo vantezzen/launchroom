@@ -17,6 +17,11 @@
 	}
 
 	frankenphp {
+		# Threads that always run (the entrypoint sets them: two per core, at
+		# least 4). One that starts on demand logs in to the database anew
+		# and stops after a few idle seconds: with 2, a one-core server did
+		# that every 8 seconds.
+		num_threads {$LR_PHP_THREADS:4}
 		# More PHP threads start on demand (up to what memory_limit and the
 		# container's memory allow) when every thread is busy, e.g. with
 		# API log streams, so launchroomd's /daemon/v1 calls and the

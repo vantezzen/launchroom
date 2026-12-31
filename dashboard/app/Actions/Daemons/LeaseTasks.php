@@ -17,8 +17,10 @@ use App\Exceptions\TaskSealingFailed;
 use App\Models\DaemonTask;
 use App\Models\Deployment;
 use App\Models\Server;
+use App\Services\Builds\BuildDurations;
 use App\Services\Tasks\TaskEligibility;
 use App\Services\Tasks\TaskSecrets;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -34,6 +36,12 @@ use Illuminate\Support\Facades\DB;
  * tasks are leased last. launchroomd leases builds only up to its free build
  * slots, so when a slot frees up, a waiting build of the user takes it
  * before any security rebuild that waits in the pool.
+ *
+ * Waiting builds are leased by when they would be done had they started at
+ * once (created + expected duration), so a short build passes a long one.
+ * A build created after that moment never passes: nothing waits forever.
+ * Tasks of other types are leased in the order they were created, also in a
+ * request that mixes them with builds (launchroomd asks for builds alone).
  */
 final readonly class LeaseTasks
 {
@@ -49,11 +57,27 @@ final readonly class LeaseTasks
     {
         $this->requeueExpiredLeases->handle();
 
-        return DB::transaction(function () use ($server, $request): array {
+        $types = array_map(static fn (DaemonTaskType $type): string => $type->value, $request->taskTypes());
+
+        // Nearly every poll finds nothing: ask that first, without the eligibility rules or a lock.
+        // They only narrow it down: a task is pinned to the server or waits in its team's pool.
+        $waiting = DaemonTask::query()
+            ->where('status', DaemonTaskStatus::Pending->value)
+            ->whereIn('type', $types)
+            ->where(static fn (Builder $query) => $query->where('server_id', $server->id)->orWhere('team_id', $server->team_id))
+            ->exists();
+
+        if (! $waiting) {
+            return [];
+        }
+
+        return DB::transaction(function () use ($server, $request, $types): array {
             $tasks = TaskEligibility::leasableBy(DaemonTask::query(), $server)
                 ->where('status', DaemonTaskStatus::Pending->value)
-                ->whereIn('type', array_map(static fn (DaemonTaskType $type): string => $type->value, $request->taskTypes()))
+                ->whereIn('type', $types)
                 ->orderByRaw('CASE WHEN type = ? AND deployment_id IN (SELECT id FROM deployments WHERE trigger = ?) THEN 1 ELSE 0 END', [DaemonTaskType::Build->value, DeploymentTrigger::SecurityUpdate->value])
+                ->when($types === [DaemonTaskType::Build->value], static fn (Builder $query) => $query
+                    ->orderByRaw("created_at + COALESCE(expected_seconds, ?) * interval '1 second'", [BuildDurations::DEFAULT_SECONDS]))
                 ->orderBy('id')
                 ->limit($request->max)
                 ->lock('for update skip locked')

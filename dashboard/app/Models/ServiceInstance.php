@@ -23,6 +23,7 @@ use App\Models\AppUpdates\AppUpdateCheck;
 use App\Models\Buckets\BucketBacking;
 use App\Models\Buckets\BucketStandby;
 use App\Models\Concerns\BelongsToTeam;
+use App\Models\Concerns\HasDataColumns;
 use App\Models\Concerns\HasPublicId;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
@@ -85,7 +86,7 @@ use Illuminate\Support\Carbon;
 #[Fillable(['team_id', 'environment_id', 'service_id', 'enabled', 'branch_override', 'build', 'deploy', 'scaling', 'preview_strategy', 'waf_mode', 'waf_paranoia', 'waf_inspect_body_kib'])]
 final class ServiceInstance extends Model
 {
-    use BelongsToTeam, HasPublicId;
+    use BelongsToTeam, HasDataColumns, HasPublicId;
 
     /** @var array<string, mixed> */
     protected $attributes = [

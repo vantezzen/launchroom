@@ -3,8 +3,10 @@ package tasks
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/vantezzen/launchroom/daemon/internal/controlplane"
@@ -128,7 +130,54 @@ func TestPollsLessWhileTasksAreAnnounced(t *testing.T) {
 		t.Fatalf("without announcements: %s", got)
 	}
 	announced = true
-	if got := r.interval(); got != 30*time.Second {
+	if got := r.interval(); got != time.Minute {
 		t.Fatalf("with announcements: %s", got)
 	}
+}
+
+// A build that waited for the slot is leased when the slot frees up, not at
+// the next poll.
+func TestLeasesAgainWhenASlotFreesUp(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		cp := &taskstest.ControlPlane{Lease: []state.Task{taskstest.Task(bTask, state.TaskBuild, &state.BuildSpec{}, time.Hour)}}
+		r := New(Options{Client: cp, Interval: time.Hour, MaxConcurrent: 1, Handlers: map[state.TaskType]Handler{
+			state.TaskBuild: func(context.Context, state.Task) (state.TaskResults, error) {
+				time.Sleep(20 * time.Second)
+				return state.TaskResults{}, nil
+			},
+		}})
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		go r.Run(ctx)
+		time.Sleep(21 * time.Second)
+		synctest.Wait()
+		cp.Mu.Lock()
+		defer cp.Mu.Unlock()
+		if len(cp.LeaseReqs) != 2 {
+			t.Fatalf("%d leases, want one at the start and one after the build", len(cp.LeaseReqs))
+		}
+	})
+}
+
+// The first lines ship within a second, the following ones together.
+func TestTaskLogBatches(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		cp := &taskstest.ControlPlane{}
+		s := NewTaskLogShipper(t.Context(), cp, bTask, 1)
+		var shipped []int // batches after each second
+		for range 10 {
+			s.Line("build", state.StreamStdout, "a line")
+			time.Sleep(time.Second)
+			synctest.Wait()
+			shipped = append(shipped, len(cp.ShippedBatches()))
+		}
+		if want := []int{1, 1, 1, 2, 2, 2, 3, 3, 3, 4}; !slices.Equal(shipped, want) {
+			t.Fatalf("batches after each second %v, want %v", shipped, want)
+		}
+		s.Line("build", state.StreamStdout, "the last line")
+		s.Close()
+		if n := len(cp.ShippedLines()); n != 11 {
+			t.Fatalf("%d lines after Close, want 11", n)
+		}
+	})
 }

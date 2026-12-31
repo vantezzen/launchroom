@@ -431,6 +431,11 @@ cmd_uninstall() {
 	fi
 	# shellcheck disable=SC2086
 	[ -z "$images" ] || docker image rm -f $images >/dev/null 2>&1 || true
+	# Images of earlier deployments: no container uses them, only their name
+	# in launchroom's own registry says whose they are.
+	images="$(docker image ls -q --filter 'reference=127.0.0.1:5000/apps/svc_*' | sort -u)"
+	# shellcheck disable=SC2086
+	[ -z "$images" ] || docker image rm -f $images >/dev/null 2>&1 || true
 	rm -rf "$DIR"
 	say "launchroom has been removed from this server."
 	inotify_note

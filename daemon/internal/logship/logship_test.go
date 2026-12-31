@@ -3,9 +3,11 @@ package logship
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/moby/moby/api/types/container"
@@ -199,4 +201,32 @@ func TestStartupOutput(t *testing.T) {
 		t.Fatal("startup follower next to the runtime follower")
 	}
 	m.Stop()
+}
+
+// The first lines ship within a second, the following ones together.
+func TestShipsTheFirstLineFastThenInBatches(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		cp := &fakeCP{}
+		m := New(Options{Docker: dockerfake.New(srvID), Client: cp, Dir: t.TempDir()})
+		f := newFollower(m, wl) // no container: its lines come from here
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan struct{})
+		go func() { defer close(done); f.loop(ctx) }()
+		var shipped []int // batches after each second
+		for range 10 {
+			f.add(docker.LogLine{Stream: "stdout", Time: time.Now(), Text: "a line"})
+			time.Sleep(time.Second)
+			synctest.Wait()
+			shipped = append(shipped, len(cp.seqs()))
+		}
+		if want := []int{1, 1, 1, 2, 2, 2, 3, 3, 3, 4}; !slices.Equal(shipped, want) {
+			t.Fatalf("batches after each second %v, want %v", shipped, want)
+		}
+		f.add(docker.LogLine{Stream: "stdout", Time: time.Now(), Text: "the last line"})
+		cancel()
+		<-done
+		if n := len(cp.lines()); n != 11 {
+			t.Fatalf("%d lines after the end, want 11", n)
+		}
+	})
 }

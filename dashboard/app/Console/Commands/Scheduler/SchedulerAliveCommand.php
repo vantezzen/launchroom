@@ -12,8 +12,9 @@ use Illuminate\Console\Command;
 use Illuminate\Console\Scheduling\Schedule;
 
 /**
- * The scheduler container's healthcheck (deploy/control-plane/compose.yml):
- * exit 0 while the schedule's heartbeat is under 3 minutes old. The container's
+ * What the scheduler container's healthcheck asks (deploy/control-plane/compose.yml;
+ * images with alive.php answer it without Laravel, keep both in step): exit 0
+ * while the schedule's heartbeat is under 3 minutes old. The container's
  * entrypoint records the first one with --starting, so a scheduler counts as
  * healthy before its first full minute.
  */

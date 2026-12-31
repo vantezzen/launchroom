@@ -88,6 +88,16 @@ Next.js 15.4 and later only, with the launchroom deployment adapter. On Next.js 
 - **Next.js 14 to 15.3 without standalone output**: the plan suggests `output: 'standalone'` for a smaller image. Next.js 15.4 and later get it automatically.
 - **Your own adapter**: if `next.config` sets `adapterPath`, yours wins and launchroom's is not used.
 
+### Shorter builds with TypeScript 7
+
+`next build` checks your types, and TypeScript 5 reads the type definitions of all your packages again each time. For a new app on a server with one CPU core, that is about 10 of 24 seconds. TypeScript 7 does the same check in 2. Next.js 16.4 works with it:
+
+```bash
+npm install --save-dev typescript@7
+```
+
+`eslint-config-next` doesn't work with TypeScript 7 yet, so `npm run lint` fails after the change. Wait with the update if you use it.
+
 ## Turn a decision off
 
 Open **Settings → Build → Preset decisions**, select **×** on the chip and save. For example, remove **launchroom deployment adapter** to build and start with `next start`. A `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` you set as a build variable replaces the generated one, and the chip doesn't appear.

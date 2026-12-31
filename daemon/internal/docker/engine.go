@@ -66,6 +66,7 @@ type Engine struct {
 	remotes     remoteVolumes
 	known       known // the managed containers
 	own         known // the running containers of launchroom itself
+	info        rememberedInfo
 }
 
 var (
@@ -150,16 +151,14 @@ func wrap(op string, err error) error {
 
 // Info implements Client.
 func (e *Engine) Info(ctx context.Context) (EngineInfo, error) {
-	ctx, cancel := e.call(ctx)
-	defer cancel()
-	res, err := e.api.Info(ctx, client.InfoOptions{})
+	info, err := e.knownInfo(ctx)
 	if err != nil {
-		return EngineInfo{}, wrap("info", err)
+		return EngineInfo{}, err
 	}
 	return EngineInfo{
-		Version: res.Info.ServerVersion, CPUs: res.Info.NCPU, MemoryMB: int(res.Info.MemTotal >> 20),
-		OperatingSystem: res.Info.OperatingSystem, KernelVersion: res.Info.KernelVersion,
-		Name: res.Info.Name, OSType: res.Info.OSType, Architecture: NormalizeArch(res.Info.Architecture),
+		Version: info.ServerVersion, CPUs: info.NCPU, MemoryMB: int(info.MemTotal >> 20),
+		OperatingSystem: info.OperatingSystem, KernelVersion: info.KernelVersion,
+		Name: info.Name, OSType: info.OSType, Architecture: NormalizeArch(info.Architecture),
 	}, nil
 }
 

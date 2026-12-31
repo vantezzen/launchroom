@@ -17,6 +17,7 @@ type listServer struct {
 	labels map[string]string // id → labels JSON
 	mounts string
 	lists  int
+	infos  int
 }
 
 func (l *listServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -28,6 +29,9 @@ func (l *listServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case strings.HasSuffix(p, "/_ping"):
 		w.Header().Set("Api-Version", "1.51")
+	case strings.HasSuffix(p, "/info"):
+		l.infos++
+		_, _ = w.Write([]byte(`{"DockerRootDir":"/var/lib/docker","NCPU":2,"ServerVersion":"29.0.0"}`))
 	case strings.HasSuffix(p, "/containers/json"):
 		l.lists++
 		var out []string
@@ -121,5 +125,32 @@ func TestKnownDropsAnOutdatedList(t *testing.T) {
 	k.put(gen, []container.Summary{{ID: "a"}})
 	if _, _, ok := k.get(); ok {
 		t.Fatal("remembered an outdated list")
+	}
+}
+
+func TestInfoAsksDockerOnce(t *testing.T) {
+	l := &listServer{}
+	srv := httptest.NewServer(l)
+	defer srv.Close()
+	e, err := NewEngine(EngineOptions{ServerID: "srv_X", Host: "tcp://" + strings.TrimPrefix(srv.URL, "http://")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = e.Close() }()
+	for range 3 {
+		root, err := e.RootDir(t.Context())
+		if err != nil || root != "/var/lib/docker" {
+			t.Fatalf("root dir %q, %v", root, err)
+		}
+		if info, err := e.Info(t.Context()); err != nil || info.CPUs != 2 || info.Version != "29.0.0" {
+			t.Fatalf("info %+v, %v", info, err)
+		}
+	}
+	if l.infos != 1 {
+		t.Fatalf("asked %d times, want once", l.infos)
+	}
+	e.info.at = e.info.at.Add(-infoFor)
+	if _, err := e.Info(t.Context()); err != nil || l.infos != 2 {
+		t.Fatalf("old info: asked %d times, %v", l.infos, err)
 	}
 }

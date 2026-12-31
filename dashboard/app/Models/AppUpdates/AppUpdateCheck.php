@@ -7,6 +7,7 @@ namespace App\Models\AppUpdates;
 use App\Data\AppUpdates\UpdateCandidateData;
 use App\Enums\AppUpdates\UpdateCheckStatus;
 use App\Models\Concerns\BelongsToTeam;
+use App\Models\Concerns\HasDataColumns;
 use App\Models\ServiceInstance;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
@@ -38,7 +39,7 @@ use Spatie\LaravelData\DataCollection;
 #[Fillable(['team_id', 'service_instance_id'])]
 final class AppUpdateCheck extends Model
 {
-    use BelongsToTeam;
+    use BelongsToTeam, HasDataColumns;
 
     /** @var array<string, mixed> */
     protected $attributes = [

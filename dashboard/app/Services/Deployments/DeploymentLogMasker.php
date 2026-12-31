@@ -7,6 +7,7 @@ namespace App\Services\Deployments;
 use App\Models\Deployment;
 use App\Services\Crypto\ProjectKeyring;
 use App\Services\Variables\SpecVariableResolver;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use SensitiveParameter;
 use Throwable;
@@ -20,7 +21,8 @@ use Throwable;
  * read deployment logs without the reveal permission.
  *
  * Plaintext lives in memory for one log batch only (this object is bound
- * per request/job and never serialized).
+ * per request/job and never serialized). Only the names of the secret
+ * variables are cached.
  */
 final class DeploymentLogMasker
 {
@@ -28,6 +30,8 @@ final class DeploymentLogMasker
 
     /** Shorter values (e.g. "1", "true") would mangle every log line. */
     private const int MIN_LENGTH = 4;
+
+    private const int KEYS_CACHE_MINUTES = 60;
 
     /** @var array<int, array<string, string>> deployment id => replacement pairs */
     private array $pairs = [];
@@ -49,15 +53,23 @@ final class DeploymentLogMasker
      */
     private function load(int $deploymentId): array
     {
-        $deployment = Deployment::query()->with(['environment.project', 'serviceInstance.service', 'revision'])->find($deploymentId);
+        $deployment = Deployment::query()
+            ->with(['environment:id,project_id', 'environment.project'])
+            ->select(['id', 'public_id', 'environment_id', 'service_instance_id', 'revision_id', 'env_snapshot'])
+            ->selectRaw("jsonb_path_query_array(plan, '$.summary.generatedSecrets[*].name') AS generated_names")
+            ->find($deploymentId);
 
-        if (! $deployment instanceof Deployment || $deployment->revision === null || $deployment->env_snapshot === null) {
+        if (! $deployment instanceof Deployment || $deployment->revision_id === null || $deployment->env_snapshot === null) {
             return [];
         }
 
-        $service = $deployment->revision->spec->service($deployment->serviceInstance->service->public_id);
+        // Secrets generated for this deployment (GenerateDeclaredSecrets) are in
+        // its env but only in a newer revision than its own.
+        $generated = $deployment->getAttribute('generated_names');
+        $generated = is_string($generated) ? json_decode($generated, true) : [];
+        $keys = array_unique([...$this->secretKeys($deployment), ...array_filter(is_array($generated) ? $generated : [], is_string(...))]);
 
-        if ($service === null) {
+        if ($keys === []) {
             return [];
         }
 
@@ -71,13 +83,48 @@ final class DeploymentLogMasker
 
         $values = [];
 
-        foreach ($this->resolver->taint($deployment->environment->project, $deployment->revision->spec)->taintedKeys($service->slug) as $key) {
+        foreach ($keys as $key) {
             if (isset($env[$key])) {
                 $values[] = $env[$key];
             }
         }
 
         return self::pairs($values);
+    }
+
+    /**
+     * The names of the variables whose values are masked. Finding them means
+     * reading the whole revision, most of what masking a log batch costs, and
+     * a revision never changes: the names (never a value) are cached. Not for
+     * previews that share services: those depend on what their base
+     * environment runs now.
+     *
+     * @return list<string>
+     */
+    private function secretKeys(Deployment $deployment): array
+    {
+        $cacheKey = "launchroom:logs:secret-keys:{$deployment->id}:{$deployment->revision_id}";
+        $cached = Cache::get($cacheKey);
+
+        if (is_array($cached)) {
+            return array_values(array_filter($cached, is_string(...)));
+        }
+
+        $deployment->load(['serviceInstance.service', 'revision']);
+        $spec = $deployment->revision?->spec;
+        $service = $spec?->service($deployment->serviceInstance->service->public_id);
+
+        if ($spec === null || $service === null) {
+            return [];
+        }
+
+        $keys = $this->resolver->taint($deployment->environment->project, $spec)->taintedKeys($service->slug);
+
+        if ($spec->sharedServices === []) {
+            Cache::put($cacheKey, $keys, now()->addMinutes(self::KEYS_CACHE_MINUTES));
+        }
+
+        return $keys;
     }
 
     /**

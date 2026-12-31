@@ -13,6 +13,7 @@ use App\Data\Security\AuditVerificationData;
 use App\Enums\ClientCertificateMode;
 use App\Enums\DnsProvider;
 use App\Enums\Mesh\MeshMode;
+use App\Models\Concerns\HasDataColumns;
 use App\Support\Crypto\OpaqueToken;
 use App\Support\PublicId;
 use Illuminate\Container\Container;
@@ -82,6 +83,8 @@ use Spatie\LaravelData\DataCollection;
 #[WithoutIncrementing]
 final class InstanceSettings extends Model
 {
+    use HasDataColumns;
+
     public const int ID = 1;
 
     /** Container key of the per-request copy (scoped: a new request or queued job reads the row again). */
