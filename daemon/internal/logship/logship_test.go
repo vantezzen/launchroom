@@ -203,7 +203,8 @@ func TestStartupOutput(t *testing.T) {
 	m.Stop()
 }
 
-// The first lines ship within a second, the following ones together.
+// The first lines ship within 1.25 seconds, the following ones together, at
+// most one request in five seconds.
 func TestShipsTheFirstLineFastThenInBatches(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		cp := &fakeCP{}
@@ -219,7 +220,7 @@ func TestShipsTheFirstLineFastThenInBatches(t *testing.T) {
 			synctest.Wait()
 			shipped = append(shipped, len(cp.seqs()))
 		}
-		if want := []int{1, 1, 1, 2, 2, 2, 3, 3, 3, 4}; !slices.Equal(shipped, want) {
+		if want := []int{0, 1, 1, 1, 1, 1, 2, 2, 2, 2}; !slices.Equal(shipped, want) {
 			t.Fatalf("batches after each second %v, want %v", shipped, want)
 		}
 		f.add(docker.LogLine{Stream: "stdout", Time: time.Now(), Text: "the last line"})

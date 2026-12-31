@@ -115,8 +115,8 @@ func TestRDBFieldExpirationsAndFunctions(t *testing.T) {
 		types[string(e.key)] = e.typ
 	}
 	long := strings.Repeat("k", 200)
-	if types["hdict"] != 24 || types["hsmall"] != 25 || r.functions != 1 {
-		t.Fatalf("types %v, functions %d", types, r.functions)
+	if types["hdict"] != 24 || types["hsmall"] != 25 || len(r.functions) != 1 {
+		t.Fatalf("types %v, functions %d", types, len(r.functions))
 	}
 	for _, k := range []string{long, "-42", "70000", "expsec"} {
 		if _, ok := types[k]; !ok {

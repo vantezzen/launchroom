@@ -40,6 +40,7 @@ use App\Data\Servers\HostFactsData;
 use App\Data\Servers\ServerRuntimeData;
 use App\Data\Servers\StateRejectionData;
 use App\Data\Servers\StaticSitesReportData;
+use App\Enums\Backups\RestoreRunStatus;
 use App\Enums\DaemonFeature;
 use App\Enums\DeploymentStatus;
 use App\Enums\PortHint;
@@ -47,6 +48,7 @@ use App\Enums\ProbeHint;
 use App\Enums\ServerRole;
 use App\Enums\Servers\PublicEntryStatus;
 use App\Enums\Storage\StorageMoveStatus;
+use App\Enums\Transfers\ImportRunStatus;
 use App\Enums\WorkloadFailureCode;
 use App\Enums\WorkloadPhase;
 use App\Events\Broadcasts\DeploymentUpdated;
@@ -54,10 +56,13 @@ use App\Events\Broadcasts\ServiceStatusChanged;
 use App\Events\NodeStateInvalidated;
 use App\Exceptions\DomainRuleViolation;
 use App\Jobs\AdvanceDeploymentJob;
+use App\Jobs\Backups\AdvanceRestoresJob;
 use App\Jobs\Moves\AdvanceServerMovesJob;
 use App\Jobs\RenderServerNodeState;
 use App\Jobs\Servers\CheckPublicReachJob;
 use App\Jobs\Storage\AdvanceStorageMovesJob;
+use App\Jobs\Transfers\AdvanceImportsJob;
+use App\Models\Backups\RestoreRun;
 use App\Models\Deployment;
 use App\Models\Moves\ServerMove;
 use App\Models\NodeStateVersion;
@@ -65,6 +70,7 @@ use App\Models\Placement;
 use App\Models\Server;
 use App\Models\Storage\StorageAddressChange;
 use App\Models\Storage\StorageMove;
+use App\Models\Transfers\DataImportRun;
 use App\Services\Deployments\DeploymentLogMasker;
 use App\Services\Storage\StorageClaims;
 use App\Services\Volumes\VolumeRetirements;
@@ -338,6 +344,18 @@ final readonly class RecordReport
         // So do moves to or from this server: a service is down meanwhile.
         if (ServerMove::query()->advancing()->where(static fn (Builder $query) => $query->where('source_server_id', $server->id)->orWhere('target_server_id', $server->id))->exists()) {
             dispatch(new AdvanceServerMovesJob);
+        }
+
+        // Imports and restores hold services until their containers stopped,
+        // or wait for a database to start: someone's app is down meanwhile.
+        if ($result['instances'] !== []) {
+            if (DataImportRun::query()->where('team_id', $server->team_id)->where('status', ImportRunStatus::Holding->value)->exists()) {
+                dispatch(new AdvanceImportsJob);
+            }
+
+            if (RestoreRun::query()->where('team_id', $server->team_id)->whereIn('status', RestoreRunStatus::nonTerminal())->exists()) {
+                dispatch(new AdvanceRestoresJob);
+            }
         }
 
         foreach ($result['advance'] as $deploymentId) {

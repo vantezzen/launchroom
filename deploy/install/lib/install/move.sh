@@ -78,6 +78,7 @@ move_join() {
 	say "connecting to the old dashboard"
 	unenroll="as root: cd $DIR && docker compose stop launchroomd && rm -rf data/daemon"
 	again="cd $DIR && ./launchroom move continue"
+	adopt_server
 	if [ -f "$DIR/data/daemon/enrollment.json" ]; then
 		say "this machine is already connected to launchroom; checking which server it is"
 		move_prove_server || die "could not read this machine's connection (see above). If it belongs to another launchroom, remove it ($unenroll), then run: $again"

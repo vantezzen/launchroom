@@ -217,6 +217,7 @@ it('moves a disk with its service, and copies and deletes nothing', function (st
     handoverReport($this->new, ['storages' => [['id' => $disk->public_id, 'state' => 'ready', 'since' => '2026-12-01T10:00:00Z', 'inUse' => true, 'totalMb' => 1_000_000, 'freeMb' => 900_000]]]);
     foreach (range(1, 4) as $_) {
         Projects::report($this->new);
+        Projects::report($this->old); // applied the routes to the new server
         handoverTick();
     }
     expect($move->refresh()->status)->toBe(ServerMoveStatus::Completed)

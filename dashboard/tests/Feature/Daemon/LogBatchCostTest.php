@@ -7,10 +7,12 @@ use App\Data\Protocol\V1\LogBatch;
 use App\Enums\LogSourceKind;
 use App\Enums\VariableType;
 use App\Jobs\Logs\DetectRuntimeFindingsJob;
+use App\Models\Deployment;
 use App\Models\LogChunk;
 use App\Models\Placement;
 use App\Services\Crypto\ProjectKeyring;
 use App\Services\Deployments\DeploymentSnapshots;
+use App\Support\PublicId;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -103,4 +105,35 @@ test('several batches share one look for runtime findings, half a minute later',
 
     Queue::assertPushedTimes(DetectRuntimeFindingsJob::class, 1);
     Queue::assertPushed(DetectRuntimeFindingsJob::class, static fn (DetectRuntimeFindingsJob $job): bool => $job->delay === DetectRuntimeFindingsJob::DELAY_SECONDS && $job instanceof ShouldBeUnique);
+});
+
+test('the lines of many containers cost no more queries than those of one', function (): void {
+    $world = DeploymentUi::make();
+    $first = Placement::query()->where('deployment_id', $world->latest($world->web)->id)->firstOrFail();
+    $all = [$first];
+
+    foreach (range(1, 5) as $n) {
+        $deployment = $first->deployment->replicate()->forceFill(['public_id' => PublicId::generate(Deployment::publicIdPrefix())]);
+        $deployment->save();
+        $placement = $first->replicate()->forceFill(['workload_id' => PublicId::generate('wl'), 'deployment_id' => $deployment->id]);
+        $placement->save();
+        $all[] = $placement;
+    }
+
+    $ship = static function (array $placements, int $seq) use ($world): int {
+        app()->forgetScopedInstances();
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        resolve(StoreLogBatch::class)->handle($world->server, LogBatch::validateAndCreate(['apiVersion' => 'launchroom.vantezzen.io/v1', 'kind' => 'LogBatch', 'chunks' => array_map(static fn (Placement $placement): array => [
+            'source' => ['kind' => LogSourceKind::Workload->value, 'id' => $placement->workload_id],
+            'seq' => $seq,
+            'lines' => [['time' => "2026-10-18T12:00:0{$seq}Z", 'stream' => 'stdout', 'text' => 'GET / 200']],
+        ], $placements)]));
+
+        return count(DB::getQueryLog());
+    };
+    $ship($all, 1); // fills the cache of secret names
+
+    expect($ship($all, 2))->toBe($ship([$first], 3))
+        ->and(LogChunk::query()->whereIn('source_id', array_column($all, 'workload_id'))->count())->toBe(13);
 });

@@ -38,6 +38,7 @@ test('a hibernating lasting service keeps its memory and leaves the server less 
     $world = Hibernation::world();
     measured($world->server);
     $placement = Hibernation::placement(Hibernation::instance($world));
+    $placement->forceFill(['created_at' => now()->subHour()])->save(); // in the measurement
     $awake = schedulable($world);
 
     $placement->forceFill(['phase' => WorkloadPhase::Hibernating])->save();
@@ -53,6 +54,7 @@ test('a hibernating preview counts nothing', function (): void {
     $world = Hibernation::world();
     measured($world->server);
     $placement = Hibernation::placement(Hibernation::instance($world));
+    $placement->forceFill(['created_at' => now()->subHour()])->save(); // in the measurement
     $awake = schedulable($world);
 
     $world->production->forceFill(['kind' => EnvironmentKind::Preview])->save();

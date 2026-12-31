@@ -25,7 +25,12 @@ type ResumeOptions struct {
 	// Poll and Timeout bound the wait for the supervisor's verdict.
 	Poll    time.Duration
 	Timeout time.Duration
+	// Grace is how long the supervisor may be down before it counts as gone.
+	Grace time.Duration
 }
+
+// supervisorGrace covers the start of a small server after a power cut.
+const supervisorGrace = 2 * time.Minute
 
 // Resume reports an update that a previous launchroomd process started:
 // it waits for the supervisor's verdict (status.json), completes the task
@@ -45,6 +50,9 @@ func Resume(ctx context.Context, o ResumeOptions) {
 	if o.Timeout <= 0 {
 		o.Timeout = 2 * defaultCPInstallTimeout
 	}
+	if o.Grace <= 0 {
+		o.Grace = supervisorGrace
+	}
 	p, err := readPending(o.DataDir)
 	if err != nil {
 		o.Log.Warn("unreadable pending update; ignoring it", "err", err)
@@ -57,6 +65,7 @@ func Resume(ctx context.Context, o ResumeOptions) {
 	log.Info("waiting for the outcome of the update started before this restart")
 	deadline := time.Now().Add(o.Timeout)
 	var st Status
+	down := supervisorGone{grace: o.Grace}
 	for {
 		st, err = readStatus(o.DataDir, p.TaskID)
 		if err == nil {
@@ -68,7 +77,7 @@ func Resume(ctx context.Context, o ResumeOptions) {
 		gone := false
 		if o.Docker != nil {
 			running, ierr := containerRunning(ctx, o.Docker, p.Supervisor)
-			gone = ierr == nil && !running
+			gone = ierr == nil && down.check(running, time.Now())
 		}
 		if gone || time.Now().After(deadline) {
 			// Re-check: the supervisor may have written its verdict just before exiting.

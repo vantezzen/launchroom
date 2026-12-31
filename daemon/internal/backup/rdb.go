@@ -175,7 +175,7 @@ type rdbReader struct {
 	db      int
 	// pending is an opcode read by readAux that starts the next entry.
 	pending   int
-	functions int
+	functions [][]byte
 	done      bool
 }
 
@@ -631,10 +631,11 @@ func (r *rdbReader) next() (rdbEntry, error) {
 				return rdbEntry{}, r.damaged(err)
 			}
 		case rdbOpFunction2:
-			if err := r.skipStr(); err != nil {
+			library, err := r.str(rdbMaxKey)
+			if err != nil {
 				return rdbEntry{}, r.damaged(err)
 			}
-			r.functions++
+			r.functions = append(r.functions, library)
 		case rdbOpFunctionPreGA, rdbOpModuleAux:
 			return rdbEntry{}, errors.New("this RDB file holds Redis module data or functions of a pre-release Redis 7, which launchroom can't import")
 		default:

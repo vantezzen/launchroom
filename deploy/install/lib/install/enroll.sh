@@ -7,6 +7,9 @@ enroll_local_daemon() {
 	# open the dashboard in recovery mode, which replaces it (docs/14 §5.2).
 	if [ "$RESTORE" = 1 ]; then
 		out="$(artisan launchroom:servers:bootstrap-local --force --recovery)" || die "could not create the local launchroomd's enrollment: $out"
+		# Databases were backed up after launchroom's own last backup (D194).
+		run artisan launchroom:backups:adopt ||
+			warn "could not look for backups newer than launchroom's own. Before you replace the old server in the recovery checklist, run in $DIR: docker compose exec dashboard php artisan launchroom:backups:adopt"
 	elif [ "$SIDE_BY_SIDE" = 1 ]; then
 		# The edge waits on loopback until the switch (D141).
 		out="$(artisan launchroom:servers:bootstrap-local --ingress=standby "--platform=$PLATFORM")" || die "could not create the local launchroomd's enrollment: $out"

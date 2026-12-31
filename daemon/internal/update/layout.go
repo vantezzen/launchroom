@@ -22,6 +22,7 @@ import (
 //	update/tasks/<task>/status.json  the supervisor's final outcome
 //	update/tasks/<task>/bundle/      the verified, extracted release bundle
 //	update/tasks/<task>/backup/      the managed files before the update (files.json: owners and modes)
+//	update/tasks/<task>/progress.json how far the supervisor got (guard/update/<task>/ on a guarded install)
 //	update/tasks/<task>/diagnostics/ logs and state of the containers that were not healthy, saved before a rollback
 //	update/tasks/<task>/bundle.tar.gz (+ .sigstore.json) the signed bundle as downloaded
 //
@@ -52,6 +53,7 @@ const (
 	dirBundle    = "bundle"
 	dirBackup    = "backup"
 	fileSaved    = "files.json"
+	fileProgress = "progress.json"
 	dirDiag      = "diagnostics"
 	keepTaskDirs = 3
 )

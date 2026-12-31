@@ -25,6 +25,8 @@ use App\Services\Variables\SpecVariableResolver;
 use App\Support\Changes\SpecDiff;
 use App\Support\NextCache\NextCache;
 use App\Support\Variables\ReferenceError;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Facades\Gate;
 
 /**
@@ -39,6 +41,30 @@ final readonly class StagedChangesView
         private SpecVariableResolver $resolver,
         private Placer $placer,
     ) {}
+
+    /**
+     * How many changes wait in each environment, in a fixed number of
+     * queries regardless of how many there are (Needs attention).
+     *
+     * @param  EloquentCollection<int, Environment>  $environments
+     * @return array<int, int> environment id => count
+     */
+    public function counts(EloquentCollection $environments): array
+    {
+        $environments->loadMissing('lastAppliedRevision');
+        // The newest of an environment wins.
+        $promotions = $this->openPromotions()->whereIn('to_environment_id', $environments->modelKeys())->oldest('id')->get()->keyBy('to_environment_id');
+        $specs = $this->currentSpec->many($environments);
+        $counts = [];
+
+        foreach ($environments as $environment) {
+            $current = $specs[$environment->id];
+            $counts[$environment->id] = count(SpecDiff::between($environment->lastAppliedRevision?->spec, $current)->items)
+                + count($this->promotedImages($promotions->get($environment->id), $current));
+        }
+
+        return $counts;
+    }
 
     public function get(Environment $environment, bool $withBlockers = false): StagedChangesData
     {
@@ -86,7 +112,7 @@ final readonly class StagedChangesView
             $groups[] = new StagedServiceData(null, 'Environment and shared variables', null, ChangeEffect::None, $other);
         }
 
-        $images = $this->promotedImages($environment, $current);
+        $images = $this->promotedImages($this->openPromotions()->where('to_environment_id', $environment->id)->latest('id')->first(), $current);
         $blockers = $withBlockers ? $this->blockers($environment, $current) : null;
         $blockerScope = $blockers[0]->scope ?? null;
 
@@ -154,21 +180,24 @@ final readonly class StagedChangesView
     }
 
     /**
+     * @return Builder<EnvironmentPromotion>
+     */
+    private function openPromotions(): Builder
+    {
+        return EnvironmentPromotion::query()
+            ->whereNull('images_applied_at')
+            ->whereRaw("images <> '[]'::jsonb AND images <> '{}'::jsonb")
+            ->with('fromEnvironment:id,name');
+    }
+
+    /**
      * Commits pinned by "Also promote images" that the next Deploy builds
      * (docs/06 §6.4).
      *
      * @return list<PromotedImageData>
      */
-    private function promotedImages(Environment $environment, EnvironmentSpec $current): array
+    private function promotedImages(?EnvironmentPromotion $promotion, EnvironmentSpec $current): array
     {
-        $promotion = EnvironmentPromotion::query()
-            ->where('to_environment_id', $environment->id)
-            ->whereNull('images_applied_at')
-            ->whereRaw("images <> '[]'::jsonb AND images <> '{}'::jsonb")
-            ->with('fromEnvironment:id,name')
-            ->latest('id')
-            ->first();
-
         if (! $promotion instanceof EnvironmentPromotion) {
             return [];
         }

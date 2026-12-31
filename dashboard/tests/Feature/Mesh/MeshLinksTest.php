@@ -7,15 +7,19 @@ use App\Actions\Deployments\DeployEnvironment;
 use App\Actions\Servers\PrepareNodeStateRender;
 use App\Actions\Servers\RenderNodeState;
 use App\Data\Audit\AuditActor;
+use App\Data\Protocol\V1\WorkloadIssue;
 use App\Data\Services\DeploySettings;
 use App\Enums\AdvisoryLock;
 use App\Enums\ClientCertificateMode;
 use App\Enums\DaemonFeature;
 use App\Enums\DeploymentStatus;
+use App\Enums\DeploymentStepName;
+use App\Enums\DeploymentStepStatus;
 use App\Enums\IngressCredentialPurpose;
 use App\Enums\Mesh\MeshMode;
 use App\Enums\ServerRole;
 use App\Enums\ServerStatus;
+use App\Enums\WorkloadIssueKind;
 use App\Enums\WorkloadPhase;
 use App\Enums\WorkloadRole;
 use App\Events\NodeStateInvalidated;
@@ -35,6 +39,7 @@ use App\Services\Mesh\MeshPolicy;
 use App\Services\NodeStates\MeshReadiness;
 use App\Support\Network\Mesh;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Redis;
@@ -242,6 +247,31 @@ test('edges reach web replicas elsewhere through an allocated mesh port, which t
     expect(meshRender($b)['firewall']['meshAllow'])->toBe([['port' => 31000, 'from' => ['100.64.0.1', '100.64.0.9']]]);
 });
 
+test('an edge leaves draining and failing replicas elsewhere out while another one answers, and keeps the route when none does', function (): void {
+    $team = Team::factory()->create();
+    [, $b, , , $app] = meshProject($team);
+    [$edge] = Projects::server($team, [ServerRole::Edge], ip: '203.0.113.11');
+    $edge->forceFill(['mesh_ip' => '100.64.0.9'])->save();
+    Projects::report($b);
+    $app->refresh()->forceFill(['mesh_port' => 31000, 'phase' => WorkloadPhase::Healthy])->save();
+    $other = $app->replicate(['mesh_port']);
+    $other->forceFill(['workload_id' => 'wl_01J9Z8X7W6V5T4S3R2Q1P0BBB0', 'slot' => 1, 'mesh_port' => 31001])->save();
+    $dials = fn (): array => collect(meshRender($edge)['routes'])->pluck('upstreams')->flatten(1)->pluck('address')->unique()->values()->all();
+
+    expect($dials())->toBe(['100.64.0.2:31000', '100.64.0.2:31001']);
+
+    // The version before: its container stops on its own server's clock.
+    $other->forceFill(['role' => WorkloadRole::Draining, 'phase' => WorkloadPhase::Draining, 'drain_until' => now()->addMinute()])->save();
+    expect($dials())->toBe(['100.64.0.2:31000']);
+
+    $other->forceFill(['role' => WorkloadRole::Serving, 'phase' => WorkloadPhase::Unhealthy, 'drain_until' => null])->save();
+    expect($dials())->toBe(['100.64.0.2:31000']);
+
+    // launchroomd there restarted and hasn't looked at its containers yet.
+    Placement::query()->whereKey([$app->id, $other->id])->update(['phase' => WorkloadPhase::Pending->value]);
+    expect($dials())->toBe(['100.64.0.2:31000', '100.64.0.2:31001']);
+});
+
 test('two edges on the mesh share the control plane’s Valkey through a dedicated ACL user', function (): void {
     config(['launchroom.ingress.caddy_modules' => true, 'launchroom.ingress.cert_storage.address' => null]);
     $team = Team::factory()->create();
@@ -327,6 +357,32 @@ test('a healthy replica waits in health checking until its providers admit it on
     $a->forceFill(['observed_version' => $a->desired_version])->save();
     resolve(AdvanceDeployment::class)->handle($deployment->id);
     expect($deployment->refresh()->status)->not->toBe(DeploymentStatus::HealthChecking);
+});
+
+test('an app that exits because its database’s server doesn’t admit it yet is given time to start again', function (): void {
+    $team = Team::factory()->create();
+    [$a, , , , $app] = meshProject($team);
+    meshRender($a);
+    $a->refresh();
+    $deployment = $app->deployment;
+    $deployment->forceFill(['status' => DeploymentStatus::HealthChecking])->save();
+    $deployment->steps()->where('name', DeploymentStepName::Health->value)->delete();
+    $deployment->steps()->forceCreate(['name' => DeploymentStepName::Health, 'status' => DeploymentStepStatus::Running, 'started_at' => now(), 'meta' => []]);
+    $app->forceFill(['phase' => WorkloadPhase::Unhealthy, 'issue' => new WorkloadIssue(WorkloadIssueKind::CrashLoop, now()->toIso8601ZuluString(), exitCode: 1, restarts: 3)])->save();
+    $status = static function () use ($deployment): DeploymentStatus {
+        resolve(AdvanceDeployment::class)->handle($deployment->id);
+
+        return $deployment->refresh()->status;
+    };
+
+    expect($status())->toBe(DeploymentStatus::HealthChecking);
+
+    // Admitted: Docker still pauses before it starts the container again.
+    $a->forceFill(['observed_version' => $a->desired_version])->save();
+    expect($status())->toBe(DeploymentStatus::HealthChecking);
+
+    Date::setTestNow(now()->addSeconds(61));
+    expect($status())->toBe(DeploymentStatus::Failed);
 });
 
 function meshVersionCount(Server $server): int

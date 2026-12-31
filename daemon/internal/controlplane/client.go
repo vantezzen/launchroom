@@ -178,6 +178,10 @@ func defaultTransport() http.RoundTripper {
 	t.TLSHandshakeTimeout = 10 * time.Second
 	t.ResponseHeaderTimeout = 30 * time.Second
 	t.MaxIdleConnsPerHost = 4
+	// All requests share one connection. When the network was gone, that
+	// connection stays dead after it is back, and the kernel takes minutes to
+	// say so (D194).
+	t.HTTP2 = &http.HTTP2Config{SendPingTimeout: 15 * time.Second, PingTimeout: 10 * time.Second}
 	t.DialContext = (&net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}).DialContext
 	return t
 }

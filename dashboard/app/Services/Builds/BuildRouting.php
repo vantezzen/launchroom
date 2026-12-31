@@ -134,6 +134,7 @@ final readonly class BuildRouting
             slots: self::slots($server),
             running: is_numeric($running[$server->id] ?? null) ? (int) $running[$server->id] : 0,
             emulated: ServerPlatform::emulated($server),
+            cpus: $server->cpus() ?? 0,
         ))->all());
     }
 }

@@ -826,9 +826,27 @@ function HandOver({
             : !move.receiverWaiting
               ? 'The new machine isn’t waiting for the hand-over.'
               : null;
+    // Until the hand-over the old server forwards the apps' traffic.
+    const apps = (dns ?? []).filter((record) => record.kind !== 'dashboard');
+    const dashboard = (dns ?? []).filter(
+        (record) => record.kind === 'dashboard',
+    );
 
     return (
         <div className="flex flex-col gap-5">
+            {apps.length > 0 && (
+                <div className="flex flex-col gap-2">
+                    <h3 className="type-label">
+                        Records to change before the hand-over
+                    </h3>
+                    <p className="type-small text-muted-foreground">
+                        This server forwards your apps’ traffic to the new one
+                        until the hand-over. After that, an address that still
+                        points here stops working.
+                    </p>
+                    <DnsSwitchList records={fromMoveRecords(apps, apps)} />
+                </div>
+            )}
             <ol className="flex list-decimal flex-col gap-1.5 pl-5 type-body marker:text-muted-foreground">
                 <li>
                     This dashboard pauses changes and takes a final copy of
@@ -838,19 +856,19 @@ function HandOver({
                 <li>
                     The new server restores the copy and starts the dashboard.
                 </li>
-                <li>You point DNS at the new server.</li>
+                <li>You point the dashboard’s DNS at the new server.</li>
             </ol>
-            {dns !== undefined && dns.length > 0 && (
+            {dashboard.length > 0 && (
                 <div className="flex flex-col gap-2">
                     <h3 className="type-label">
-                        Records to change after the hand-over
+                        Record to change after the hand-over
                     </h3>
                     <p className="type-small text-muted-foreground">
-                        Lower their TTL now, so the switch reaches everyone
+                        Lower its TTL now, so the switch reaches everyone
                         sooner.
                     </p>
                     <DnsSwitchList
-                        records={fromMoveRecords(dns, dns)}
+                        records={fromMoveRecords(dashboard, dashboard)}
                         preview
                     />
                 </div>

@@ -21,6 +21,7 @@ use App\Enums\DeploymentStatus;
 use App\Enums\ServiceKind;
 use App\Enums\TeamRole;
 use App\Enums\Transfers\ImportRunStatus;
+use App\Enums\WorkloadPhase;
 use App\Models\AuditEvent;
 use App\Models\DaemonTask;
 use App\Models\Deployment;
@@ -146,8 +147,8 @@ test('the worker of a failed app is held with it, and the import starts once the
     expect($run->refresh()->status)->toBe(ImportRunStatus::Holding);
 
     $workerWorkloads = Placement::query()->where('service_instance_id', $worker->id)->pluck('workload_id')->mapWithKeys(static fn (string $id): array => [$id => 'removed'])->all();
+    // The report that says so starts the import, not the next tick.
     Projects::report($server, 'healthy', $workerWorkloads);
-    resolve(AdvanceImports::class)->handle();
 
     expect($run->refresh()->status)->toBe(ImportRunStatus::Importing);
     $task = VolumeServices::lease($server->refresh(), DaemonTaskType::DbImport);
@@ -211,8 +212,7 @@ test('an import stuck holding (from an older release, or a tick that failed) is 
     $run = ihImport($this, $owner, $postgres);
 
     // Hours later; the worker stopped long ago.
-    $workerWorkloads = Placement::query()->where('service_instance_id', $worker->id)->pluck('workload_id')->mapWithKeys(static fn (string $id): array => [$id => 'removed'])->all();
-    Projects::report($server, 'healthy', $workerWorkloads);
+    Placement::query()->where('service_instance_id', $worker->id)->update(['phase' => WorkloadPhase::Removed->value]);
     $this->travel(3)->hours();
 
     $bySweep ? resolve(SweepTransfers::class)->handle() : resolve(AdvanceImports::class)->handle();
@@ -258,13 +258,13 @@ function ihRollingOutApp(Server $server, ServiceInstance $api): Deployment
     return $deployment;
 }
 
-test('an import wins over a rollout of a service it holds: the deployment is cancelled with the reason', function (): void {
+test('an import wins over a rollout of a service it holds: the deployment ends with the reason and is queued again', function (): void {
     [, $server, $owner, $api, $worker, $postgres] = ihFailedAppWithWorker();
     $deployment = ihRollingOutApp($server, $api);
 
     $run = ihImport($this, $owner, $postgres);
 
-    $message = 'The deployment was cancelled because postgres is being imported. Deploy again once the import has finished.';
+    $message = 'The deployment stopped because postgres is being imported. launchroom deploys again once the import has finished.';
     expect($run->refresh()->status)->toBe(ImportRunStatus::Holding)
         ->and($deployment->refresh()->status)->toBe(DeploymentStatus::Cancelled)
         ->and($deployment->failure_message)->toBe($message)
@@ -273,6 +273,11 @@ test('an import wins over a rollout of a service it holds: the deployment is can
         ->and(ihWorkloads($server->refresh(), $api))->toBe([]);
     $this->actingAs($owner)->getJson(route('transfers.services.show', $postgres))
         ->assertJsonPath('imports.0.waitingFor', ['queue']);
+
+    // The same deployment waits in the queue until the import ended (D194).
+    $again = Deployment::query()->where('service_instance_id', $api->id)->where('id', '>', $deployment->id)->sole();
+    expect($again->status)->toBe(DeploymentStatus::Queued)
+        ->and($again->trigger)->toBe($deployment->trigger);
 
     // Its step says why, as skipped rather than failed.
     $step = $deployment->steps()->where('name', 'health')->sole();

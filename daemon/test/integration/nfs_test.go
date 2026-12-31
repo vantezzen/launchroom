@@ -154,7 +154,14 @@ func TestNFSSilentShare(t *testing.T) {
 		t.Fatalf("the database was restarted: %+v", c)
 	}
 	if got := s.count(t, db.ID); got < l.confirmed.Load() || got%batch != 0 || got == 0 {
-		t.Fatalf("%d rows, %d confirmed", got, l.confirmed.Load())
+		// Lost, or read wrongly once?
+		time.Sleep(5 * time.Second)
+		again := s.count(t, db.ID)
+		if _, err := s.api.ContainerRestart(ctx, before, client.ContainerRestartOptions{}); err != nil {
+			t.Error(err)
+		}
+		converge(t, s.env, ns, s.ready(db.ID))
+		t.Fatalf("%d rows, %d confirmed; counted again: %d, after a restart: %d", got, l.confirmed.Load(), again, s.count(t, db.ID))
 	}
 	if _, err := s.sql(db.ID, "CHECKPOINT"); err != nil {
 		t.Fatal(err)

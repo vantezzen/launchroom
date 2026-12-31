@@ -28,6 +28,7 @@ use App\Scheduling\PlacementPlan;
 use App\Scheduling\PlacementRequest;
 use App\Scheduling\SchedulableServer;
 use App\Scheduling\Scheduler;
+use App\Services\Backups\DataToRestore;
 use App\Services\Moves\MovingServers;
 use App\Services\NodeStates\FeatureGate;
 use App\Services\Storage\SharedVolumeServers;
@@ -53,6 +54,9 @@ use Illuminate\Support\Facades\DB;
  */
 final class Placer
 {
+    /** A service that started this recently may still grow: it counts with its share, not as measured. */
+    private const int SETTLES_AFTER_SECONDS = 20;
+
     /**
      * @return list<int> ids of the servers that received workloads
      *
@@ -90,7 +94,9 @@ final class Placer
             throw new PlacementFailed($apart);
         }
 
-        $request = $this->request($instance, $spec->scaling, $deployment, $replicas ?? $spec->scaling->replicas, $existingServerIds);
+        // Nothing of its data is back yet: not tied to the replacement server (D194).
+        $anywhere = DataToRestore::mayStartAnywhere($instance);
+        $request = $this->request($instance, $spec->scaling, $deployment, $replicas ?? $spec->scaling->replicas, $existingServerIds, $anywhere);
         $requestsPath = $spec->kind === ServiceKind::Cron && $spec->deploy->schedule?->request instanceof CronRequest;
 
         if ($requestsPath) {
@@ -126,7 +132,9 @@ final class Placer
         }
 
         // Services with volumes (databases, apps with uploads) are pinned to their volume's server.
-        if ($instance->isStateful() && $plan->serverIds !== []) {
+        if ($anywhere && $plan->serverIds !== []) {
+            $instance->volumes()->update(['server_id' => $plan->serverIds[0]]);
+        } elseif ($instance->isStateful() && $plan->serverIds !== []) {
             Volume::query()->whereKey($mounted->reject(static fn (Volume $volume): bool => $volume->isPlaced())->modelKeys())->update(['server_id' => $plan->serverIds[0]]);
             $instance->volumes()->whereNull('server_id')->where('access', VolumeAccess::OneServer->value)->update(['server_id' => $plan->serverIds[0]]);
         }
@@ -170,6 +178,29 @@ final class Placer
             return Scheduler::place($servers, $this->request($instance, $spec->scaling, $deployment, $spec->scaling->replicas));
         } catch (PlacementFailed) {
             return null;
+        }
+    }
+
+    /**
+     * Why a service that stops before it starts (volumes, databases) won't
+     * fit even once its serving copies stopped, asked before they do, so it
+     * keeps running instead (D194). Null when it fits or nothing of it runs.
+     */
+    public function refusalAfterStop(Deployment $deployment, ServiceSpec $spec): ?PlacementFailed
+    {
+        $instance = $deployment->loadMissing('serviceInstance')->serviceInstance;
+        $servers = $this->freeingServing($instance, $this->servers($instance->team_id, $instance->id), $deployment->id);
+
+        if ($servers === null) {
+            return null;
+        }
+
+        try {
+            Scheduler::place($servers, $this->request($instance, $spec->scaling, $deployment, $spec->scaling->replicas));
+
+            return null;
+        } catch (PlacementFailed $e) {
+            return $e->memory instanceof MemoryShortfall ? $e : null;
         }
     }
 
@@ -241,7 +272,7 @@ final class Placer
     /**
      * $servers with the memory of the set's copies this rollout stopped
      * added back where the server's last measurement still counts them
-     * (launchroomd measures every few minutes, D72).
+     * (D72).
      *
      * @param  list<SchedulableServer>  $servers
      * @return list<SchedulableServer>
@@ -398,6 +429,7 @@ final class Placer
             $limits = 0;
             $cpus = 0.0;
             $unseen = 0;
+            $unmeasured = 0;
             $measured = $server->availableMemory();
 
             foreach ($here as $placement) {
@@ -417,8 +449,9 @@ final class Placer
                 // Not in the measurement yet: placed after it, or not running yet.
                 // A hibernating lasting service keeps its room: its memory is
                 // free in the measurement but it comes back on the next request.
-                if ($measured !== null && ($hibernating || in_array($placement->phase, WorkloadPhase::starting(), true) || $placement->created_at?->greaterThan($measured[1]) === true)) {
+                if ($measured !== null && ($hibernating || in_array($placement->phase, WorkloadPhase::starting(), true) || $placement->created_at?->addSeconds(self::SETTLES_AFTER_SECONDS)->greaterThan($measured[1]) === true)) {
                     $unseen += $need;
+                    $unmeasured += $hibernating ? 0 : $need;
                 }
             }
 
@@ -440,6 +473,7 @@ final class Placer
                 draining: isset($moving[$server->id]),
                 availableMemoryMb: $measured === null ? null : $measured[0] - $headroom - $unseen,
                 limitMemoryMb: $limits,
+                unmeasuredMemoryMb: $unmeasured,
             );
         })->all());
     }
@@ -483,8 +517,9 @@ final class Placer
 
     /**
      * @param  list<int>  $existingServerIds
+     * @param  bool  $anywhere  where its volumes are doesn't matter: they are empty
      */
-    public function request(ServiceInstance $instance, ScalingSettings $scaling, ?Deployment $deployment, int $replicas, array $existingServerIds = []): PlacementRequest
+    public function request(ServiceInstance $instance, ScalingSettings $scaling, ?Deployment $deployment, int $replicas, array $existingServerIds = [], bool $anywhere = false): PlacementRequest
     {
         $instance->loadMissing(['volumes', 'service', 'environment']);
         $mounted = MountedVolumes::for($instance);
@@ -530,7 +565,7 @@ final class Placer
             cpus: $scaling->cpus,
             requiredLabels: $scaling->placementLabels,
             stateful: $stateful,
-            pinnedServerId: $stateful ? $mounted->first(static fn (Volume $volume): bool => $volume->server_id !== null)?->server_id : null,
+            pinnedServerId: $stateful && ! $anywhere ? $mounted->first(static fn (Volume $volume): bool => $volume->server_id !== null)?->server_id : null,
             previousServerIds: $previous,
             strategy: $scaling->strategy,
             // An allow-list naming only servers that are gone allows nothing.

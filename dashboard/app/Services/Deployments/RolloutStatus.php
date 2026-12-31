@@ -46,6 +46,8 @@ final readonly class RolloutStatus
         private ?HealthcheckSettings $healthcheck,
         /** The deployment's image: built by launchroom (`…/apps/…`) or an upstream one through the mirror. */
         private ?string $image = null,
+        /** One of launchroom's databases: it listens locally while it sets itself up, and its port is right. */
+        private bool $database = false,
     ) {}
 
     /**
@@ -260,7 +262,7 @@ final readonly class RolloutStatus
      */
     public function portHint(?Placement $placement): ?array
     {
-        if (! $placement instanceof Placement) {
+        if (! $placement instanceof Placement || $this->database) {
             return null;
         }
 
@@ -332,6 +334,12 @@ final readonly class RolloutStatus
         }
 
         $hint = $issue->kind->portHint();
+
+        // On a busy server a new database takes minutes to set itself up:
+        // only the health timeout ends that (D194).
+        if ($this->database && $hint instanceof PortHint) {
+            return null;
+        }
 
         if ($issue->kind === WorkloadIssueKind::Unresponsive) {
             $restarts = $issue->restarts ?? 3;

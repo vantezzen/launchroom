@@ -20,6 +20,7 @@ use App\Enums\Backups\BackupReason;
 use App\Enums\Backups\RestoreRunStatus;
 use App\Enums\ConnectionMode;
 use App\Enums\ConnectionStyle;
+use App\Enums\DaemonFeature;
 use App\Enums\DaemonTaskType;
 use App\Enums\DeploymentStatus;
 use App\Enums\DomainKind;
@@ -222,6 +223,7 @@ test('a restored copy of a service with a volume takes over its domains and conn
 
 test('restoring into a database holds its dependents until they stopped, then restores and starts them again', function (): void {
     [$team, $server, $postgres, $app, $snapshot] = swapFixture();
+    $server->refresh()->forceFill(['daemon_features' => [...$server->daemon_features ?? [], DaemonFeature::FinalCopy->value]])->save();
     $owner = memberOf($team, TeamRole::Owner);
     $appWorkload = Placement::query()->where('service_instance_id', $app->id)->sole()->workload_id;
     $dbWorkload = Placement::query()->where('service_instance_id', $postgres->id)->where('deployment_id', $postgres->refresh()->active_deployment_id)->sole()->workload_id;
@@ -239,6 +241,11 @@ test('restoring into a database holds its dependents until they stopped, then re
     resolve(RenderNodeState::class)->handle($server->refresh());
     $workloads = collect(Projects::nodeState($server->refresh())['workloads'])->pluck('id')->all();
     expect($workloads)->toContain($dbWorkload)->not->toContain($appWorkload);
+
+    // Its launchroom address answers with the maintenance page meanwhile.
+    $generated = Domain::query()->where('service_instance_id', $app->id)->where('kind', DomainKind::Generated->value)->sole();
+    expect(collect(Projects::domainRoutes($server))->first(static fn (array $route): bool => in_array($generated->hostname, $route['hosts'], true)))
+        ->toMatchArray(['maintenance' => true, 'upstreams' => []]);
 
     resolve(RunBackupTick::class)->handle();
     expect(DaemonTask::query()->where('type', DaemonTaskType::Restore->value)->exists())->toBeFalse();
@@ -310,7 +317,7 @@ test('a restore in place wins over a rollout of a dependent, and a new deploymen
 
     expect(RestoreRun::query()->sole()->status)->toBe(RestoreRunStatus::Restoring)
         ->and($rolling->refresh()->status)->toBe(DeploymentStatus::Cancelled)
-        ->and($rolling->failure_message)->toBe('The deployment was cancelled because postgres is being restored. Deploy again once the restore has finished.')
+        ->and($rolling->failure_message)->toBe('The deployment stopped because postgres is being restored. launchroom deploys again once the restore has finished.')
         ->and(Placement::query()->where('deployment_id', $rolling->id)->exists())->toBeFalse();
 
     // Deployed while held: queued until the restore ended.

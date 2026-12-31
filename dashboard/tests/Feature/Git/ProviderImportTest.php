@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Actions\Git\EnsureRepositoryWebhook;
+use App\Actions\Git\PollStaleTrackedRefs;
 use App\Enums\Git\GitProviderKind;
 use App\Enums\TeamRole;
 use App\Jobs\Git\EnsureRepositoryWebhookJob;
@@ -117,4 +118,43 @@ test('the webhook is not registered on gitlab.com-style public servers when the 
 
     expect($repository->refresh()->hook_id)->toBeNull()->and($repository->hook_error)->toContain('polls the repository');
     Http::assertNotSent(fn (Request $request): bool => str_ends_with($request->url(), '/hooks'));
+});
+
+test('a webhook follows the dashboard to a new address, and the old one is removed', function (): void {
+    $hooks = GitProviderFake::GITLAB.'/api/v4/projects/42/hooks';
+    Http::fake([$hooks.'/*' => Http::response(null, 204)]);
+    $repository = GitProviderFake::repository($this->gitlab, 42, 'acme/platform/web');
+    $ensure = fn () => new EnsureRepositoryWebhookJob($repository->id, $this->team->id)->handle(resolve(EnsureRepositoryWebhook::class));
+    $repository->forceFill(['hook_id' => 7, 'hook_url' => 'https://old.example.com/webhooks/gitlab/'.$this->gitlab->public_id])->save();
+
+    resolve(PollStaleTrackedRefs::class)->handle();
+
+    expect($repository->refresh()->hook_id)->toBe(900)
+        ->and($repository->hook_url)->toBe(route('git.webhooks.gitlab', ['connection' => $this->gitlab->public_id]));
+    Http::assertSent(fn (Request $request): bool => $request->method() === 'DELETE' && $request->url() === $hooks.'/7');
+
+    // At the current address nothing is registered again.
+    $ensure();
+    resolve(PollStaleTrackedRefs::class)->handle();
+    Http::assertSentCount(2);
+});
+
+test('a webhook that could not be moved keeps its id and is tried again after an hour', function (): void {
+    config(['app.url' => 'http://localhost:8000']);
+    URL::forceRootUrl('http://localhost:8000');
+    $repository = GitProviderFake::repository($this->gitlab, 42, 'acme/platform/web');
+    $repository->forceFill(['hook_id' => 7, 'hook_url' => 'https://old.example.com/hook'])->save();
+
+    resolve(PollStaleTrackedRefs::class)->handle();
+    $tried = $repository->refresh()->updated_at;
+    expect($repository->hook_id)->toBe(7)->and($repository->hook_error)->toContain('polls the repository');
+
+    $this->travel(30)->minutes();
+    resolve(PollStaleTrackedRefs::class)->handle();
+    expect($repository->refresh()->updated_at->equalTo($tried))->toBeTrue();
+
+    $this->travel(31)->minutes();
+    resolve(PollStaleTrackedRefs::class)->handle();
+    expect($repository->refresh()->updated_at->greaterThan($tried))->toBeTrue();
+    Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), '/hooks'));
 });

@@ -72,6 +72,31 @@ func texts(lines []state.LogLine) []string {
 	return out
 }
 
+// A power failure leaves a spot in Docker's log that ends every read: the
+// lines after it still name the crash, for the event and for OnCrash (D194).
+func TestCrashOutputBehindADamagedLog(t *testing.T) {
+	crashed := make(chan []string, 1)
+	h, clk, _ := opsHarness(t, func(o *Options) { o.OnCrash = func(_ state.WorkloadID, lines []string) { crashed <- lines } })
+	h.d.AddImage(string(imgA))
+	if err := h.r.Reconcile(t.Context(), h.nodeState(t, 1, h.workload(t, wlA, nil))); err != nil {
+		t.Fatal(err)
+	}
+	c := containerOf(t, h, wlA)
+	eventually(t, func() bool { return h.d.Waiting(c.ID) > 0 })
+	h.r.AckEvents(h.r.PendingEvents())
+	clk.advance(time.Minute)
+	h.d.Logs[c.ID] = []docker.LogLine{{Stream: "stdout", Time: c.StartedAt.Add(-time.Second), Text: "an earlier run"}}
+	for _, text := range []string{dockerfake.DamagedLine, "starting", "reading the file", "Bad file format"} {
+		h.d.Logs[c.ID] = append(h.d.Logs[c.ID], docker.LogLine{Stream: "stdout", Time: clk.now().Add(-time.Second), Text: text})
+	}
+	h.d.Logs[c.ID] = append(h.d.Logs[c.ID], h.d.Logs[c.ID][2:]...)
+	h.d.Exit(c.ID, 1, false, true)
+	lines := <-crashed
+	if len(lines) != damagedTailRead || lines[len(lines)-1] != "Bad file format" {
+		t.Fatalf("lines: %q", lines)
+	}
+}
+
 // G1: a steady-state OOM is reported with its exit code, the OOM flag, the
 // signal and the dead run's last lines, by the watcher during Docker's
 // restart backoff; the pass after the restart adds the restart, not a second exit.
@@ -250,7 +275,7 @@ func TestTypedFailures(t *testing.T) {
 
 	delete(h.d.PullErr, string(imgA))
 	h.d.StartErr["lr-"+strings.ToLower(string(wlA))] = errors.New(`OCI runtime create failed: runc create failed: unable to start container process: exec: "nope": executable file not found in $PATH: unknown`)
-	_ = h.r.Reconcile(ctx, h.nodeState(t, 1, w))
+	_ = h.r.Reconcile(ctx, h.nodeState(t, 2, w))
 	ws := phaseOf(h.r, wlA)
 	if ws.Failure == nil || ws.Failure.Code != state.FailureCommandNotFound {
 		t.Fatalf("start: %+v", ws)

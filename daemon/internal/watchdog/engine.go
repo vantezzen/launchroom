@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -26,6 +27,8 @@ type Container struct {
 	OOMKilled bool
 	// ExitCode is the last exit code (stopped containers).
 	ExitCode int
+	// StartFailed: Docker could not start it (a full disk).
+	StartFailed bool
 }
 
 // Engine reaches the control-plane containers. Through dockerd-guard it
@@ -134,11 +137,11 @@ func fromInspect(svc state.ControlPlaneService, r container.InspectResponse) Con
 	if st == nil {
 		return c
 	}
-	c.OOMKilled, c.ExitCode = st.OOMKilled, st.ExitCode
+	c.OOMKilled, c.ExitCode, c.StartFailed = st.OOMKilled, st.ExitCode, st.Error != ""
 	switch {
 	case st.Restarting:
 		c.State = state.ServiceRestarting
-	case st.Running && st.Health != nil && st.Health.Status == container.Unhealthy:
+	case st.Running && st.Health != nil && st.Health.Status == container.Unhealthy && !checkCannotRun(st.Health):
 		c.State = state.ServiceUnhealthy
 	case st.Running:
 		c.State = state.ServiceRunning
@@ -148,6 +151,17 @@ func fromInspect(svc state.ControlPlaneService, r container.InspectResponse) Con
 		c.StartedAt = &t
 	}
 	return c
+}
+
+// checkCannotRun: Docker couldn't start the health check on a full disk. That
+// says nothing about the service, and a restart would only stop it: Docker
+// can't start anything until there is space again (D194).
+func checkCannotRun(h *container.Health) bool {
+	if len(h.Log) == 0 {
+		return false
+	}
+	last := h.Log[len(h.Log)-1]
+	return last != nil && last.ExitCode == -1 && strings.Contains(last.Output, "no space left on device")
 }
 
 func (e *mobyEngine) Restart(ctx context.Context, id string, stop time.Duration) error {

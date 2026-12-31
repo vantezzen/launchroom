@@ -8,10 +8,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/moby/moby/api/types/container"
 
 	"github.com/vantezzen/launchroom/daemon/internal/secret"
 	"github.com/vantezzen/launchroom/daemon/internal/state"
@@ -300,6 +303,36 @@ func TestStoppedOnPurposeStaysStopped(t *testing.T) {
 	}
 	if p := h.w.Pending(); p.Restarts[0].Reason != state.RestartExited {
 		t.Fatalf("reason %v", p.Restarts[0].Reason)
+	}
+}
+
+// A restart on a full disk stops the service and can't start it again.
+func TestServiceDockerCouldNotStartIsStartedAgain(t *testing.T) {
+	h := newHarness(t, state.WatchdogControlPlane, ModeOn, nil)
+	h.engine.set(state.CPReverb, state.ServiceStopped, 143)
+	h.engine.containers[slices.Index(allServices, state.CPReverb)].StartFailed = true
+	h.step(t, 3)
+	if r := h.engine.restarts(); len(r) != 1 || r[0] != "id-reverb" {
+		t.Fatalf("restarts %v", r)
+	}
+}
+
+func TestHealthCheckOnAFullDisk(t *testing.T) {
+	full := "OCI runtime exec failed: write /tmp/runc-process1: no space left on device"
+	for _, tc := range []struct {
+		exit   int
+		output string
+		want   state.ServiceState
+	}{{-1, full, state.ServiceRunning}, {-1, "Health check exceeded timeout (3s)", state.ServiceUnhealthy}, {1, full, state.ServiceUnhealthy}} {
+		c := fromInspect(state.CPReverb, container.InspectResponse{State: &container.State{Running: true, Health: &container.Health{
+			Status: container.Unhealthy, Log: []*container.HealthcheckResult{{ExitCode: tc.exit, Output: tc.output}},
+		}}})
+		if c.State != tc.want {
+			t.Errorf("exit %d %q: %s, want %s", tc.exit, tc.output, c.State, tc.want)
+		}
+	}
+	if c := fromInspect(state.CPReverb, container.InspectResponse{State: &container.State{ExitCode: 143, Error: full}}); !c.StartFailed {
+		t.Error("a failed start isn't seen")
 	}
 }
 

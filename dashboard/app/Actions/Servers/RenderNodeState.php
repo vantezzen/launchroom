@@ -94,9 +94,12 @@ final readonly class RenderNodeState
         private StorageClaims $claims,
     ) {}
 
-    public function handle(Server $server): NodeStateRender
+    /**
+     * @param  bool  $dashboardOnly  the old server after launchroom moved away: its edge stays for the dashboard's own address (docs/14 §13.4)
+     */
+    public function handle(Server $server, bool $dashboardOnly = false): NodeStateRender
     {
-        return DB::transaction(function () use ($server): NodeStateRender {
+        return DB::transaction(function () use ($server, $dashboardOnly): NodeStateRender {
             $server = Server::query()->whereKey($server->id)->lock(Server::ROW_LOCK)->firstOrFail();
             $blocked = $this->storages->blocked($server);
 
@@ -116,12 +119,12 @@ final readonly class RenderNodeState
                 serverId: $server->public_id,
                 version: $server->desired_version + 1,
                 issuedAt: now()->toImmutable(),
-                system: $this->system($server),
+                system: $this->system($server, $dashboardOnly),
                 networks: $content['networks'],
                 volumes: $content['volumes'],
                 workloads: $content['workloads'],
                 ambassadors: $content['ambassadors'],
-                routes: $this->dashboardRoute->apply($server, $content['routes']),
+                routes: $dashboardOnly ? $this->dashboardRoute->routes($server) : $this->dashboardRoute->apply($server, $content['routes']),
                 meshAllow: $content['meshAllow'],
                 deleteVolumes: $this->retirements->deletions($server, $declared),
                 ingress: $this->edgeIngress->for($server),
@@ -345,7 +348,7 @@ final readonly class RenderNodeState
         NodeStateInvalidated::servers($peers);
     }
 
-    private function system(Server $server): SystemSpec
+    private function system(Server $server, bool $edge = false): SystemSpec
     {
         // The mesh is switched on when a second server joins (docs/05 §2).
         [$forwardTo, $serveOnMesh] = $this->mesh->registry($server);
@@ -354,7 +357,7 @@ final readonly class RenderNodeState
         $tailscale = $this->mesh->tailscale($server);
 
         return new SystemSpec(
-            caddy: $this->caddy($server),
+            caddy: $this->caddy($server, $edge || $server->hasRole(ServerRole::Edge)),
             buildkit: $this->container($server->hasRole(ServerRole::Build), 'buildkit'),
             tailscale: $tailscale,
             registryForwardTo: $forwardTo,
@@ -394,10 +397,8 @@ final readonly class RenderNodeState
      * enrollment, or an older release) gets no Caddy at all instead of one
      * that would take 80/443 from the other proxy.
      */
-    private function caddy(Server $server): SystemContainer
+    private function caddy(Server $server, bool $edge): SystemContainer
     {
-        $edge = $server->hasRole(ServerRole::Edge);
-
         if (! $edge || $server->ingressSwitch()->first()?->standby() !== true) {
             return $this->container($edge, 'caddy');
         }

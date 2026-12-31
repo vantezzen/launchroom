@@ -3,11 +3,15 @@
 declare(strict_types=1);
 
 use App\Actions\Alerts\RaiseAlert;
+use App\Actions\Connections\CreateConnection;
 use App\Data\Alerts\AlertSignal;
+use App\Data\Audit\AuditActor;
 use App\Data\Canvas\NodeStatusData;
 use App\Enums\Alerts\AlertChannelKind;
 use App\Enums\Alerts\AlertRule;
 use App\Enums\Alerts\AlertSeverity;
+use App\Enums\ConnectionMode;
+use App\Enums\ConnectionStyle;
 use App\Enums\DeploymentStatus;
 use App\Enums\NodeStatusReason;
 use App\Enums\ServerRole;
@@ -15,13 +19,17 @@ use App\Enums\ServerStatus;
 use App\Enums\StatusTone;
 use App\Enums\TeamRole;
 use App\Models\Deployment;
+use App\Models\Environment;
 use App\Models\Project;
 use App\Models\Server;
 use App\Models\ServiceInstance;
+use App\Models\Team;
 use App\Models\User;
 use App\Queries\ProjectSummaries;
+use App\Queries\StagedChangesView;
 use App\Queries\TeamAttention;
 use App\Support\Canvas\ServiceProblems;
+use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Support\Alerts;
 use Tests\Support\DeploymentUi;
@@ -181,4 +189,35 @@ test('an offline server that runs nothing and serves no traffic is a warning', f
         ->and($items[0]->state)->toBe(StatusTone::Failed)
         ->and($items[1]->state)->toBe(StatusTone::Warning)
         ->and($items[1]->detail)->toBe('Nothing runs there.');
+});
+
+test('counting staged changes takes the same number of queries for one project as for several, and counts what the review shows', function (): void {
+    $team = Team::factory()->create();
+    $view = resolve(StagedChangesView::class);
+    $count = static function () use ($team, $view): array {
+        $environments = Environment::query()->where('team_id', $team->id)->orderBy('id')->get();
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $counts = $view->counts($environments);
+        DB::disableQueryLog();
+
+        return [$counts, count(DB::getQueryLog()), $environments];
+    };
+    $fill = static function (Project $project): void {
+        $web = Projects::image($project, 'web');
+        $postgres = Projects::postgres($project);
+        resolve(CreateConnection::class)->handle($web, $postgres, ConnectionMode::Private, ConnectionStyle::Url, null, AuditActor::system());
+    };
+
+    $fill(Projects::create($team, 'one'));
+    [, $before] = $count();
+    $fill(Projects::create($team, 'two'));
+    Projects::image(Projects::create($team, 'three'), 'api');
+    [$counts, $after, $environments] = $count();
+
+    expect($after)->toBe($before)->and($counts)->toHaveCount(3);
+
+    foreach ($environments as $environment) {
+        expect($counts[$environment->id])->toBe($view->get($environment)->count)->toBeGreaterThan(0);
+    }
 });

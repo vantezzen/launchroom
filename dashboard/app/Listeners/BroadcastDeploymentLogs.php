@@ -48,12 +48,11 @@ final class BroadcastDeploymentLogs
             return;
         }
 
-        $publicIds = Deployment::query()->whereIn('id', array_unique($ids))->pluck('public_id')->all();
+        $publicIds = array_values(array_filter(Deployment::query()->whereIn('id', array_unique($ids))->pluck('public_id')->all(), is_string(...)));
 
-        foreach ($publicIds as $publicId) {
-            if (is_string($publicId)) {
-                broadcast(new DeploymentLogsAppended($publicId));
-            }
+        // Reverb takes up to 100 channels per event.
+        foreach (array_chunk($publicIds, 100) as $some) {
+            broadcast(new DeploymentLogsAppended($some));
         }
     }
 }

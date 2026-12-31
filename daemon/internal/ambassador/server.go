@@ -46,6 +46,8 @@ type listener struct {
 	ln    net.Listener
 	pool  atomic.Pointer[pool]
 	conns sync.Map // *proxied → struct{}
+	// closed: connections still being set up are closed too.
+	closed atomic.Bool
 }
 
 type pool struct {
@@ -144,8 +146,16 @@ func (s *Server) Apply(cfg Config) error {
 		if _, ok := want[addr]; ok {
 			continue
 		}
-		s.o.Log.Info("listener removed; draining its connections", "listen", addr, "drain", s.drain.String())
 		_ = l.ln.Close()
+		if p := l.pool.Load(); p != nil && slices.ContainsFunc(cfg.Close, func(c string) bool { return netip.MustParsePrefix(c).Masked() == p.clients }) {
+			s.o.Log.Info("listener removed; closing its connections", "listen", addr)
+			s.setPool(l, nil)
+			delete(s.listeners, addr)
+			l.closed.Store(true)
+			closeAll(l, nil)
+			continue
+		}
+		s.o.Log.Info("listener removed; draining its connections", "listen", addr, "drain", s.drain.String())
 		s.setPool(l, nil)
 		delete(s.listeners, addr)
 		s.drainLater(l, nil)
@@ -307,6 +317,9 @@ func (s *Server) handle(l *listener, c net.Conn) {
 		}
 		px := &proxied{client: c, server: up, up: u}
 		l.conns.Store(px, struct{}{})
+		if l.closed.Load() {
+			px.close()
+		}
 		u.active.Add(1)
 		pipe(px)
 		u.active.Add(-1)

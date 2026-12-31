@@ -215,6 +215,7 @@ HOST_ROOT="${LR_TEST_ROOT:-}"
 #include lib/install/args.sh
 #include lib/install/checks.sh
 #include lib/install/side-by-side.sh
+#include lib/install/existing.sh
 #include lib/install/bundle.sh
 #include lib/install/folder.sh
 #include lib/install/stack.sh
@@ -254,6 +255,7 @@ main() {
 	plan_steps "Checking this server"
 	step "Checking this server"
 	check_prerequisites
+	check_existing_server
 	check_inotify
 	check_network
 	check_buildkit_apparmor

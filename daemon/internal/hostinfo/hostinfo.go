@@ -126,7 +126,7 @@ func (c *Collector) Collect(ctx context.Context) *state.HostHealth {
 			h.DataDisk = &fs
 		}
 	}
-	h.Memory = c.memory()
+	h.Memory = c.Memory()
 	h.Load = c.load()
 	h.Inotify = c.inotify()
 	if d := c.o.Docker; d != nil {
@@ -167,7 +167,8 @@ func (c *Collector) read(rel string) ([]byte, bool) {
 	return data, true
 }
 
-func (c *Collector) memory() *state.MemoryUsage {
+// Memory is the host's memory right now; nil when it can't be read.
+func (c *Collector) Memory() *state.MemoryUsage {
 	m, ok := c.memInfo()
 	if !ok {
 		return nil

@@ -65,6 +65,7 @@ EOF
 cat >"$STUBS/docker" <<'EOF'
 #!/bin/sh
 printf 'docker %s [%s]\n' "$*" "$(pwd)" >>"$STUB_LOG"
+[ -z "${LR_HOST_INSPECTION:-}" ] || printf 'env LR_HOST_INSPECTION=%s: %s\n' "$LR_HOST_INSPECTION" "$*" >>"$STUB_LOG"
 case "$*" in
 "version --format {{.Server.Version}}")
 	[ "${STUB_DOCKER_DOWN:-}" != 1 ] || exit 1
@@ -394,6 +395,8 @@ ok linux-hostinspect
 has "$WORK/linux-hostinspect/home/launchroomd/.env" '^LR_HOST_INSPECTION=read$'
 has "$WORK/linux-hostinspect/home/launchroomd/.env" '^LR_HOST_INSPECTION_UNTIL=20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9:]*Z$'
 lacks "$WORK/linux/home/launchroomd/.env" 'LR_HOST_INSPECTION'
+# Compose would prefer the installer's own variable to .env.
+lacks "$WORK/linux-hostinspect/docker.log" 'env LR_HOST_INSPECTION=.*: compose up'
 STUB_UNAME=Linux LR_HOST_INSPECTION=on LR_HOST_INSPECTION_DAYS=31 run linux-hostinspect-bad
 refused linux-hostinspect-bad 'LR_HOST_INSPECTION_DAYS must be a number from 1 to 30'
 STUB_UNAME=Linux LR_HOST_INSPECTION=yes run linux-hostinspect-mode

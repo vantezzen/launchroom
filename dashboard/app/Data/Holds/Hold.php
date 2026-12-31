@@ -23,6 +23,14 @@ final readonly class Hold
     ) {}
 
     /**
+     * The message of a deployment that ended for this hold and is queued again.
+     */
+    public function postponeMessage(): string
+    {
+        return "The deployment stopped because {$this->reason}. launchroom deploys again once {$this->ends} has finished.";
+    }
+
+    /**
      * The message of a deployment cancelled for this hold.
      */
     public function cancelMessage(): string

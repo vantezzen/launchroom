@@ -15,12 +15,16 @@ use App\Data\Projects\DeleteProjectData;
 use App\Data\Variables\VariableInput;
 use App\Enums\ActorType;
 use App\Enums\AuditAction;
+use App\Enums\DeploymentStatus;
 use App\Enums\TeamRole;
+use App\Models\Deployment;
 use App\Models\Membership;
 use App\Models\Project;
 use App\Models\ServiceInstance;
 use App\Models\User;
 use App\Support\Audit\AuditNames;
+use App\Support\PublicId;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\DeploymentUi;
 use Tests\Support\Projects;
@@ -138,4 +142,29 @@ test('a former member keeps their entries', function (): void {
 
     $entry = collect(feed($this->actingAs($world->member(TeamRole::Viewer))->get(route('activity.index'))))->firstWhere('title', 'added shop.example.com to web');
     expect($entry['actor'])->toBe('A former member');
+});
+
+test('more deployments don’t add queries', function (): void {
+    $world = DeploymentUi::make();
+    $user = $world->member(TeamRole::Viewer);
+    $first = Deployment::query()->where('service_instance_id', webOf($world)->id)->latest('id')->firstOrFail();
+    $deploy = static function (int $count) use ($first): void {
+        for ($i = 1; $i <= $count; $i++) {
+            $first->replicate(['public_id'])->forceFill(['status' => DeploymentStatus::Failed, 'public_id' => PublicId::generate('dpl'), 'commit_sha' => sha1("{$count}-{$i}"), 'queued_at' => now()->subHours($i)])->save();
+        }
+    };
+    $queries = function () use ($user): int {
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        $entries = feed($this->actingAs($user)->get(route('activity.index')));
+        expect($entries)->not->toBe([]);
+
+        return collect(DB::getQueryLog())->filter(static fn (array $q): bool => preg_match('/from "(environments|projects)" where "\w+"\."id" in/', $q['query']) === 1)->count();
+    };
+
+    $deploy(1);
+    $few = $queries();
+    $deploy(6);
+
+    expect($queries())->toBeLessThanOrEqual($few);
 });

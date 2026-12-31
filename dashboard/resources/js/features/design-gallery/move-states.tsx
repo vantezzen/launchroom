@@ -761,6 +761,16 @@ export function MoveStatesGallery() {
             >
                 <MovedScreen movedTo="https://dash.acme.dev" summaryHref="#" />
             </Frame>
+            <Frame
+                id="move-moved-dns"
+                title="The same while the address still leads to the old server"
+            >
+                <MovedScreen
+                    movedTo="https://dash.acme.dev"
+                    summaryHref="#"
+                    waitsForDns
+                />
+            </Frame>
         </div>
     );
 }

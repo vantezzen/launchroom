@@ -41,6 +41,7 @@ use App\Support\Security\LifecycleProducts;
 use App\Support\Security\VersionOrder;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Database\Query\Builder as QueryBuilder;
+use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -88,13 +89,11 @@ final readonly class SecurityOverview
         $wait = config()->integer('launchroom.security.check_now_minutes', 10);
         $nextCheck = $osv->manual_check_at?->addMinutes($wait);
 
-        $findings = SecurityFinding::query()
+        $open = SecurityFinding::query()
             ->where('team_id', $team->id)
-            ->whereIn('status', [SecurityFindingStatus::Open->value])
-            ->when($scope instanceof SecurityScope, static fn ($q) => $q->whereIn('service_instance_id', $scoped))
-            ->get();
-        $refs->load($team->id, array_values(array_unique(array_map(static fn (SecurityFinding $f): int => $f->service_instance_id, $findings->all()))));
-        $titles = $this->titles(self::advisoryIds($findings->all()));
+            ->where('status', SecurityFindingStatus::Open->value)
+            ->when($scope instanceof SecurityScope, static fn ($q) => $q->whereIn('service_instance_id', $scoped));
+        $refs->load($team->id, array_map(Cast::id(...), array_values((clone $open)->toBase()->distinct()->pluck('service_instance_id')->all())));
 
         $groups = $this->fixGroups->handle($team->id, $refs, $scope instanceof SecurityScope ? $scoped : null);
 
@@ -162,7 +161,7 @@ final readonly class SecurityOverview
             summary: $summary,
             fixGroups: $groups,
             firewall: $firewall,
-            worthKnowing: $this->worthKnowing($findings->where('level', FindingLevel::WorthKnowing)->all(), $refs, $titles, $runtimes, $baseImages),
+            worthKnowing: $this->worthKnowing($open->where('level', FindingLevel::WorthKnowing->value), $refs, $runtimes, $baseImages),
             runtimes: $runtimes,
             baseImages: $baseImages,
             notices: $this->notices($team->id, $refs, $feeds, $now, $scope),
@@ -530,15 +529,15 @@ final readonly class SecurityOverview
     /**
      * "Other findings" (docs/22 §5.4, §9.2 part 4): version facts first, then
      * findings grouped by their first reason; inside a group one row per
-     * package version and advisory, most severe first.
+     * package version and advisory, most severe first. A team can have
+     * thousands of them, so only the listed ones are loaded whole.
      *
-     * @param  array<int, SecurityFinding>  $findings
-     * @param  array<string, string>  $titles
+     * @param  EloquentBuilder<SecurityFinding>  $findings
      * @param  list<RuntimeCardData>  $runtimes
      * @param  list<RuntimeCardData>  $baseImages
      * @return list<WorthKnowingGroupData>
      */
-    private function worthKnowing(array $findings, SecurityServiceRefs $refs, array $titles, array $runtimes, array $baseImages): array
+    private function worthKnowing(EloquentBuilder $findings, SecurityServiceRefs $refs, array $runtimes, array $baseImages): array
     {
         $groups = [];
         $eol = [];
@@ -565,19 +564,21 @@ final readonly class SecurityOverview
             $groups[] = new WorthKnowingGroupData(FindingReason::PatchAvailable->value, FindingReason::PatchAvailable->group(), count($patch), $patch);
         }
 
-        /** @var array<string, array<string, array{finding: SecurityFinding, services: array<string, SecurityServiceRefData>}>> $byReason */
+        /** @var array<string, array<string, array{id: int, rank: int, name: string, services: array<string, SecurityServiceRefData>}>> $byReason */
         $byReason = [];
+        $rows = $findings->toBase()->select(['id', 'service_instance_id', 'ecosystem', 'name', 'version', 'group_key', 'severity', DB::raw('reasons->>0 as reason')])->orderBy('id')->get();
 
-        foreach ($findings as $finding) {
-            $reason = $finding->reasons[0] ?? null;
-            $service = $refs->get($finding->service_instance_id);
+        foreach ($rows as $row) {
+            $reason = Cast::string($row->reason ?? null);
+            $service = $refs->get(Cast::id($row->service_instance_id ?? null));
 
-            if (! is_string($reason) || FindingReason::tryFrom($reason) === null || ! $service instanceof SecurityServiceRefData) {
+            if (FindingReason::tryFrom($reason) === null || ! $service instanceof SecurityServiceRefData) {
                 continue;
             }
 
-            $key = "{$finding->ecosystem}|{$finding->name}|{$finding->version}|{$finding->group_key}";
-            $byReason[$reason][$key] ??= ['finding' => $finding, 'services' => []];
+            $name = Cast::string($row->name ?? null);
+            $key = Cast::string($row->ecosystem ?? null)."|{$name}|".Cast::string($row->version ?? null).'|'.Cast::string($row->group_key ?? null);
+            $byReason[$reason][$key] ??= ['id' => Cast::id($row->id ?? null), 'rank' => Severity::from(Cast::string($row->severity ?? null))->rank(), 'name' => $name, 'services' => []];
             $byReason[$reason][$key]['services'][$service->id.$service->environmentId] = $service;
         }
 
@@ -585,12 +586,28 @@ final readonly class SecurityOverview
 
         uksort($byReason, static fn (string $a, string $b): int => array_search($a, $order, true) <=> array_search($b, $order, true));
 
+        $shown = [];
+
         foreach ($byReason as $reason => $items) {
-            uasort($items, static fn (array $a, array $b): int => [$b['finding']->severity->rank(), $a['finding']->name] <=> [$a['finding']->severity->rank(), $b['finding']->name]);
+            uasort($items, static fn (array $a, array $b): int => [$b['rank'], $a['name']] <=> [$a['rank'], $b['name']]);
+            $shown[$reason] = array_slice($items, 0, 50, true);
+        }
+
+        $loaded = SecurityFinding::query()
+            ->whereKey(array_merge([], ...array_map(static fn (array $items): array => array_column($items, 'id'), array_values($shown))))
+            ->get()->keyBy('id');
+        $titles = $this->titles(self::advisoryIds($loaded->all()));
+
+        foreach ($shown as $reason => $items) {
             $rows = [];
 
-            foreach (array_slice($items, 0, 50, true) as $key => $item) {
-                $f = $item['finding'];
+            foreach ($items as $key => $item) {
+                $f = $loaded->get($item['id']);
+
+                if (! $f instanceof SecurityFinding) {
+                    continue;
+                }
+
                 $title = null;
 
                 foreach ($f->advisory_ids as $id) {
@@ -613,7 +630,7 @@ final readonly class SecurityOverview
                 );
             }
 
-            $groups[] = new WorthKnowingGroupData($reason, FindingReason::from($reason)->group(), count($items), $rows);
+            $groups[] = new WorthKnowingGroupData($reason, FindingReason::from($reason)->group(), count($byReason[$reason]), $rows);
         }
 
         return $groups;

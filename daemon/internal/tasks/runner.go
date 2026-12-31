@@ -390,6 +390,7 @@ func (r *Runner) run(parent context.Context, t state.Task, prog *progress) {
 	} else {
 		err = ErrUnsupported
 	}
+	expired := errors.Is(ctx.Err(), context.DeadlineExceeded)
 	cancel()
 	<-hbDone
 
@@ -407,7 +408,8 @@ func (r *Runner) run(parent context.Context, t state.Task, prog *progress) {
 		// Shutting down (restart, upgrade): hand the lease back so the task
 		// is retried instead of failed or cancelled.
 		done.Outcome, done.Error = state.OutcomeReleased, state.Clip("launchroomd stopped before the task finished: "+err.Error(), state.MaxMessageLen)
-	case errors.Is(err, context.DeadlineExceeded):
+	case expired || errors.Is(err, context.DeadlineExceeded) && err.Error() == context.DeadlineExceeded.Error():
+		// The task's own time is over; a single call's limit keeps its message.
 		done.Outcome, done.Error = state.OutcomeFailed, "deadline exceeded"
 	default:
 		done.Outcome, done.Error = state.OutcomeFailed, state.Clip(err.Error(), state.MaxMessageLen)

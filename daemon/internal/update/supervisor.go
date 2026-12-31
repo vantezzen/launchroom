@@ -67,6 +67,7 @@ func (s *Supervisor) RunSupervisor(ctx context.Context, planPath string) error {
 	if s.Poll <= 0 {
 		s.Poll = 2 * time.Second
 	}
+	defer s.disarm(context.WithoutCancel(ctx))
 	var p Plan
 	if err := readJSON(planPath, &p); err != nil {
 		return err
@@ -86,6 +87,9 @@ func (s *Supervisor) RunSupervisor(ctx context.Context, planPath string) error {
 	}
 	if err := checkPinned(&p, planPath, pin); err != nil {
 		return err
+	}
+	if _, err := readStatus(p.DataDir, p.TaskID); err == nil {
+		return nil // finished before; only the restarts were still on
 	}
 	st := s.run(ctx, &p)
 	st.TaskID, st.Scope, st.From, st.To, st.FinishedAt = p.TaskID, p.Scope, p.From, p.To, s.Now().UTC()
@@ -149,71 +153,150 @@ func (s *Supervisor) run(ctx context.Context, p *Plan) Status {
 	if Guarded(p.ProjectDir) && !p.Manual {
 		b, err := s.prepareGuarded(ctx, p)
 		if err != nil {
-			return Status{Outcome: OutcomeFailed, Error: err.Error() + " (nothing was changed)"}
+			msg := err.Error()
+			if pr, perr := readProgress(filepath.Join(guardTaskDir(p.ProjectDir, p.TaskID), dirBackup)); perr == nil && pr == nil {
+				msg += " (nothing was changed)"
+			}
+			return Status{Outcome: OutcomeFailed, Error: msg}
 		}
 		backup = b
 	}
+	pr, err := readProgress(backup)
+	if err != nil {
+		return Status{Outcome: OutcomeFailed, Error: "reading how far the update got: " + err.Error()}
+	}
+	resumed := pr != nil
+	if resumed {
+		s.Log.Warn("the update was interrupted; going on with it", "ready", pr.Ready, "rollback", pr.Failure != "")
+		if pr.Status != nil {
+			return *pr.Status
+		}
+	}
+	if !resumed || !pr.Ready {
+		var st *Status
+		if pr, st = s.prepare(ctx, p, backup, start, resumed); st != nil {
+			return *st
+		}
+	}
+
+	var failure error
+	if pr.Failure == "" {
+		failure = s.swap(ctx, p, pr.StartedAt)
+	} else {
+		failure = errors.New(pr.Failure)
+	}
+	rctx := context.WithoutCancel(ctx)
+	if failure == nil {
+		return s.finish(rctx, p, pr, backup, Status{Outcome: OutcomeSucceeded})
+	}
+
+	s.Log.Error("update failed; rolling back", "err", failure)
+	if pr.Failure == "" {
+		diag := s.saveDiagnostics(rctx, p)
+		pr.Failure, pr.MigrationFailed, pr.RollbackAt = failure.Error(), diag.MigrationFailed, s.Now().Add(-time.Second)
+		if err := pr.write(backup); err != nil {
+			s.Log.Warn("could not record the rollback", "err", err)
+		}
+	}
+	since := pr.StartedAt
+	if resumed {
+		// The server restarted since: launchroomd's original container did too.
+		since = s.Now()
+	}
+	st := s.rollback(rctx, p, backup, pr.Saved, pr.Dumped, since, pr.RollbackAt, failure)
+	st.MigrationFailed = pr.MigrationFailed
+	if st.RollbackFailed {
+		return st
+	}
+	return s.finish(rctx, p, pr, backup, st)
+}
+
+// prepare backs up the files and the database. Nothing is changed before
+// it recorded that both are there.
+func (s *Supervisor) prepare(ctx context.Context, p *Plan, backup string, start time.Time, resumed bool) (*progress, *Status) {
+	failed := func(msg string) (*progress, *Status) { return nil, &Status{Outcome: OutcomeFailed, Error: msg} }
 	files := daemonManagedFiles
 	if p.Scope == state.UpdateControlPlane {
 		files = cpManagedFiles
 	}
+	pr := &progress{StartedAt: start}
 	saved, err := backupFiles(p.ProjectDir, backup, files)
 	if err == nil {
 		// The list (with owners and modes) lets `launchroomd update-rollback`
 		// finish a rollback that failed half-way.
 		err = writeJSON(filepath.Join(backup, fileSaved), saved)
 	}
-	if err != nil {
-		return Status{Outcome: OutcomeFailed, Error: "backing up the install folder: " + err.Error()}
+	if err == nil {
+		err = pr.write(backup)
 	}
-	dumped := false
+	if err != nil {
+		return failed("backing up the install folder: " + err.Error())
+	}
 	if p.Scope == state.UpdateControlPlane {
+		if resumed {
+			// The database starts together with the supervisor.
+			if err := s.compose(ctx, p, 10*time.Minute, "up", "-d", "--wait", "--wait-timeout", "300", "postgres"); err != nil {
+				return failed("the database did not start after the update was interrupted (nothing was changed): " + err.Error())
+			}
+		}
 		if err := s.checkDumpSpace(ctx, p); err != nil {
-			return Status{Outcome: OutcomeFailed, Error: err.Error() + " (nothing was changed)"}
+			return failed(err.Error() + " (nothing was changed)")
 		}
 		s.Log.Info("dumping the control-plane database")
 		switch err := s.compose(ctx, p, 15*time.Minute, "exec", "-T", "postgres", "pg_dump", "-U", "launchroom", "-d", "launchroom", "-Fc", "-f", pgDump); {
 		case err == nil:
-			dumped = true
+			pr.Dumped = true
 		case p.Manual:
 			// The installer is also the repair path: a broken database must
 			// not stop it. Files still roll back.
 			s.Log.Warn("could not copy the database first; a rollback restores only the files", "err", err)
 		default:
-			return Status{Outcome: OutcomeFailed, Error: "database dump before the update failed (nothing was changed): " + err.Error()}
+			return failed("database dump before the update failed (nothing was changed): " + err.Error())
 		}
 	}
+	syscall.Sync() // the backup must survive a power cut from here on
+	pr.Ready, pr.Saved = true, saved
+	if err := pr.write(backup); err != nil {
+		return failed("backing up the install folder: " + err.Error() + " (nothing was changed)")
+	}
+	return pr, nil
+}
 
+// swap installs the new release and waits for its launchroomd.
+func (s *Supervisor) swap(ctx context.Context, p *Plan, start time.Time) error {
 	s.Log.Info("running the new release's installer", "to", p.To)
-	failure := s.install(ctx, p)
-	if failure == nil {
-		s.Log.Info("waiting for launchroomd", "version", p.To)
-		if p.Manual {
-			failure = s.waitManual(ctx, p, start)
-		} else {
-			failure = s.waitRunning(ctx, p, p.To, start)
-		}
+	if err := s.install(ctx, p); err != nil {
+		return err
 	}
-	if failure == nil {
-		if dumped {
-			_ = s.compose(context.WithoutCancel(ctx), p, time.Minute, "exec", "-T", "postgres", "rm", "-f", pgDump)
-		}
-		return Status{Outcome: OutcomeSucceeded}
+	s.Log.Info("waiting for launchroomd", "version", p.To)
+	if p.Manual {
+		return s.waitManual(ctx, p, start)
 	}
+	return s.waitRunning(ctx, p, p.To, start)
+}
 
-	s.Log.Error("update failed; rolling back", "err", failure)
-	rctx := context.WithoutCancel(ctx)
-	diag := s.saveDiagnostics(rctx, p)
-	st := s.rollback(rctx, p, backup, saved, dumped, start, failure)
-	st.MigrationFailed = diag.MigrationFailed
+// finish records the outcome, then deletes the database copy: a second run
+// must never restore a copy that is gone.
+func (s *Supervisor) finish(ctx context.Context, p *Plan, pr *progress, backup string, st Status) Status {
+	pr.Status = &st
+	if err := pr.write(backup); err != nil {
+		s.Log.Warn("could not record the outcome; keeping the database copy", "err", err)
+		return st
+	}
+	if pr.Dumped && st.Outcome != OutcomeFailed {
+		s.dropDump(ctx, p)
+	}
 	return st
+}
+
+func (s *Supervisor) dropDump(ctx context.Context, p *Plan) {
+	_ = s.compose(ctx, p, time.Minute, "exec", "-T", "postgres", "rm", "-f", pgDump)
 }
 
 // rollback brings the previous version back: files, database (when it was
 // dumped), compose up, the previous launchroomd healthy. A failing step
 // leaves everything it needs in place for `launchroomd update-rollback`.
-func (s *Supervisor) rollback(ctx context.Context, p *Plan, backup string, saved []savedFile, dumped bool, updateStart time.Time, failure error) Status {
-	rollbackStart := s.Now().Add(-time.Second)
+func (s *Supervisor) rollback(ctx context.Context, p *Plan, backup string, saved []savedFile, dumped bool, updateStart, rollbackStart time.Time, failure error) Status {
 	broken := func(step string, err error) Status {
 		return Status{Outcome: OutcomeFailed, RollbackFailed: true,
 			Error: fmt.Sprintf("%v; ROLLBACK FAILED %s: %v. %s", failure, step, err, finishHint(p.Scope))}
@@ -241,9 +324,6 @@ func (s *Supervisor) rollback(ctx context.Context, p *Plan, backup string, saved
 	}
 	if err != nil {
 		return Status{Outcome: OutcomeFailed, Error: fmt.Sprintf("%v; rolled back, but launchroomd %s did not report back: %v", failure, p.From, err)}
-	}
-	if dumped {
-		_ = s.compose(ctx, p, time.Minute, "exec", "-T", "postgres", "rm", "-f", pgDump)
 	}
 	// Error keeps the English sentence for dashboards that predate
 	// SelfUpdateResult.reason; newer ones word the rollback from the result.

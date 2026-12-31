@@ -33,6 +33,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property CarbonImmutable|null $pushed_at
  * @property string|null $web_url
  * @property int|null $hook_id
+ * @property string|null $hook_url where it delivers to (null: registered before launchroom kept it)
  * @property string|null $hook_error
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at

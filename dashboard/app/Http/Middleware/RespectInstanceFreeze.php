@@ -78,7 +78,12 @@ final class RespectInstanceFreeze
         }
 
         if ($moved !== null) {
-            return Inertia::render('moved', ['movedTo' => $moved, 'summaryHref' => '/settings/move'])->toResponse($request);
+            return Inertia::render('moved', [
+                'movedTo' => $moved,
+                'summaryHref' => '/settings/move',
+                // The new address still leads to this machine.
+                'waitsForDns' => strcasecmp((string) parse_url($moved, PHP_URL_HOST), $request->getHost()) === 0,
+            ])->toResponse($request);
         }
 
         return $next($request);

@@ -7,6 +7,7 @@ namespace App\Queries;
 use App\Data\Specs\ServiceSpec;
 use App\Enums\DeploymentStepName;
 use App\Enums\DeploymentStepStatus;
+use App\Enums\ServiceKind;
 use App\Models\Deployment;
 use App\Models\DeploymentStep;
 use App\Services\Deployments\RolloutStatus;
@@ -43,9 +44,14 @@ final class RolloutProgress
         $spec = $deployment->revision?->spec->service($deployment->serviceInstance->service->public_id);
         $effective = $spec instanceof ServiceSpec ? EffectiveDeploy::for($spec, $deployment) : null;
         $rollout = $steps->first(static fn (DeploymentStep $step): bool => $step->name === DeploymentStepName::Rollout);
+
+        if (is_string($rollout?->meta['waitingForMemorySince'] ?? null)) {
+            return [DeploymentStepName::Rollout->value => 'Waiting for the server to measure its free memory'];
+        }
+
         /** @var array<int|string, int> $versions */
         $versions = (array) ($rollout?->meta['versions'] ?? []);
-        $status = new RolloutStatus($deployment->placements()->get(), $versions, $effective?->port, $effective?->healthcheck, $deployment->image);
+        $status = new RolloutStatus($deployment->placements()->get(), $versions, $effective?->port, $effective?->healthcheck, $deployment->image, $spec?->kind === ServiceKind::Database);
         $out = [];
 
         foreach ($running as $step) {

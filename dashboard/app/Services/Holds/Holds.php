@@ -35,6 +35,32 @@ final class Holds
     private const array SOURCES = [ImportHolds::class, LatestCopyHolds::class, RestoreHolds::class, UpgradeHolds::class, StorageMoveHolds::class, StorageAddressHolds::class, MoveHolds::class, VolumeDoubtHolds::class];
 
     /**
+     * Holds with an end in sight: meanwhile the domains answer with the
+     * maintenance page (D145, D148, D199). A first import isn't among them (its
+     * domains still point at the old platform), and neither is trouble with
+     * a storage (nobody works on that by itself).
+     *
+     * @var list<class-string<HoldSource>>
+     */
+    private const array MAINTENANCE = [LatestCopyHolds::class, RestoreHolds::class, UpgradeHolds::class, StorageMoveHolds::class, MoveHolds::class];
+
+    /**
+     * @return list<int>
+     */
+    public static function behindMaintenancePage(): array
+    {
+        $ids = [];
+
+        foreach (self::MAINTENANCE as $source) {
+            foreach ($source::active() as $hold) {
+                $ids = [...$ids, ...$hold->instanceIds];
+            }
+        }
+
+        return array_values(array_unique($ids));
+    }
+
+    /**
      * @return array<int, true> held service instance ids
      */
     public static function instanceIds(): array

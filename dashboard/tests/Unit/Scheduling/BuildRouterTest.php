@@ -27,6 +27,13 @@ test('a busy or offline sticky server gives way to the least-loaded one of the p
         ->and(BuildRouter::server($builders, 'linux/arm64', 1))->toBe(4);
 });
 
+test('of equally busy servers the one with more cores builds', function (): void {
+    $builders = [new BuildCandidate(1, 'linux/amd64', cpus: 1), new BuildCandidate(2, 'linux/amd64', cpus: 4), new BuildCandidate(3, 'linux/amd64', cpus: 4)];
+
+    expect(BuildRouter::server($builders, 'linux/amd64'))->toBe(2)
+        ->and(BuildRouter::server($builders, 'linux/amd64', 1))->toBe(1);
+});
+
 test('when every build server is busy the task stays with the sticky one, else in the pool', function (): void {
     $builders = [new BuildCandidate(1, 'linux/amd64', running: 1), new BuildCandidate(2, 'linux/amd64', running: 1)];
 

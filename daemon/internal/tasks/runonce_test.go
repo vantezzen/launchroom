@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"net/netip"
 	"net/url"
 	"slices"
@@ -443,5 +444,66 @@ func TestRunOnceSpecValidatesOutputLimit(t *testing.T) {
 		if err := spec.Validate(); (err == nil) != ok {
 			t.Errorf("outputLimit %d: err = %v", limit, err)
 		}
+	}
+}
+
+// busyDocker doesn't answer the first calls of an operation in time.
+type busyDocker struct {
+	*dockerfake.Fake
+	list, inspect, start atomic.Int32
+}
+
+func busy(left *atomic.Int32) error {
+	if left.Add(-1) >= 0 {
+		return fmt.Errorf("docker: Docker didn't answer in time: %w", context.DeadlineExceeded)
+	}
+	return nil
+}
+
+func (b *busyDocker) ListContainers(ctx context.Context, l map[string]string) ([]docker.Container, error) {
+	if err := busy(&b.list); err != nil {
+		return nil, err
+	}
+	return b.Fake.ListContainers(ctx, l)
+}
+
+func (b *busyDocker) InspectContainer(ctx context.Context, id string) (docker.Container, error) {
+	if err := busy(&b.inspect); err != nil {
+		return docker.Container{}, err
+	}
+	return b.Fake.InspectContainer(ctx, id)
+}
+
+func (b *busyDocker) StartContainer(ctx context.Context, id string) error {
+	if err := busy(&b.start); err != nil {
+		return err
+	}
+	return b.Fake.StartContainer(ctx, id)
+}
+
+func TestRunOnceWaitsForABusyDocker(t *testing.T) {
+	priv, err := ecdh.X25519().GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := func(set func(*busyDocker)) (*busyDocker, state.TaskResults, error) {
+		d := &busyDocker{Fake: dockerfake.New(string(bServer))}
+		d.ExitOnStart[names.RunOnceContainer(bTask)] = 0
+		set(d)
+		h := RunOnceHandler(RunOnceOptions{ServerID: bServer, SealingKey: priv, Docker: d, Client: &taskstest.ControlPlane{}, Policy: policy.DefaultConfig(), PollEvery: 10 * time.Millisecond})
+		res, err := h(t.Context(), runOnceTask(t, priv.PublicKey(), "1m"))
+		return d, res, err
+	}
+	starts := func(d *busyDocker) int { return strings.Count(strings.Join(d.Calls(), "\n"), "start lr-run-") }
+
+	d, res, err := run(func(d *busyDocker) { d.list.Store(1); d.inspect.Store(3) })
+	if err != nil || res.RunOnce == nil || starts(d) != 1 {
+		t.Fatalf("%+v %v starts=%d", res.RunOnce, err, starts(d))
+	}
+
+	// Docker may have started it although it didn't answer: never twice.
+	d, _, err = run(func(d *busyDocker) { d.start.Store(1) })
+	if !errors.Is(err, context.DeadlineExceeded) || starts(d) != 0 {
+		t.Fatalf("%v starts=%d", err, starts(d))
 	}
 }

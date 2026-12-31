@@ -2,8 +2,10 @@
 
 declare(strict_types=1);
 
+use App\Actions\Deployments\AdvanceDeployment;
 use App\Actions\Deployments\ApplyFailureFix;
 use App\Actions\Deployments\DeployEnvironment;
+use App\Actions\Deployments\RedeployService;
 use App\Actions\Services\UpdateServiceSettings;
 use App\Data\Audit\AuditActor;
 use App\Data\Deployments\FailureExplanationData;
@@ -12,11 +14,13 @@ use App\Data\Services\UpdateServiceSettingsData;
 use App\Enums\DeploymentFailureClass;
 use App\Enums\DeploymentStatus;
 use App\Enums\FailureFixAction;
+use App\Enums\WorkloadPhase;
 use App\Enums\WorkloadRole;
 use App\Exceptions\DomainRuleViolation;
 use App\Models\Deployment;
 use App\Models\Placement;
 use App\Models\Server;
+use App\Models\Service;
 use App\Models\ServiceInstance;
 use App\Models\Team;
 use App\Models\User;
@@ -181,4 +185,71 @@ test('a fix for a deployment that did not stop for memory is refused', function 
 
     expect(fn () => resolve(ApplyFailureFix::class)->handle($deployment, new FailureFixData(FailureFixAction::ShortGap), User::factory()->create(), AuditActor::system()))
         ->toThrow(DomainRuleViolation::class);
+});
+
+test('a database is deployed again on a full server: the memory it gives back counts', function (int $availableMb, DeploymentStatus $expected): void {
+    $database = Projects::postgres($this->environment->project, 'db');
+    $instance = ServiceInstance::query()->where('service_id', $database->id)->sole();
+    resolve(DeployEnvironment::class)->handle($this->environment, null, AuditActor::system());
+
+    for ($i = 0; $i < 3; $i++) {
+        Projects::report($this->server);
+    }
+
+    $live = $instance->refresh()->active_deployment_id;
+    expect($live)->not->toBeNull();
+    Placement::query()->update(['created_at' => now()->subMinutes(2)]);
+
+    sgFreeMemory($this->server, $availableMb);
+    $deployment = resolve(RedeployService::class)->handle($instance, null, null, AuditActor::system());
+
+    // Without room even then it isn't stopped at all.
+    expect($deployment->refresh()->status)->toBe($expected === DeploymentStatus::Failed ? $expected : DeploymentStatus::RollingOut)
+        ->and(Placement::query()->where('deployment_id', $live)->sole()->role)->toBe($expected === DeploymentStatus::Failed ? WorkloadRole::Serving : WorkloadRole::Draining);
+
+    for ($i = 0; $i < 4; $i++) {
+        Projects::report($this->server);
+    }
+
+    expect($deployment->refresh()->status)->toBe($expected);
+})->with([
+    'room for one copy' => [300, DeploymentStatus::Active],
+    'no room for one copy' => [200, DeploymentStatus::Failed],
+]);
+
+it('waits for the next measurement when only services that started moments ago take the room', function (): void {
+    // Room for one more by its share; the first copy started after the measurement.
+    sgFreeMemory($this->server, 256 + 200);
+    $first = Projects::image($this->environment->project, 'one');
+    $second = Projects::image($this->environment->project, 'two');
+    resolve(DeployEnvironment::class)->handle($this->environment->refresh(), null, AuditActor::system());
+
+    $of = static fn (Service $service): Deployment => ServiceInstance::query()->where('service_id', $service->id)->sole()->deployments()->latest('id')->firstOrFail();
+
+    expect($of($first)->placements()->count())->toBe(1)
+        ->and($of($second)->status)->toBe(DeploymentStatus::RollingOut)
+        ->and($of($second)->placements()->count())->toBe(0);
+
+    // Measured once the first has run for a while: it uses next to nothing.
+    Placement::query()->update(['phase' => WorkloadPhase::Healthy->value]);
+    $this->travel(40)->seconds();
+    sgFreeMemory($this->server, 256 + 195);
+    resolve(AdvanceDeployment::class)->handle($of($second)->id);
+
+    expect($of($second)->placements()->count())->toBe(1);
+});
+
+it('fails after the wait when the room never shows', function (): void {
+    sgFreeMemory($this->server, 256 + 200);
+    $first = Projects::image($this->environment->project, 'one');
+    $second = Projects::image($this->environment->project, 'two');
+    resolve(DeployEnvironment::class)->handle($this->environment->refresh(), null, AuditActor::system());
+    $waiting = ServiceInstance::query()->where('service_id', $second->id)->sole()->deployments()->latest('id')->firstOrFail();
+
+    $this->travel(301)->seconds();
+    sgFreeMemory($this->server, 256 + 20);
+    resolve(AdvanceDeployment::class)->handle($waiting->id);
+
+    expect($waiting->refresh()->status)->toBe(DeploymentStatus::Failed)
+        ->and($waiting->failure_message)->toContain('enough free memory');
 });

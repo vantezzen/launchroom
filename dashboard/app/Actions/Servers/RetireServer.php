@@ -31,6 +31,10 @@ use Throwable;
  * fetches that state and stops what it ran; afterwards the only thing its key
  * still fetches is that state (AuthenticateDaemon).
  *
+ * The old control-plane server is the exception (`$keepDashboard`): its edge
+ * stays for the dashboard's own address only, so whoever opens it before DNS
+ * changed sees where launchroom went.
+ *
  * Refused (nothing changed) while a current service still runs or keeps a
  * volume on it (named, with its project and environment; leftover rows of
  * containers already removed don't count and go with the rest), or when the empty state can't be rendered: a refused render
@@ -46,12 +50,12 @@ final readonly class RetireServer
     /**
      * @param  list<int>  $leave  services whose data stays recorded on the old server ("Leave out for now", D170)
      */
-    public function handle(Server $old, Server $new, AuditActor $actor, array $leave = []): ?Refusal
+    public function handle(Server $old, Server $new, AuditActor $actor, array $leave = [], bool $keepDashboard = false): ?Refusal
     {
         DB::beginTransaction();
 
         try {
-            $refusal = $this->retire($old, $new, $actor, $leave);
+            $refusal = $this->retire($old, $new, $actor, $leave, $keepDashboard);
         } catch (Throwable $e) {
             DB::rollBack();
 
@@ -72,7 +76,7 @@ final readonly class RetireServer
     /**
      * @param  list<int>  $leave
      */
-    private function retire(Server $old, Server $new, AuditActor $actor, array $leave): ?Refusal
+    private function retire(Server $old, Server $new, AuditActor $actor, array $leave, bool $keepDashboard): ?Refusal
     {
         $old = Server::query()->whereKey($old->id)->lockForUpdate()->firstOrFail();
         $new = Server::query()->whereKey($new->id)->lockForUpdate()->firstOrFail();
@@ -104,7 +108,7 @@ final readonly class RetireServer
 
         $old->forceFill(['roles' => [], 'labels' => [], 'is_control_plane' => false, 'replaced_by_server_id' => $new->id])->save();
 
-        if ($this->render->handle($old)->failed()) {
+        if ($this->render->handle($old, $keepDashboard)->failed()) {
             return Refusal::conflict("{$old->name} could not be given an empty state. Check its server page and try again.");
         }
 

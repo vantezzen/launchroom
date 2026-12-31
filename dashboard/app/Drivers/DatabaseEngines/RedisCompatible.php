@@ -215,7 +215,7 @@ abstract readonly class RedisCompatible implements DatabaseEngineDriver
 
     public function restorable(): bool
     {
-        return false;
+        return true;
     }
 
     public function pointInTimeRecoveryFrom(): null

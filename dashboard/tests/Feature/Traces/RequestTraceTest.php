@@ -337,7 +337,7 @@ test('a replica on another server names that server, domain and deployment route
     [$edge] = Projects::server($this->team, [ServerRole::Edge], ip: '203.0.113.8');
     $edge->forceFill(['daemon_features' => [DaemonFeature::RequestTrace->value]])->save();
     $placement = Placement::query()->where('server_id', $this->server->id)->sole();
-    $this->server->forceFill(['mesh_ip' => '100.64.0.7'])->save();
+    $this->server->forceFill(['mesh_ip' => '100.64.0.7', 'roles' => [ServerRole::Runtime]])->save();
     $placement->forceFill(['mesh_port' => 31001])->save();
 
     $routes = traceNodeState($edge)['routes'];

@@ -60,6 +60,12 @@ final class GeneratedHostname
         return '*.'.self::sslipZone($ipv4);
     }
 
+    /** Whether sslip.io answers $host with this IP. */
+    public static function sslipPointsAt(string $host, string $ipv4): bool
+    {
+        return str_ends_with(strtolower($host), '.'.self::sslipZone($ipv4));
+    }
+
     private static function sslipZone(string $ipv4): string
     {
         return str_replace('.', '-', $ipv4).'.sslip.io';

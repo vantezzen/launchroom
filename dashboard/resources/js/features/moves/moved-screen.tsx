@@ -9,6 +9,8 @@ export type MovedProps = {
     movedTo: string;
     /** Settings → Move launchroom here: the DNS records, for instance owners. */
     summaryHref?: string | null;
+    /** The new address still leads here: opening it would only show this page again. */
+    waitsForDns?: boolean;
 };
 
 /**
@@ -16,7 +18,32 @@ export type MovedProps = {
  * where launchroom went, and, for instance owners, the way to the DNS
  * records to change (Settings → Move launchroom stays readable here).
  */
-export function MovedScreen({ movedTo, summaryHref }: MovedProps) {
+export function MovedScreen({
+    movedTo,
+    summaryHref,
+    waitsForDns = false,
+}: MovedProps) {
+    if (waitsForDns) {
+        return (
+            <AuthFrame
+                title="launchroom moved"
+                description="It runs on a new server now. This address still points to the old one."
+                footer="Once the DNS record points to the new server, this address opens the new dashboard."
+            >
+                {summaryHref && (
+                    <div className="flex flex-col gap-3 rounded-xl border bg-card p-5 shadow-card">
+                        <Button asChild className="w-full">
+                            <Link href={summaryHref}>Show the DNS records</Link>
+                        </Button>
+                        <p className="text-center type-small text-muted-foreground">
+                            For instance owners. Sign in as usual.
+                        </p>
+                    </div>
+                )}
+            </AuthFrame>
+        );
+    }
+
     return (
         <AuthFrame
             title="launchroom moved"

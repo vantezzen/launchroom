@@ -192,17 +192,17 @@ func TestFullBufferDropsTheBatchInFlight(t *testing.T) {
 	for _, l := range d.Logs[id][:batchLines] {
 		f.add(l)
 	}
-	if err := f.flush(t.Context()); err == nil || f.inflight == nil {
+	if err := f.flush(t.Context(), false); err == nil || f.inflight == nil {
 		t.Fatal("the failed batch is not kept")
 	}
 	for _, l := range d.Logs[id][batchLines:] {
 		f.add(l)
 	}
-	if err := f.flush(t.Context()); err == nil || f.inflight != nil {
+	if err := f.flush(t.Context(), false); err == nil || f.inflight != nil {
 		t.Fatal("the batch in flight still blocks a full buffer")
 	}
 	cp.setDown(false)
-	if err := f.flush(t.Context()); err != nil {
+	if err := f.flush(t.Context(), false); err != nil {
 		t.Fatal(err)
 	}
 	got := cp.texts()

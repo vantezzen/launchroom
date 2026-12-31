@@ -220,11 +220,7 @@ func TestBackupAndRestorePostgresThroughRestic(t *testing.T) {
 	if code != 0 || out != "restored from restic" {
 		t.Fatalf("restored row = %q (exit %d)", out, code)
 	}
-	// Restoring again (in place: --clean --if-exists) is idempotent.
-	if _, err := eng.Restore(ctx, &state.RestoreSpec{Kind: state.BackupDatabase, Snapshot: res.SnapshotID, Mode: state.RestoreInPlace,
-		Target: state.BackupTarget{Engine: state.EnginePostgres, Workload: dst}, Destination: dest}, creds, logf); err != nil {
-		t.Fatalf("second restore: %v", err)
-	}
+	b.replacePostgres(ctx, t, eng, dest, creds, dst, dstID)
 
 	// Redis: `redis-cli --rdb -` streams an RDB to stdout.
 	rwl := state.WorkloadID(randomID("wl"))
@@ -252,7 +248,7 @@ func TestBackupAndRestorePostgresThroughRestic(t *testing.T) {
 		t.Fatal(err)
 	}
 	all, err := eng.Snapshots(ctx, &state.BackupSnapshotsSpec{Destination: dest, Tags: []state.BackupTag{"kind:database"}}, creds)
-	if err != nil || len(all.Snapshots) != 2 {
+	if err != nil || len(all.Snapshots) != 3 { // two of postgres, one of redis
 		t.Fatalf("all snapshots: %+v %v", all, err)
 	}
 
@@ -260,5 +256,69 @@ func TestBackupAndRestorePostgresThroughRestic(t *testing.T) {
 	_, err = eng.Snapshots(ctx, &state.BackupSnapshotsSpec{Destination: dest, Tags: tags}, backup.Credentials{AccessKeyID: s3Access, SecretAccessKey: s3Secret, ResticPassword: "not-the-password"})
 	if err == nil || !strings.Contains(err.Error(), "wrong repository password") || strings.Contains(err.Error(), s3Secret) {
 		t.Fatalf("wrong password: %v", err)
+	}
+}
+
+// replacePostgres restores in place, over partitioned tables and over what
+// was created since the backup; a restore that fails changes nothing.
+func (b *backupEnv) replacePostgres(ctx context.Context, t *testing.T, eng *backup.Engine, dest state.BackupDestination, creds backup.Credentials, wl state.WorkloadID, id string) {
+	t.Helper()
+	logf := func(format string, args ...any) { t.Logf("replace: "+format, args...) }
+	target := state.BackupTarget{Engine: state.EnginePostgres, Workload: wl}
+	sql := func(q string) string {
+		t.Helper()
+		out, code := b.exec(ctx, t, id, []string{"psql", "--host=127.0.0.1", "--username=app", "--dbname=app", "-v", "ON_ERROR_STOP=1", "-qtAc", q}, "PGPASSWORD=pw-one-123456")
+		if code != 0 {
+			t.Fatalf("%s: %s", q, out)
+		}
+		return out
+	}
+	sql(`CREATE EXTENSION pg_trgm; CREATE EXTENSION hstore; CREATE SCHEMA shop; CREATE TYPE shop.kind AS ENUM ('a', 'b'); CREATE DOMAIN positive AS int CHECK (VALUE > 0);
+		CREATE TABLE events (id bigint GENERATED ALWAYS AS IDENTITY, at date NOT NULL, kind shop.kind, n positive, tags hstore, PRIMARY KEY (id, at)) PARTITION BY RANGE (at);
+		CREATE TABLE events_1 PARTITION OF events FOR VALUES FROM ('2026-01-01') TO ('2027-01-01');
+		CREATE TABLE events_2 PARTITION OF events FOR VALUES FROM ('2027-01-01') TO ('2028-01-01');
+		INSERT INTO events (at, kind, n, tags) SELECT '2026-06-01'::date + g, 'a', g, 'x=>1' FROM generate_series(1, 300) g;
+		CREATE INDEX notes_trgm ON notes USING gin (body gin_trgm_ops);
+		CREATE FUNCTION twice(i int) RETURNS int LANGUAGE sql AS 'SELECT i * 2'; CREATE AGGREGATE total(int) (SFUNC = int4pl, STYPE = int, INITCOND = '0');
+		CREATE TABLE shop.orders (id serial PRIMARY KEY, amount int DEFAULT twice(2)); INSERT INTO shop.orders DEFAULT VALUES;
+		CREATE VIEW recent AS SELECT id FROM events; CREATE MATERIALIZED VIEW daily AS SELECT at, count(*) FROM events GROUP BY at;
+		CREATE STATISTICS notes_stats ON id, body FROM notes; CREATE PUBLICATION feed FOR TABLE notes; SELECT lo_from_bytea(0, 'large');`)
+	res, err := eng.Backup(ctx, &state.BackupSpec{Kind: state.BackupDatabase, Target: target, Destination: dest, Tags: []state.BackupTag{"kind:database"}}, creds, logf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state1 := `SELECT (SELECT count(*) FROM events), (SELECT count(*) FROM events_1), (SELECT sum(amount) FROM shop.orders), total(id) FROM notes`
+	want := sql(state1)
+
+	// A deployment after the backup: a new table, partition, type and schema, and changed rows.
+	sql(`DELETE FROM events; CREATE TABLE added (id int); CREATE TYPE mood AS ENUM ('ok'); CREATE SCHEMA later; CREATE TABLE later.t (id int);
+		CREATE TABLE events_3 PARTITION OF events FOR VALUES FROM ('2028-01-01') TO ('2029-01-01'); DROP FUNCTION twice CASCADE;`)
+	restore := &state.RestoreSpec{Kind: state.BackupDatabase, Snapshot: res.SnapshotID, Mode: state.RestoreInPlace, Target: target, Destination: dest}
+	for range 2 {
+		if _, err := eng.Restore(ctx, restore, creds, logf); err != nil {
+			t.Fatalf("restore in place: %v", err)
+		}
+		if got := sql(state1); got != want {
+			t.Fatalf("restored %q, want %q", got, want)
+		}
+		if got := sql(`SELECT to_regclass('added') IS NULL AND to_regclass('events_3') IS NULL AND to_regnamespace('later') IS NULL AND to_regtype('mood') IS NULL AND to_regclass('events_2') IS NOT NULL AND (SELECT count(*) = 1 FROM pg_largeobject_metadata) AND (SELECT count(*) = 1 FROM pg_publication)`); got != "t" {
+			t.Fatal("something from after the backup is left, or something of it is missing")
+		}
+	}
+
+	// Refused by the database (a connection that holds a table): nothing changes.
+	sql(`CREATE TABLE added (id int); ALTER ROLE app SET lock_timeout = '2s'`)
+	held := make(chan struct{})
+	go func() {
+		defer close(held)
+		b.exec(ctx, t, id, []string{"psql", "--host=127.0.0.1", "--username=app", "--dbname=app", "-qtAc", "BEGIN; SELECT count(*) FROM notes; SELECT pg_sleep(15)"}, "PGPASSWORD=pw-one-123456")
+	}()
+	time.Sleep(3 * time.Second)
+	if _, err := eng.Restore(ctx, restore, creds, logf); err == nil || !strings.Contains(err.Error(), "lock timeout") {
+		t.Fatalf("restore over a held table: %v", err)
+	}
+	<-held
+	if got := sql(`SELECT to_regclass('added') IS NOT NULL`); got != "t" || sql(state1) != want {
+		t.Fatal("a failed restore changed the database")
 	}
 }

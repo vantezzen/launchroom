@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/client"
 
 	"github.com/vantezzen/launchroom/daemon/internal/names"
@@ -194,6 +195,8 @@ func (h *handler) handle(ctx context.Context, t state.Task) (state.TaskResults, 
 		Name: pending.Supervisor, Image: image, Entrypoint: h.o.SupervisorEntrypoint,
 		Cmd: []string{rel(filepath.Join(dir, filePlan))}, TaskID: string(t.ID),
 		SameBinds: []string{self.ProjectDir}, SocketPath: self.SocketPath,
+		// A power cut must not leave the server between two versions.
+		Restart: container.RestartPolicyUnlessStopped,
 	}
 	if _, err := sup.start(ctx, h.o.Docker); err != nil {
 		removePending(h.o.DataDir, t.ID)
@@ -214,6 +217,7 @@ func (h *handler) await(ctx context.Context, t state.Task, p *Pending, log *slog
 	}
 	tick := time.NewTicker(2 * time.Second)
 	defer tick.Stop()
+	gone := supervisorGone{grace: supervisorGrace}
 	for {
 		if st, err := readStatus(h.o.DataDir, t.ID); err == nil {
 			removePending(h.o.DataDir, t.ID)
@@ -223,7 +227,7 @@ func (h *handler) await(ctx context.Context, t state.Task, p *Pending, log *slog
 			log.Warn("reading update status", "err", err)
 		}
 		running, err := containerRunning(ctx, h.o.Docker, p.Supervisor)
-		if err == nil && !running {
+		if err == nil && gone.check(running, time.Now()) {
 			// Exited without a verdict (crashed): nothing to wait for.
 			if _, serr := readStatus(h.o.DataDir, t.ID); serr != nil {
 				st := Status{TaskID: t.ID, Scope: p.Scope, From: p.From, To: p.To, Outcome: OutcomeFailed,

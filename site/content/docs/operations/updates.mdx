@@ -69,7 +69,9 @@ Every update can roll back:
 - On the control plane, launchroom restores the previous configuration and the pre-update database dump and starts the old version again. Changes made in the dashboard during the update window are undone. Before it goes back, it saves the last log lines and state of the services that failed to `data/daemon/update/tasks/<task>/diagnostics/` (for an update you started on the server with `./launchroom update` or by re-running the installer: `guard/update/<task>/diagnostics/`, a folder launchroomd has no access to). A database migration that failed is named in the log as `migration-failed`.
 - On a server, the previous launchroomd configuration is restored and the old version restarted.
 
-The Updates page then shows an amber card with what happened, step by step, and what to do:
+If the server loses power or restarts during an update, launchroom continues the update once the server is back, or finishes going back to the previous version.
+
+When an update failed, the Updates page shows an amber card with what happened, step by step, and what to do:
 
 | Outcome | What to do |
 |---|---|

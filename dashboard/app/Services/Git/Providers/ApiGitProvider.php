@@ -590,21 +590,24 @@ abstract class ApiGitProvider implements ApiConnectionProvider, OpensPullRequest
 
     /**
      * Registers launchroom's webhook on a repository once (push and pull/
-     * merge request events, the connection's secret). Skipped when the
+     * merge request events, the connection's secret), and again when the
+     * dashboard's address changed (a new domain, a restore or move to another
+     * server); the old one is removed then. Skipped when the
      * dashboard isn't reachable from a public provider; the error is kept
      * on the row and polling covers pushes.
      */
     public function ensureWebhook(GitRepository $repository, string $secret): void
     {
-        if ($repository->hook_id !== null) {
+        $connection = $repository->gitConnection;
+        $url = $this->webhookUrl($connection);
+        $outdated = $repository->hook_id;
+
+        if ($outdated !== null && $repository->hook_url === $url) {
             return;
         }
 
-        $connection = $repository->gitConnection;
-        $url = $this->webhookUrl($connection);
-
         if (! $connection->allow_private_network && ! WebhookReachability::isPublic($url)) {
-            $repository->forceFill(['hook_error' => 'The dashboard isn’t reachable from the internet, so launchroom polls the repository for pushes.'])->save();
+            $repository->forceFill(['hook_error' => 'The dashboard isn’t reachable from the internet, so launchroom polls the repository for pushes.'])->touch();
 
             return;
         }
@@ -613,9 +616,15 @@ abstract class ApiGitProvider implements ApiConnectionProvider, OpensPullRequest
 
         try {
             $response = $this->api->send($connection, 'POST', $path, $body);
-            $repository->forceFill(['hook_id' => JsonObject::decode($response->body())->int('id'), 'hook_error' => null])->save();
+            $repository->forceFill(['hook_id' => JsonObject::decode($response->body())->int('id'), 'hook_url' => $url, 'hook_error' => null])->save();
         } catch (Throwable $e) {
-            $repository->forceFill(['hook_error' => mb_substr($e->getMessage(), 0, 255)])->save();
+            $repository->forceFill(['hook_error' => mb_substr($e->getMessage(), 0, 255)])->touch();
+
+            return;
+        }
+
+        if ($outdated !== null) {
+            $this->deleteHook($repository, $outdated);
         }
     }
 
@@ -624,14 +633,17 @@ abstract class ApiGitProvider implements ApiConnectionProvider, OpensPullRequest
      */
     public function removeWebhook(GitRepository $repository): void
     {
-        if ($repository->hook_id === null) {
-            return;
+        if ($repository->hook_id !== null) {
+            $this->deleteHook($repository, $repository->hook_id);
         }
+    }
 
+    private function deleteHook(GitRepository $repository, int $hookId): void
+    {
         try {
-            $this->api->send($repository->gitConnection, 'DELETE', $this->repositoryPath($repository).'/hooks/'.$repository->hook_id, accept: [404]);
+            $this->api->send($repository->gitConnection, 'DELETE', $this->repositoryPath($repository).'/hooks/'.$hookId, accept: [404]);
         } catch (Throwable) {
-            // The connection is going away anyway.
+            // Its connection is going away, or it delivers to an address nobody answers.
         }
     }
 

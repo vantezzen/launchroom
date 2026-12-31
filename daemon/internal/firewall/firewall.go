@@ -2,13 +2,16 @@ package firewall
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/netip"
+	"os"
 	"sync"
 	"time"
 
+	"github.com/vantezzen/launchroom/daemon/internal/atomicfile"
 	"github.com/vantezzen/launchroom/daemon/internal/docker"
 	"github.com/vantezzen/launchroom/daemon/internal/state"
 )
@@ -77,8 +80,12 @@ type Options struct {
 	// NetworkStorages returns the addresses of this server's network
 	// storages, sorted. nil = none. Not knowing them counts as not applied.
 	NetworkStorages func(ctx context.Context) ([]netip.AddrPort, error)
-	Log             *slog.Logger
-	Now             func() time.Time
+	// SavedFile keeps the last applied rules ("" = off). After a boot Docker
+	// starts the apps before it answers launchroomd, so they are put back in
+	// place without asking it (D194).
+	SavedFile string
+	Log       *slog.Logger
+	Now       func() time.Time
 }
 
 // MeshRules are the cross-server parts of the ruleset (docs/05 §3, §5).
@@ -100,6 +107,7 @@ type Manager struct {
 
 	mu      sync.Mutex
 	applied string // String() of the last ruleset this daemon applied
+	saved   string // String() of the ruleset in SavedFile
 	status  state.FirewallStatus
 }
 
@@ -175,6 +183,7 @@ func (m *Manager) Sync(ctx context.Context) error {
 	}
 	nets, err := m.o.Networks(ctx)
 	if err != nil {
+		m.restore()
 		return m.failed(now, fmt.Errorf("list networks: %w", err))
 	}
 	spec := m.Spec(nets)
@@ -202,8 +211,52 @@ func (m *Manager) Sync(ctx context.Context) error {
 		m.o.Log.Info("firewall rules applied", "networks", len(spec.Bridges), "buildNetwork", spec.BuildBridge != "")
 		m.applied = text
 	}
+	m.save(spec, text)
 	m.status = state.FirewallStatus{Mode: state.FirewallEnforced, CheckedAt: now, Networks: len(spec.Bridges) + boolInt(spec.BuildBridge != ""), Repairs: repairs}
 	return nil
+}
+
+// save keeps the rules for restore (best effort; m.mu held).
+func (m *Manager) save(spec Spec, text string) {
+	if m.o.SavedFile == "" || m.saved == text {
+		return
+	}
+	b, err := json.Marshal(spec)
+	if err == nil {
+		err = atomicfile.Write(m.o.SavedFile, b, 0o600)
+	}
+	if err != nil {
+		m.o.Log.Warn("the firewall rules could not be saved for the next start", "err", err)
+		return
+	}
+	m.saved = text
+}
+
+// restore applies the saved rules while Docker can't be asked for its
+// networks. The isolation still counts as not applied: a network created
+// since is not covered (m.mu held).
+func (m *Manager) restore() {
+	if m.o.SavedFile == "" || m.applied != "" {
+		return
+	}
+	b, err := os.ReadFile(m.o.SavedFile)
+	if err != nil {
+		return // the first start
+	}
+	var spec Spec
+	if err := json.Unmarshal(b, &spec); err != nil {
+		m.o.Log.Warn("the saved firewall rules are not readable", "err", err)
+		return
+	}
+	rs := Build(spec)
+	if drift, err := m.o.Backend.Check(rs); err != nil || len(drift) == 0 {
+		return
+	}
+	if err := m.o.Backend.Apply(rs); err != nil {
+		m.o.Log.Warn("the saved firewall rules could not be applied", "err", err)
+		return
+	}
+	m.o.Log.Info("saved firewall rules applied until Docker answers", "networks", len(spec.Bridges))
 }
 
 func (m *Manager) failed(now time.Time, err error) error {

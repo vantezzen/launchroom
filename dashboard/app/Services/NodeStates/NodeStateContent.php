@@ -64,7 +64,6 @@ use App\Services\Holds\Holds;
 use App\Services\Holds\LatestCopyHolds;
 use App\Services\Holds\MoveHolds;
 use App\Services\Holds\StorageMoveHolds;
-use App\Services\Holds\UpgradeHolds;
 use App\Services\Ingress\EdgeServers;
 use App\Services\Moves\HandoverServices;
 use App\Services\Previews\PreviewRoutes;
@@ -856,7 +855,11 @@ final readonly class NodeStateContent
      * replicas on this server are workload upstreams; replicas on other
      * servers are mesh upstreams through their mesh-published port
      * (App\Actions\Mesh\AllocateMeshPorts allocates it); replicas
-     * on servers without a mesh address are skipped.
+     * on servers without a mesh address are skipped. Only launchroomd on a
+     * replica's own server knows from one second to the next whether it
+     * answers, so of the others only those that do are upstreams (D199). When
+     * none does, all stay: the route must not disappear while launchroomd
+     * there restarts and hasn't looked at its containers yet.
      * `prefer_local` when every edge of the team runs a replica (each edge
      * then serves from its own; DNS spreads the clients).
      *
@@ -883,7 +886,7 @@ final readonly class NodeStateContent
 
         $remote = $this->remotePlacements($server);
 
-        foreach ([...$placements, ...$remote] as $placement) {
+        foreach ([...$placements, ...$this->answering($placements, $remote, 'service_instance_id')] as $placement) {
             $instance = $placement->serviceInstance;
             $routed = $placement->role === WorkloadRole::Draining || $placement->deployment_id === $instance->active_deployment_id
                 || $this->rollingHealthy($placement);
@@ -895,6 +898,12 @@ final readonly class NodeStateContent
             }
 
             $local = $placement->server_id === $server->id;
+
+            // Its containers stop: the maintenance page or the stopped service's page answers.
+            if (! $local && (isset($held[$instance->id]) || $instance->stopped_at !== null)) {
+                continue;
+            }
+
             $address = $local ? null : MeshLinks::upstreamAddress($placement);
 
             if ($local ? ! isset($rendered[$placement->workload_id]) : $address === null) {
@@ -1049,7 +1058,7 @@ final readonly class NodeStateContent
             }
         }
 
-        $deploymentRoutes = [...$previews->deploymentRoutes($placements, $rendered, $remote, MeshLinks::upstreamAddress(...)), ...$previews->staticDeploymentRoutes($liveStatic)];
+        $deploymentRoutes = [...$previews->deploymentRoutes($placements, $rendered, $this->answering($placements, $remote, 'deployment_id'), MeshLinks::upstreamAddress(...)), ...$previews->staticDeploymentRoutes($liveStatic)];
 
         foreach ($deploymentRoutes as $host => $route) {
             if (! isset($taken[$host])) {
@@ -1129,16 +1138,16 @@ final readonly class NodeStateContent
     }
 
     /**
-     * The team's instances held by Copy latest data (D145) without a routed
-     * replica ($routed: instances with one).
+     * The team's held instances that show the maintenance page
+     * ({@see Holds::behindMaintenancePage}), without a routed replica
+     * ($routed: instances with one).
      *
      * @param  list<int>  $routed
      * @return list<ServiceInstance>
      */
     private function maintenanceInstances(Server $server, array $routed): array
     {
-        // Apps held by a copy of latest data (D145) or a database upgrade (D148).
-        $held = [...LatestCopyHolds::instanceIds(), ...UpgradeHolds::instanceIds()];
+        $held = Holds::behindMaintenancePage();
 
         if ($held === []) {
             return [];
@@ -1156,9 +1165,9 @@ final readonly class NodeStateContent
     }
 
     /**
-     * Routed placements of the team on other servers (active deployment or
-     * draining, observed running; staged `ready` ones for their immutable
-     * URLs), with what routes() and deploymentRoutes() need eager-loaded.
+     * Placements of the team on other servers that routes may need (active
+     * deployment or draining; staged `ready` ones for their immutable URLs),
+     * with what routes() and deploymentRoutes() need eager-loaded.
      *
      * @return list<Placement>
      */
@@ -1169,7 +1178,8 @@ final readonly class NodeStateContent
             ->where('server_id', '!=', $server->id)
             // Never a revoked server's replicas (its mesh address isn't trusted anymore).
             ->whereIn('server_id', Server::query()->select('id')->approved())
-            ->whereIn('phase', [WorkloadPhase::Running->value, WorkloadPhase::Healthy->value, WorkloadPhase::Draining->value])
+            ->whereNotIn('phase', [WorkloadPhase::Removed->value, WorkloadPhase::Hibernating->value])
+            ->whereNot(static fn (Builder $query) => $query->where('role', WorkloadRole::Draining->value)->whereIn('phase', [WorkloadPhase::Exited->value, WorkloadPhase::Failed->value]))
             ->where(static fn (Builder $query) => $query
                 ->where('role', WorkloadRole::Draining->value)
                 ->orWhereIn('deployment_id', ServiceInstance::query()->select('active_deployment_id')->whereNotNull('active_deployment_id'))
@@ -1181,6 +1191,37 @@ final readonly class NodeStateContent
             ->orderBy('id')
             ->get()
             ->all());
+    }
+
+    /**
+     * The replicas on other servers without those that don't answer, where
+     * another replica of the same instance or deployment does (on any server).
+     *
+     * @param  list<Placement>  $placements  this server's
+     * @param  list<Placement>  $remote
+     * @param  'service_instance_id'|'deployment_id'  $group
+     * @return list<Placement>
+     */
+    private function answering(array $placements, array $remote, string $group): array
+    {
+        $answered = [];
+
+        foreach ([...$placements, ...$remote] as $placement) {
+            if ($this->answers($placement) && ($placement->deployment_id === $placement->serviceInstance->active_deployment_id || $this->rollingHealthy($placement))) {
+                $answered[$placement->{$group}] = true;
+            }
+        }
+
+        return array_values(array_filter($remote, fn (Placement $placement): bool => $this->answers($placement) || ! isset($answered[$placement->{$group}])));
+    }
+
+    /**
+     * Takes requests, as last reported: neither draining (its container goes
+     * away on its own server's clock, not on this edge's) nor failing.
+     */
+    private function answers(Placement $placement): bool
+    {
+        return $placement->role === WorkloadRole::Serving && in_array($placement->phase, WorkloadPhase::serving(), true);
     }
 
     /**

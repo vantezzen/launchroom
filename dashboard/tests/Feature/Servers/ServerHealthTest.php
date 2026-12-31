@@ -154,3 +154,15 @@ test('the server page shows the health checks', function (): void {
             ->where('health.checks.1.state', 'ok')
             ->where('health.checks.1.value', '59 GB free of 98 GB (60%)'));
 });
+
+test('the memory counts from when it was read, not from the older snapshot', function (): void {
+    $this->freezeSecond();
+    $this->daemon->send($this, 'POST', '/daemon/v1/reports', healthReport($this->server, healthyFacts([
+        'collectedAt' => now()->subMinutes(4)->toIso8601ZuluString(),
+        'memory' => ['totalMb' => 8192, 'availableMb' => 6000, 'measuredAt' => now()->subSecond()->toIso8601ZuluString()],
+    ])))->assertNoContent();
+
+    [$room, $at] = $this->server->refresh()->availableMemory();
+
+    expect($room)->toBe(6000)->and($at->equalTo(now()->subSecond()))->toBeTrue();
+});

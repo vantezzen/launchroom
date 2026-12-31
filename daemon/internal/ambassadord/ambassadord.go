@@ -21,8 +21,12 @@
 //     from that network's subnet: one ambassador serves many environments
 //     without mixing them.
 //   - Config: a JSON file in the volume lr-system-ambassador-config, copied
-//     in through the Engine archive API; the forwarder re-reads it every
-//     second. Changing listeners or upstreams never restarts the container.
+//     in through the Engine archive API; the forwarder re-reads it several
+//     times a second. Changing listeners or upstreams never restarts the
+//     container.
+//   - Leaving a network (Docker changes aliases only by reconnecting): the
+//     forwarder closes its connections there first, so apps notice and
+//     connect again instead of waiting on an address that is gone.
 //   - Hardening: non-root (65534), cap-drop ALL, no-new-privileges,
 //     read-only root filesystem, memory/pids limits, json-file rotation.
 package ambassadord
@@ -67,8 +71,11 @@ const (
 	user       = "65534:65534"
 	// gwPriority makes the ambassador's own network the default gateway.
 	gwPriority = 1000
-	memoryMB   = 256
-	pids       = 1024
+	// closeWait is how long the forwarder gets to read a config and close
+	// its connections before the container leaves a network.
+	closeWait = 3 * ambassador.PollInterval
+	memoryMB  = 256
+	pids      = 1024
 )
 
 // DefaultSubnet is the ambassador network (docs/05 §7).
@@ -97,6 +104,7 @@ type Manager struct {
 	written   []byte // the config last copied into the current container
 	writtenTo string // its container id
 	refused   []string
+	clashing  []string
 }
 
 // New returns a Manager.
@@ -149,6 +157,13 @@ func (m *Manager) Sync(ctx context.Context, ns *state.NodeState) (Status, error)
 	if err != nil {
 		return Status{}, fmt.Errorf("ambassador: not started: %w", err)
 	}
+	desired, clashing := distinctPorts(desired, c.Aliases)
+	if !slices.Equal(clashing, m.clashing) {
+		if len(clashing) > 0 {
+			m.o.Log.Warn("services on other servers can't be reached here: another one in their network has the same port", "services", clashing)
+		}
+		m.clashing = clashing
+	}
 	if c, err = m.attach(ctx, c, desired); err != nil {
 		return Status{}, err
 	}
@@ -183,6 +198,54 @@ func (m *Manager) Detach(ctx context.Context, network string) error {
 		m.written, m.writtenTo = nil, "" // its listeners there are gone; rewrite the config
 	}
 	return nil
+}
+
+// distinctPorts leaves out services whose port another one in the same
+// network has: the container has one address per network, so it can serve
+// a port there once. A service is left out with all its ports and its
+// alias, so its name never leads to the other one. Services that current
+// (the container's aliases by network) already names keep their place.
+func distinctPorts(desired []policy.Ambassador, current map[string][]string) (kept []policy.Ambassador, clashing []string) {
+	type service struct{ network, alias string }
+	type listen struct {
+		network string
+		port    state.Port
+	}
+	ports := map[service][]state.Port{}
+	var order []service
+	for _, a := range desired {
+		s := service{string(a.Network.Name), string(a.Alias)}
+		if _, ok := ports[s]; !ok {
+			order = append(order, s)
+		}
+		ports[s] = append(ports[s], a.Port)
+	}
+	attached := func(s service) int {
+		if slices.Contains(current[s.network], s.alias) {
+			return 0
+		}
+		return 1
+	}
+	slices.SortStableFunc(order, func(a, b service) int { return attached(a) - attached(b) })
+	taken := map[listen]bool{}
+	out := map[service]bool{}
+	for _, s := range order {
+		if slices.ContainsFunc(ports[s], func(p state.Port) bool { return taken[listen{s.network, p}] }) {
+			out[s] = true
+			clashing = append(clashing, s.network+"/"+s.alias)
+			continue
+		}
+		for _, p := range ports[s] {
+			taken[listen{s.network, p}] = true
+		}
+	}
+	slices.Sort(clashing)
+	for _, a := range desired {
+		if !out[service{string(a.Network.Name), string(a.Alias)}] {
+			kept = append(kept, a)
+		}
+	}
+	return kept, clashing
 }
 
 // Config builds the forwarder config: one listener per ambassador on the
@@ -388,21 +451,18 @@ func (m *Manager) attach(ctx context.Context, c docker.Container, desired []poli
 	if err != nil {
 		return c, err
 	}
-	exists := map[string]bool{}
+	subnets := map[string][]netip.Prefix{}
 	for _, n := range have {
-		exists[n.Name] = true
+		subnets[n.Name] = n.Subnets
 	}
 	changed := false
 	var errs []error
-	for name := range c.Networks {
-		if name == names.AmbassadorNetwork {
-			continue
-		}
-		aliases, ok := want[name]
-		got := slices.Sorted(slices.Values(c.Aliases[name]))
-		if ok && slices.Equal(got, aliases) {
-			continue
-		}
+	leaving := leavingNetworks(c, want)
+	if err := m.closeConnections(ctx, c, desired, leaving, subnets); err != nil {
+		return c, err
+	}
+	for _, name := range leaving {
+		_, ok := want[name]
 		m.o.Log.Info("ambassador leaves network", "network", name, "reason", map[bool]string{true: "aliases changed", false: "no ambassadors"}[ok])
 		if err := m.o.Ops.DisconnectNetwork(ctx, name, c.ID); err != nil && !errors.Is(err, docker.ErrNotFound) {
 			errs = append(errs, err)
@@ -415,7 +475,7 @@ func (m *Manager) attach(ctx context.Context, c docker.Container, desired []poli
 		if _, ok := c.Networks[name]; ok {
 			continue
 		}
-		if !exists[name] {
+		if _, ok := subnets[name]; !ok {
 			continue // created by the reconciler with the first workload; next pass
 		}
 		m.o.Log.Info("ambassador joins network", "network", name, "aliases", want[name])
@@ -433,6 +493,52 @@ func (m *Manager) attach(ctx context.Context, c docker.Container, desired []poli
 		c = fresh
 	}
 	return c, errors.Join(errs...)
+}
+
+// leavingNetworks are the environment networks the container is attached to
+// without ambassadors or with other aliases (sorted).
+func leavingNetworks(c docker.Container, want map[string][]string) []string {
+	var out []string
+	for name := range c.Networks {
+		if name == names.AmbassadorNetwork {
+			continue
+		}
+		aliases, ok := want[name]
+		if !ok || !slices.Equal(slices.Sorted(slices.Values(c.Aliases[name])), aliases) {
+			out = append(out, name)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// closeConnections has the forwarder close its connections on the networks
+// the container is about to leave and waits until it did. The other
+// networks' listeners stay as they are.
+func (m *Manager) closeConnections(ctx context.Context, c docker.Container, desired []policy.Ambassador, leaving []string, subnets map[string][]netip.Prefix) error {
+	if len(leaving) == 0 || !c.Running() {
+		return nil
+	}
+	stay := c
+	stay.Networks = maps.Clone(c.Networks)
+	var closing []string
+	for _, name := range leaving {
+		delete(stay.Networks, name)
+		for _, p := range subnets[name] {
+			closing = append(closing, p.String())
+		}
+	}
+	cfg := Config(stay, desired, m.o.DrainSeconds)
+	cfg.Close = closing
+	if err := m.writeConfig(ctx, c.ID, cfg); err != nil {
+		return err
+	}
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(closeWait):
+		return nil
+	}
 }
 
 func (m *Manager) writeConfig(ctx context.Context, id string, cfg ambassador.Config) error {

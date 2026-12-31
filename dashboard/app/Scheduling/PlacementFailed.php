@@ -47,13 +47,13 @@ final class PlacementFailed extends DomainException
      * No eligible server has $needMb free (limits are caps, D72: only real
      * memory blocks a deploy, never CPU).
      */
-    public static function insufficientMemory(int $needMb, int $mostFreeMb, int $replicas = 1, ?int $serverId = null): self
+    public static function insufficientMemory(int $needMb, int $mostFreeMb, int $replicas = 1, ?int $serverId = null, bool $unmeasured = false): self
     {
         $what = $replicas > 1 ? "all {$replicas} replicas of this service" : 'this service';
 
         return new self(
             "There isn't enough free memory for {$what} right now. A replica needs about ".self::mb($needMb).', and the most any server has left is '.self::mb($mostFreeMb).'. Stop services you don\'t need or add a server, then deploy again.',
-            new MemoryShortfall($needMb, $mostFreeMb, $serverId, $replicas),
+            new MemoryShortfall($needMb, $mostFreeMb, $serverId, $replicas, $unmeasured),
         );
     }
 

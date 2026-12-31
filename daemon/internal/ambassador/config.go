@@ -6,7 +6,7 @@
 //
 // launchroomd runs it as the system container lr-system-ambassador and
 // pushes its configuration (Config) as a file; the forwarder re-reads it
-// every second and applies changes without dropping unaffected
+// every PollInterval and applies changes without dropping unaffected
 // connections. Per listener it balances over the upstreams (least
 // connections by default, or round robin), skips upstreams whose TCP health
 // check fails, and drains connections of removed listeners or upstreams for
@@ -32,6 +32,9 @@ const (
 	RoundRobin = "round_robin"
 )
 
+// PollInterval is how often the forwarder re-reads its config file.
+const PollInterval = 250 * time.Millisecond
+
 // Limits.
 const (
 	MaxListeners = 1024
@@ -47,6 +50,11 @@ type Config struct {
 	Listeners []Listener `json:"listeners"`
 	// DrainSeconds bounds connection draining (0 = DefaultDrain).
 	DrainSeconds int `json:"drainSeconds,omitempty"`
+	// Close lists client networks the forwarder is about to leave:
+	// connections of removed listeners there are closed at once instead of
+	// drained. Once the address is gone nothing can tell the clients, and
+	// they would wait on a dead connection.
+	Close []string `json:"close,omitempty"`
 }
 
 // Listener is one (network, alias, port) of the NodeState's ambassadors,
@@ -82,6 +90,11 @@ func (c Config) Validate() error {
 	}
 	seen := map[netip.AddrPort]bool{}
 	var errs []error
+	for i, c := range c.Close {
+		if _, err := netip.ParsePrefix(c); err != nil {
+			errs = append(errs, fmt.Errorf("ambassador: close[%d] %q is not a subnet", i, c))
+		}
+	}
 	for i, l := range c.Listeners {
 		ap, err := netip.ParseAddrPort(l.Listen)
 		if err != nil || ap.Port() == 0 || !ap.Addr().IsValid() || ap.Addr().IsUnspecified() {

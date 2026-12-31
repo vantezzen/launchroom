@@ -2,7 +2,7 @@
 // workloads reach dependencies on other servers by their usual names
 // (docs/05 §3). launchroomd runs it as the system container
 // lr-system-ambassador and writes its config file (internal/ambassador.Config);
-// the forwarder re-reads the file every second and applies changes without
+// the forwarder re-reads the file several times a second and applies changes without
 // dropping unaffected connections.
 package main
 
@@ -30,7 +30,7 @@ const maxConfigBytes = 4 << 20
 
 func main() {
 	path := flag.String("config", "/config/ambassador.json", "config file written by launchroomd")
-	every := flag.Duration("poll", time.Second, "how often the config file is re-read")
+	every := flag.Duration("poll", ambassador.PollInterval, "how often the config file is re-read")
 	flag.Parse()
 	log := slog.New(slog.NewJSONHandler(os.Stderr, nil)).With("component", "ambassador", "version", version)
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)

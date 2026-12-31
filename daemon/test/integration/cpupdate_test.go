@@ -89,7 +89,7 @@ func TestControlPlaneUpdateRollsBackDatabase(t *testing.T) {
 	for _, v := range []struct {
 		version string
 		broken  bool
-	}{{"2.0.0", false}, {"2.1.0", true}, {"2.2.0", false}} {
+	}{{"2.0.0", false}, {"2.1.0", true}, {"2.2.0", false}, {"2.3.0", false}} {
 		e.buildFake(ctx, t, v.version, v.broken)
 		e.publishWith(t, v.version, e.signer, map[string][]byte{
 			"control-plane/compose.yml": []byte(cpCompose),
@@ -143,7 +143,24 @@ func TestControlPlaneUpdateRollsBackDatabase(t *testing.T) {
 		t.Fatalf("launchroomd runs %s after the rollback, want 2.0.0", got)
 	}
 
+	// The same, with the server going down during the rollback: the database
+	// is restored from the copy made before the update, not lost.
+	self = e.cpSelf(ctx, t)
+	id := state.TaskID("tsk_01J9Z8X7W6V5T4S3R2Q1P0BBB3")
+	cut := e.interrupt(ctx, id, func() bool { return e.rollingBack("data/daemon/update/tasks", id) })
+	err = handler("2.0.0")(ctx, cpTask(string(id), "2.1.0"))
+	if cerr := <-cut; cerr != nil {
+		t.Fatalf("interrupting the rollback: %v", cerr)
+	}
+	if err == nil || !strings.Contains(err.Error(), "rolled back to 2.0.0") {
+		t.Fatalf("interrupted rollback: %v", err)
+	}
+	if got := e.marker(ctx, t); got != "original" {
+		t.Fatalf("database not restored after the interruption: marker = %q", got)
+	}
+
 	// 2.0.0 → 2.2.0: migrated and healthy; the dump is cleaned up.
+	self = e.cpSelf(ctx, t)
 	if err := handler("2.0.0")(ctx, cpTask("tsk_01J9Z8X7W6V5T4S3R2Q1P0BBB2", "2.2.0")); err != nil {
 		t.Fatalf("control-plane update: %v", err)
 	}
@@ -152,6 +169,24 @@ func TestControlPlaneUpdateRollsBackDatabase(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(e.project, "data", "postgres", "launchroom-pre-upgrade.dump")); !os.IsNotExist(err) {
 		t.Fatalf("pre-upgrade dump left behind: %v", err)
+	}
+
+	// 2.2.0 → 2.3.0, interrupted while the installer runs: finished.
+	self = e.cpSelf(ctx, t)
+	id = "tsk_01J9Z8X7W6V5T4S3R2Q1P0BBB4"
+	cut = e.interrupt(ctx, id, func() bool {
+		b, _ := os.ReadFile(filepath.Join(e.project, ".env"))
+		return strings.Contains(string(b), e.images["2.3.0"])
+	})
+	err = handler("2.2.0")(ctx, cpTask(string(id), "2.3.0"))
+	if cerr := <-cut; cerr != nil {
+		t.Fatalf("interrupting the update: %v", cerr)
+	}
+	if err != nil {
+		t.Fatalf("interrupted control-plane update: %v", err)
+	}
+	if got := e.marker(ctx, t); got != "migrated 2.3.0" {
+		t.Fatalf("marker = %q", got)
 	}
 	e.assertNoUpdaters(ctx, t)
 	e.compose(context.WithoutCancel(ctx), t, "down", "--remove-orphans")

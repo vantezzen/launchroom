@@ -2275,6 +2275,18 @@
           "type": "integer",
           "minimum": 0,
           "description": "SwapFreeMB is the free swap (omitted without swap). The dashboard\ncounts part of it as room for new services (docs/02 §2.1)."
+        },
+        "measuredAt": {
+          "oneOf": [
+            {
+              "type": "string",
+              "format": "date-time",
+              "description": "MeasuredAt is when the memory was read: with every report, so the\ndashboard soon sees what a service it placed uses. The rest of the\nhealth snapshot is older (collectedAt)."
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false,

@@ -8,12 +8,16 @@ use App\Contracts\Git\TrackedRefs;
 use App\Data\Git\TrackedRef;
 use App\Enums\Git\GitConnectionStatus;
 use App\Enums\Git\GitProviderKind;
+use App\Jobs\Git\EnsureRepositoryWebhookJob;
 use App\Models\Git\GitConnection;
 use App\Models\Git\GitHubApp;
 use App\Models\Git\GitHubInstallation;
 use App\Models\Git\GitHubRefHead;
 use App\Models\Git\GitRefHead;
+use App\Models\Git\GitRepository;
+use App\Services\Git\GitProviders;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -29,6 +33,7 @@ final readonly class PollStaleTrackedRefs
     public function __construct(
         private TrackedRefs $trackedRefs,
         private PollTrackedRef $pollRef,
+        private GitProviders $providers,
     ) {}
 
     /**
@@ -37,6 +42,7 @@ final readonly class PollStaleTrackedRefs
     public function handle(): int
     {
         $this->recordMissedPushes();
+        $this->moveWebhooks();
 
         /** @var array<int, list<TrackedRef>> $byInstallation */
         $byInstallation = [];
@@ -138,6 +144,28 @@ final readonly class PollStaleTrackedRefs
         foreach (GitRefHead::query()->with('connection')->where('awaiting_webhook_since', '<=', $cutoff)->get() as $head) {
             $this->recordMiss($head->connection, $head->awaiting_webhook_since, $grace);
             $head->forceFill(['awaiting_webhook_since' => null])->save();
+        }
+    }
+
+    /**
+     * Webhooks that deliver to an address the dashboard had before are
+     * registered again; one that couldn't be is tried again every hour.
+     */
+    private function moveWebhooks(): void
+    {
+        $repositories = GitRepository::query()
+            ->whereNotNull('hook_id')
+            ->where(static fn (Builder $query) => $query->whereNull('hook_error')->orWhere('updated_at', '<', now()->subHour()))
+            ->whereHas('gitConnection', static fn (Builder $query) => $query->where('status', GitConnectionStatus::Active->value))
+            ->with('gitConnection')
+            ->get();
+
+        foreach ($repositories as $repository) {
+            $connection = $repository->gitConnection;
+
+            if ($repository->hook_url !== $this->providers->connection($connection->provider)->webhookUrl($connection)) {
+                dispatch(new EnsureRepositoryWebhookJob($repository->id, $repository->team_id));
+            }
         }
     }
 

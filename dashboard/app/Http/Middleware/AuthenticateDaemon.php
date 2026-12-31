@@ -17,6 +17,7 @@ use App\Services\Daemon\Exceptions\InvalidRequestSignature;
 use App\Services\Daemon\HttpMessageSignature;
 use App\Services\Daemon\ResponseBinding;
 use App\Services\Daemon\SignedRequest;
+use App\Services\Moves\InstanceFreeze;
 use App\Support\Crypto\PublicKeyFormat;
 use App\Support\PublicId;
 use Carbon\CarbonImmutable;
@@ -169,6 +170,14 @@ final readonly class AuthenticateDaemon
             $this->rejection->handle($server, RequestRejection::Revoked);
 
             return new JsonResponse(['error' => 'unauthorized'], 401);
+        }
+
+        // launchroom moved to another server (docs/14 §13.4): only the new
+        // dashboard gives orders now. Servers whose DNS still leads here keep
+        // their state and try again; this machine's own launchroomd (revoked)
+        // may still fetch its last one.
+        if (InstanceFreeze::movedTo() !== null && $server?->status !== ServerStatus::Revoked) {
+            return new JsonResponse(['error' => 'launchroom moved'], 503, ['Retry-After' => '120']);
         }
 
         if ($server instanceof Server) {

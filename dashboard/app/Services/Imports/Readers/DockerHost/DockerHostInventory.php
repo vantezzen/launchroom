@@ -203,7 +203,7 @@ final class DockerHostInventory
             return ContainerDatabases::database(
                 values: $this->values,
                 ref: $ref,
-                name: $container->name,
+                name: $this->name($container),
                 image: $image,
                 engine: $engine,
                 env: $env,
@@ -225,7 +225,7 @@ final class DockerHostInventory
 
         return new SourceService(
             ref: $ref,
-            name: $container->name,
+            name: $this->name($container),
             kind: $built ? SourceServiceKind::App : SourceServiceKind::Image,
             // An image built on the server can't be pulled anywhere else: the plan asks which repository holds its code.
             git: $built ? new SourceGit(ImportSourceKind::DockerHost->value, $container->name) : null,
@@ -239,6 +239,24 @@ final class DockerHostInventory
             hostnames: $hostnames,
             unsupported: $unsupported,
         );
+    }
+
+    /**
+     * The name in the Compose file (`db`), which is how people know it, not
+     * the container's (`wiki-db-1`). Scaled services keep the containers'.
+     */
+    private function name(ForeignContainer $container): string
+    {
+        $service = $container->compose?->service;
+
+        if ($service === null || $service === '') {
+            return $container->name;
+        }
+
+        $same = array_filter($this->result->containers, static fn (ForeignContainer $other): bool => $other->compose?->oneoff !== true
+            && $other->compose?->project === $container->compose->project && $other->compose->service === $service);
+
+        return count($same) === 1 ? $service : $container->name;
     }
 
     /** Is this an old platform's own container (its panel, agent or helper)? */

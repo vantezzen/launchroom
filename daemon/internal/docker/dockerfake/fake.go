@@ -590,6 +590,9 @@ func (f *Fake) RemoveContainer(ctx context.Context, id string) error {
 	return nil
 }
 
+// DamagedLine in Logs is a spot Docker can't read: it returns nothing after it.
+const DamagedLine = "\x00"
+
 // StreamLogs implements docker.Client.
 func (f *Fake) StreamLogs(ctx context.Context, id string, opts docker.LogsOptions, fn func(docker.LogLine) error) error {
 	f.mu.Lock()
@@ -603,6 +606,9 @@ func (f *Fake) StreamLogs(ctx context.Context, id string, opts docker.LogsOption
 		lines = lines[len(lines)-opts.Tail:]
 	}
 	for _, l := range lines {
+		if l.Text == DamagedLine {
+			return nil
+		}
 		if !opts.Since.IsZero() && l.Time.Before(opts.Since) {
 			continue
 		}

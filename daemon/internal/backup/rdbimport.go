@@ -309,7 +309,7 @@ type rdbPlan struct {
 	header    rdbHeader
 	keys      *keyCounts
 	maxDB     int
-	functions int
+	functions [][]byte
 }
 
 // readRDBFile reads an RDB file (gzipped or not) once and hands each key
@@ -930,8 +930,8 @@ func (e *Engine) importRedis(ctx context.Context, task state.TaskID, spec *state
 		if plan.keys.expired > 0 {
 			warnings = append(warnings, fmt.Sprintf("Left out %s that had expired", describeKeys(plan.keys.expired)))
 		}
-		if plan.functions > 0 {
-			warnings = append(warnings, fmt.Sprintf("The file has %d function libraries, which weren't imported; load them again with FUNCTION LOAD", plan.functions))
+		if len(plan.functions) > 0 {
+			warnings = append(warnings, fmt.Sprintf("The file has %d function libraries, which weren't imported; load them again with FUNCTION LOAD", len(plan.functions)))
 		}
 		if plan.header.version > target.version {
 			warnings = append(warnings, fmt.Sprintf("The data is RDB %d and this %s writes RDB %d; every key uses a type it knows, so all were imported", plan.header.version, t.family(), target.version))
@@ -939,21 +939,7 @@ func (e *Engine) importRedis(ctx context.Context, task state.TaskID, spec *state
 		var fileRead atomic.Int64
 		tr.phase(PhaseRestoring, fileRead.Load, size)
 		tr.ticking()
-		produce = func(w *bufio.Writer) error {
-			cur := 0
-			_, err := readRDBFile(path, target, e.o.Now, &fileRead, func(en rdbEntry) error {
-				if en.db != cur {
-					cur = en.db
-					if err := selectCommand(w, en.db); err != nil {
-						return err
-					}
-				}
-				payload := dumpPayload(en.typ, en.value, target.version)
-				counts.add(en.db, en.expireAt, len(payload))
-				return restoreCommand(w, en.key, payload, en.expireAt)
-			})
-			return err
-		}
+		produce = e.fileKeys(path, target, &fileRead, counts)
 	} else {
 		produce = e.copyKeys(ctx, src, info, target, databases, counts, progress)
 	}
@@ -961,12 +947,8 @@ func (e *Engine) importRedis(ctx context.Context, task state.TaskID, spec *state
 	if spec.Replace && before.total() > 0 {
 		logf("Removing the %s keys %s holds now", strconv.FormatInt(before.total(), 10), t.family())
 		progress("Replacing the database")
-		out, err := e.cli(ctx, t, "FLUSHALL")
-		if err != nil {
-			return nil, fmt.Errorf("replacing the data: %w", err)
-		}
-		if strings.TrimSpace(string(out)) != "OK" {
-			return nil, fmt.Errorf("replacing the data: %s", state.Clip(strings.TrimSpace(string(out)), 128))
+		if err := e.emptyRedis(ctx, t); err != nil {
+			return nil, err
 		}
 	}
 	progress("Importing")
@@ -994,4 +976,105 @@ func (e *Engine) importRedis(ctx context.Context, task state.TaskID, spec *state
 	tr.finish(res.ReadBytes)
 	logf("Imported %s (%s)", describeKeys(after.total()), humanBytes(after.memory))
 	return res, nil
+}
+
+// fileKeys writes one RESTORE per key of an RDB file.
+func (e *Engine) fileKeys(path string, target rdbTarget, read *atomic.Int64, counts *keyCounts) func(w *bufio.Writer) error {
+	return func(w *bufio.Writer) error {
+		cur := 0
+		_, err := readRDBFile(path, target, e.o.Now, read, func(en rdbEntry) error {
+			if en.db != cur {
+				cur = en.db
+				if err := selectCommand(w, en.db); err != nil {
+					return err
+				}
+			}
+			payload := dumpPayload(en.typ, en.value, target.version)
+			counts.add(en.db, en.expireAt, len(payload))
+			return restoreCommand(w, en.key, payload, en.expireAt)
+		})
+		return err
+	}
+}
+
+func (e *Engine) emptyRedis(ctx context.Context, t *redisTarget) error {
+	out, err := e.cli(ctx, t, "FLUSHALL")
+	if err != nil {
+		return fmt.Errorf("replacing the data: %w", err)
+	}
+	if strings.TrimSpace(string(out)) != "OK" {
+		return fmt.Errorf("replacing the data: %s", state.Clip(strings.TrimSpace(string(out)), 128))
+	}
+	return nil
+}
+
+// restoreRedis puts a snapshot's RDB file into the running database key by
+// key, like an import (D194): loading the file itself would need the server
+// stopped and its append-only file replaced. The file is checked as a whole
+// before anything is removed. Its function libraries come back too.
+func (e *Engine) restoreRedis(target state.BackupTarget, file string) func(ctx context.Context, r *repo, snapID, id string, env map[string]secret.Secret) (int64, error) {
+	return func(ctx context.Context, r *repo, snapID, _ string, _ map[string]secret.Secret) (int64, error) {
+		t, err := e.redisTargetFor(ctx, &state.DbImportSpec{Engine: target.Engine, Workload: target.Workload})
+		if err != nil {
+			return 0, err
+		}
+		if err := os.MkdirAll(e.o.TransferDir, 0o700); err != nil {
+			return 0, err
+		}
+		f, err := os.CreateTemp(e.o.TransferDir, "restore-*.rdb")
+		if err != nil {
+			return 0, err
+		}
+		defer func() { _ = os.Remove(f.Name()) }()
+		var size int64
+		err = r.streamFile(ctx, snapID, file, func(src io.Reader) error {
+			var cerr error
+			size, cerr = io.Copy(f, src)
+			return cerr
+		})
+		if cerr := f.Close(); err == nil {
+			err = cerr
+		}
+		if err != nil {
+			return 0, err
+		}
+
+		before, err := e.targetInfo(ctx, t)
+		if err != nil {
+			return 0, err
+		}
+		accepts, err := e.targetRDB(ctx, t)
+		if err != nil {
+			return 0, err
+		}
+		plan, err := readRDBFile(f.Name(), accepts, e.o.Now, nil, nil)
+		if err != nil {
+			return 0, err
+		}
+		if databases := e.targetDatabases(ctx, t); plan.maxDB >= databases {
+			return 0, fmt.Errorf("the backup has keys in database %d, but this %s has %d databases (0 to %d)", plan.maxDB, t.family(), databases, databases-1)
+		}
+		if before.total() > 0 {
+			if err := e.emptyRedis(ctx, t); err != nil {
+				return 0, err
+			}
+		}
+		counts := newKeyCounts()
+		keys := e.fileKeys(f.Name(), accepts, nil, counts)
+		if err := e.pipeInto(ctx, t, func(w *bufio.Writer) error {
+			for _, library := range plan.functions {
+				if err := writeCommand(w, []byte("FUNCTION"), []byte("LOAD"), []byte("REPLACE"), library); err != nil {
+					return err
+				}
+			}
+			return keys(w)
+		}); err != nil {
+			return 0, err
+		}
+		after, err := e.targetInfo(ctx, t)
+		if err != nil {
+			return 0, err
+		}
+		return size, counts.verify(after)
+	}
 }

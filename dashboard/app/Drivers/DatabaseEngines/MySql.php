@@ -22,6 +22,16 @@ final readonly class MySql extends MySqlCompatible
         ];
     }
 
+    /**
+     * Without the performance schema (MariaDB's default too) an idle MySQL
+     * 9.7 needs 190 MB instead of 430 MB of its 512 MB, where restoring a
+     * backup of 44 MB ran out of memory (D194).
+     */
+    public function args(string $version): array
+    {
+        return ['mysqld', '--performance-schema=OFF'];
+    }
+
     public function client(): string
     {
         return 'mysql';

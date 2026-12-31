@@ -131,6 +131,10 @@ type MemoryUsage struct {
 	// SwapFreeMB is the free swap (omitted without swap). The dashboard
 	// counts part of it as room for new services (docs/02 §2.1).
 	SwapFreeMB int64 `json:"swapFreeMb,omitzero" jsonschema:"minimum=0"`
+	// MeasuredAt is when the memory was read: with every report, so the
+	// dashboard soon sees what a service it placed uses. The rest of the
+	// health snapshot is older (collectedAt).
+	MeasuredAt *time.Time `json:"measuredAt,omitzero" jsonschema:"nullable"`
 }
 
 // LoadAverage is /proc/loadavg.

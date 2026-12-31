@@ -17,5 +17,7 @@ final readonly class MemoryShortfall
         /** The eligible server with the most free memory; null when none reported any. */
         public ?int $serverId = null,
         public int $replicas = 1,
+        /** There may be room once workloads that started moments ago are measured. */
+        public bool $unmeasured = false,
     ) {}
 }

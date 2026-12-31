@@ -162,7 +162,7 @@ type Row = ReturnType<typeof toEntry>;
  * container is narrow, a sheet on phones).
  *
  * Search runs on the server (docs/08 §12): `GET …/-/logs?q=` returns the
- * newest 5,000 matching lines of the range, how many match and the
+ * newest 2,000 matching lines of the range, how many match and the
  * histogram; the same query semantics filter live lines here. Scopes: one
  * environment (Live starts runtime tails on the servers, `POST …/-/logs/tail`,
  * renewed when the server says, stopped on Live off or when the explorer
@@ -262,7 +262,7 @@ export function LogExplorer({
     // warnings wait behind a toggle, its errors always show.
     const [showWebServer, setShowWebServer] = useState(false);
     // launchroom's own health checks in the app's request log (D178). The
-    // server leaves them out, so they don't use up the newest 5,000 lines.
+    // server leaves them out, so they don't use up the newest 2,000 lines.
     const [showHealthChecks, setShowHealthChecks] = useState(false);
     // How long this environment keeps runtime lines (null: live only).
     const keptDays =
@@ -1124,7 +1124,9 @@ export function LogExplorer({
                             {live || !page
                                 ? `${visible.length.toLocaleString('en')} of ${rows.length.toLocaleString('en')} lines`
                                 : `${count.toLocaleString('en')} ${searching ? 'matching ' : ''}${count === 1 ? 'line' : 'lines'}`}
-                            {!live && page?.truncated && 'newest 5,000 shown'}
+                            {!live &&
+                                page?.truncated &&
+                                `newest ${rows.length.toLocaleString('en')} shown`}
                             {scope === 'project' && 'all environments'}
                             {scope === 'team' && 'all projects'}
                             {zoom && (

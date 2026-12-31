@@ -11,10 +11,13 @@ use App\Enums\Backups\BackupSubject;
 use App\Enums\Backups\RestoreMode;
 use App\Enums\Backups\RestoreRunStatus;
 use App\Enums\ServerReplacementStatus;
+use App\Enums\Storage\VolumeAccess;
 use App\Models\Backups\BackupRun;
 use App\Models\Backups\RestoreRun;
 use App\Models\ServerReplacement;
 use App\Models\ServiceInstance;
+use App\Models\Volume;
+use App\Services\Volumes\MountedVolumes;
 use App\Support\Refusal;
 use Carbon\CarbonImmutable;
 
@@ -39,6 +42,34 @@ final class DataToRestore
     public static function isMissing(ServiceInstance $instance): bool
     {
         return self::replacing($instance) || self::failedAt($instance) instanceof CarbonImmutable;
+    }
+
+    /**
+     * Its server was replaced and none of its data is back yet, so its empty
+     * volumes don't tie it to the replacement: it may start on any server
+     * with room, and is restored there (D194).
+     */
+    public static function mayStartAnywhere(ServiceInstance $instance): bool
+    {
+        $volumes = $instance->volumes()->get();
+
+        if ($volumes->isEmpty()
+            || $volumes->contains(static fn (Volume $volume): bool => $volume->storage_id !== null || $volume->access !== VolumeAccess::OneServer)
+            || MountedVolumes::shared($instance)->isNotEmpty()
+            || MountedVolumes::borrowersOf(array_values($volumes->map(static fn (Volume $volume): int => $volume->id)->all())) !== []) {
+            return false;
+        }
+
+        $runs = RestoreRun::query()
+            ->where('target_service_instance_id', $instance->id)
+            ->where('mode', RestoreMode::InPlace->value)
+            ->whereNotNull('server_replacement_id')
+            ->latest('id')
+            ->get();
+        $current = $runs->where('server_replacement_id', $runs->first()?->server_replacement_id);
+
+        return $current->isNotEmpty() && $current->every(static fn (RestoreRun $run): bool => $run->status === RestoreRunStatus::WaitingForTarget
+            && $run->attempts === 0 && $run->switched_at === null && $run->storage_choice === null);
     }
 
     /** Why it can't be backed up now, or null. */

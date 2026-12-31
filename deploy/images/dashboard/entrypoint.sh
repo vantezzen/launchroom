@@ -41,7 +41,18 @@ if [ "$run_migrations" = "auto" ]; then
 fi
 [ "$run_migrations" = false ] || migrations_timeout=0
 
-php /usr/local/lib/launchroom/wait-for-db.php "${LR_DB_WAIT_TIMEOUT:-60}" "$migrations_timeout"
+# One-off commands don't wait for Valkey either (a restore runs without it).
+wait_for=
+[ "$migrations_timeout" = 0 ] || wait_for=cache
+[ "$run_migrations" = false ] || wait_for="cache pending"
+waited=0
+# shellcheck disable=SC2086 # two words
+php /usr/local/lib/launchroom/wait-for-db.php "${LR_DB_WAIT_TIMEOUT:-60}" "$migrations_timeout" $wait_for || waited=$?
+case "$waited" in
+0) ;;
+10) run_migrations=false ;; # none is pending
+*) exit "$waited" ;;
+esac
 
 if [ "$run_migrations" = "true" ]; then
 	# --isolated takes a cache lock, so concurrent starts (e.g. scaled web
@@ -85,8 +96,14 @@ fi
 # Caches live in the container filesystem (bootstrap/cache), so each container
 # builds its own from its own environment. The Data classes' structures come
 # with the image (Dockerfile).
-log "warming caches"
-php artisan optimize --except=laravel-data --no-interaction
+# They stay when the container restarts (a reboot): its environment can't have
+# changed, and the checksums catch files a power failure left unwritten.
+caches=/tmp/launchroom-caches
+if [ ! -s "$caches" ] || ! sha256sum -c --status "$caches" 2>/dev/null; then
+	log "warming caches"
+	php artisan optimize --except=laravel-data --no-interaction
+	find bootstrap/cache storage/framework/views -type f -name '*.php' -exec sha256sum {} + >"$caches" || rm -f "$caches"
+fi
 
 # A scheduler that starts now is alive (its healthcheck); its own first beat
 # comes with the next full minute.

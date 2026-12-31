@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/vantezzen/launchroom/daemon/internal/backup"
@@ -12,6 +13,7 @@ import (
 	"github.com/vantezzen/launchroom/daemon/internal/docker"
 	"github.com/vantezzen/launchroom/daemon/internal/hostinfo"
 	"github.com/vantezzen/launchroom/daemon/internal/importrelay"
+	"github.com/vantezzen/launchroom/daemon/internal/names"
 	"github.com/vantezzen/launchroom/daemon/internal/objectcopy"
 	"github.com/vantezzen/launchroom/daemon/internal/sealed"
 	"github.com/vantezzen/launchroom/daemon/internal/secret"
@@ -244,4 +246,73 @@ func (rt *daemonRuntime) workloadEnv(id state.WorkloadID) (map[string]secret.Sec
 		return nil, fmt.Errorf("workload %s is not in this server's desired state", id)
 	}
 	return sealed.OpenWorkloadEnv(w.Env, rt.sealingKey, rt.serverID, w.ID)
+}
+
+// aofRepairs are the repairs of append-only files: which run, and which
+// files are damaged in another way.
+type aofRepairs struct {
+	one  sync.Mutex // held by the running repair
+	mu   sync.Mutex
+	busy map[state.WorkloadID]bool
+	left map[state.WorkloadID]string
+}
+
+func (a *aofRepairs) begin(id state.WorkloadID, file string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.busy[id] || a.left[id] == file {
+		return false
+	}
+	if a.busy == nil {
+		a.busy, a.left = map[state.WorkloadID]bool{}, map[state.WorkloadID]string{}
+	}
+	a.busy[id] = true
+	return true
+}
+
+func (a *aofRepairs) end(id state.WorkloadID, leave string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	delete(a.busy, id)
+	if leave != "" {
+		a.left[id] = leave
+	}
+}
+
+// repairAOF brings a Redis or Valkey back that can't start since a power
+// failure left the end of its append-only file unwritten (D194). A file
+// damaged in another way is looked at once and stays as it is.
+func (rt *daemonRuntime) repairAOF(id state.WorkloadID, lines []string) {
+	file, ok := backup.DamagedAOF(lines)
+	if !ok || rt.backupEngine == nil || !rt.aof.begin(id, file) {
+		return
+	}
+	leave := ""
+	defer func() { rt.aof.end(id, leave) }()
+	rt.aof.one.Lock()
+	defer rt.aof.one.Unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	cut, err := rt.backupEngine.RepairAOF(ctx, id, file)
+	if err != nil {
+		if errors.Is(err, backup.ErrAOFNotUnwritten) {
+			leave = file
+		}
+		rt.log.Warn("the database can't load its append-only file", "workload", id, "file", file, "err", err)
+		return
+	}
+	rt.log.Warn("cut the unwritten end off a database's append-only file; it was left by a power failure", "workload", id, "file", file, "bytes", cut)
+	// Docker waits up to a minute between restarts; the database is needed now.
+	cs, err := rt.docker.ListContainers(ctx, map[string]string{names.LabelWorkload: string(id)})
+	if err != nil {
+		return
+	}
+	if c := docker.PickWorkload(cs, id); c != nil && (!c.Running() || c.Restarting()) {
+		if err = rt.docker.StopContainer(ctx, c.ID, time.Second); err == nil {
+			err = rt.docker.StartContainer(ctx, c.ID)
+		}
+		if err != nil {
+			rt.log.Warn("the repaired database was not started; Docker's next restart does it", "workload", id, "err", err)
+		}
+	}
 }

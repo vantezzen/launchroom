@@ -27,6 +27,7 @@ services:
     # Last to be stopped when memory runs out (rootless Docker: 0, set by
     # compose.rootless.yml).
     oom_score_adj: -900
+    cpu_shares: 4096
     labels:
       launchroom.managed: "true"
       launchroom.role: dockerd-guard
@@ -73,6 +74,7 @@ services:
     pid: host
     cap_add: [NET_ADMIN]
     oom_score_adj: -900
+    cpu_shares: 4096
     labels:
       launchroom.managed: "true"
       launchroom.role: launchroomd

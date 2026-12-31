@@ -69,6 +69,12 @@ final class LogSearch
 {
     public const int LIMIT = 5000;
 
+    /**
+     * Lines the list opens with: 5,000 took a small server 1.1 s of CPU and
+     * 3 MB. Searching and the time range still cover every line.
+     */
+    public const int FIRST = 2000;
+
     public const int BUCKETS = 60;
 
     /** Lines a download ("All matching") holds at most (docs/08 §12). */
@@ -132,8 +138,8 @@ final class LogSearch
             if ($query->after > 0) {
                 [$rows, $truncated] = $this->newer($chunkFilter, $search, $window, $query->healthChecks);
             } else {
-                $rows = $this->lines($chunkFilter, $search, self::LIMIT, $window, $query->healthChecks);
-                $truncated = count($rows) >= self::LIMIT;
+                $rows = $this->lines($chunkFilter, $search, self::FIRST, $window, $query->healthChecks);
+                $truncated = count($rows) >= self::FIRST;
             }
 
             $entries = $this->hydrate($scope, $this->byTime($rows));
@@ -503,15 +509,10 @@ final class LogSearch
         $projects = $scope->kind === 'team' ? Project::query()->where('team_id', $scope->teamId)->whereIn('id', $pluck('project_id'))->pluck('name', 'id') : collect();
         $tasks = DaemonTask::query()->where('team_id', $scope->teamId)->whereIn('id', $pluck('daemon_task_id'))->get(['id', 'type', 'spec'])->keyBy('id');
 
-        $workloadOf = static function (array $row) use ($tasks): ?string {
-            if ($row['source_kind'] === 'workload') {
-                return is_string($row['source_id']) ? $row['source_id'] : null;
-            }
-
-            $task = is_int($row['daemon_task_id'] ?? null) ? $tasks->get($row['daemon_task_id']) : null;
-
+        // Once per task: reading a spec costs more than the rest of a line.
+        $ofTask = $tasks->map(static function (DaemonTask $task): ?string {
             try {
-                $spec = $task?->taskSpec();
+                $spec = $task->taskSpec();
             } catch (InvalidArgumentException) {
                 return null;
             }
@@ -521,6 +522,11 @@ final class LogSearch
                 $spec instanceof DbImportSpec, $spec instanceof DbExportSpec => $spec->workload,
                 default => null,
             };
+        });
+        $workloadOf = static fn (array $row): ?string => match (true) {
+            $row['source_kind'] === 'workload' => is_string($row['source_id']) ? $row['source_id'] : null,
+            is_int($row['daemon_task_id'] ?? null) => $ofTask->get($row['daemon_task_id']),
+            default => null,
         };
         $workloads = array_values(array_unique(array_filter(array_map($workloadOf, $rows), is_string(...))));
         $slots = $workloads === [] ? collect() : Placement::query()->where('team_id', $scope->teamId)->whereIn('workload_id', $workloads)->pluck('slot', 'workload_id');

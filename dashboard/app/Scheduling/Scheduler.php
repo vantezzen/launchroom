@@ -96,11 +96,14 @@ final class Scheduler
             $bestKey = null;
             $mostFree = null;
             $mostFreeServer = null;
+            $unmeasured = false;
 
             foreach ($eligible as $server) {
                 $free = self::freeMemory($server, $memory[$server->id]);
 
                 if ($free !== null && $free < $need) {
+                    $unmeasured = $unmeasured || $free + $server->unmeasuredMemoryMb >= $need;
+
                     if ($mostFree === null || $free > $mostFree) {
                         $mostFree = $free;
                         $mostFreeServer = $server->id;
@@ -122,7 +125,7 @@ final class Scheduler
             }
 
             if ($best === null) {
-                throw PlacementFailed::insufficientMemory($need, max(0, $mostFree ?? 0), $replicas, $mostFreeServer);
+                throw PlacementFailed::insufficientMemory($need, max(0, $mostFree ?? 0), $replicas, $mostFreeServer, $unmeasured);
             }
 
             $slots[] = $best->id;

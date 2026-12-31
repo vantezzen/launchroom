@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/netip"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -161,6 +162,47 @@ func TestManagerListError(t *testing.T) {
 	m := New(Options{Backend: &FakeBackend{}, Networks: func(context.Context) ([]docker.Network, error) { return nil, errors.New("docker down") }})
 	if err := m.Sync(t.Context()); !errors.Is(err, ErrNotApplied) {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestSavedRulesCoverTheTimeUntilDockerAnswers(t *testing.T) {
+	file, live := filepath.Join(t.TempDir(), "firewall.json"), &FakeBackend{}
+	down := false
+	start := func() *Manager {
+		return New(Options{Backend: live, SavedFile: file, BuildNetwork: "lr-system-build", BuildGateway: netip.MustParseAddr("10.232.0.1"), RegistryPort: 5000,
+			Mesh: func() MeshRules {
+				return MeshRules{MeshIP: netip.MustParseAddr("100.64.0.1"), LinkProbePort: 7400, LinkProbeFrom: []netip.Addr{netip.MustParseAddr("100.64.0.2")}}
+			},
+			MeshInterface: "tailscale0",
+			Networks: func(context.Context) ([]docker.Network, error) {
+				if down {
+					return nil, errors.New("docker down")
+				}
+				return nets(), nil
+			}})
+	}
+	if err := start().Sync(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	want := live.Live
+
+	// A boot: no rules, Docker doesn't answer yet.
+	live.Live, down = "", true
+	m := start()
+	if err := m.Sync(t.Context()); !errors.Is(err, ErrNotApplied) {
+		t.Fatalf("restored rules count as applied: %v", err)
+	}
+	if live.Live != want {
+		t.Fatalf("restored:\n%s\nwant:\n%s", live.Live, want)
+	}
+	// They are not applied again and again while Docker is away.
+	_ = m.Sync(t.Context())
+	if live.Applies != 2 {
+		t.Fatalf("applied %d times", live.Applies)
+	}
+	down = false
+	if err := m.Sync(t.Context()); err != nil || live.Applies != 2 {
+		t.Fatalf("Docker is back: %v, applied %d times", err, live.Applies)
 	}
 }
 

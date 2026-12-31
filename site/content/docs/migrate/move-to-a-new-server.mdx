@@ -60,7 +60,7 @@ cd launchroom && ./launchroom move continue
 
 It continues from wherever the move stopped: joining, waiting for the hand-over, taking over, connecting the new server and cleaning up. It is safe to run again.
 
-If the new machine is already connected to your dashboard as a server (for example after you cancelled an earlier move to it), the terminal and the dashboard say so ("already connected as …"). The move then continues with that server, and it doesn't join again.
+If the new machine is already connected to your dashboard as a server, the move continues with that server and it doesn't join again. Its apps keep running. The terminal and the dashboard say so ("already connected as …").
 </Step>
 <Step>
 ### Move the apps and data
@@ -80,7 +80,7 @@ An app without data that fails on the new server (for example because its build 
 <Step>
 ### Switch DNS for your apps
 
-Once your apps run on the new server, point their DNS at it: change the A (and AAAA) records of your custom domains and of the platform domain's wildcard from the old server's address to the new one's. The page lists every record with its current state. Until DNS changes, the old server forwards your apps' traffic to the new one.
+Once your apps run on the new server, point their DNS at it: change the A (and AAAA) records of your custom domains and of the platform domain's wildcard from the old server's address to the new one's. The page lists every record with its current state. The old server forwards your apps' traffic to the new one until you hand over the dashboard, so change these records before that step.
 
 Certificates for the new server are issued automatically once DNS points at it.
 </Step>
@@ -93,7 +93,7 @@ When everything runs on the new server, click **Hand over** and type `hand over`
 - It takes a final copy of its database and keys, encrypted so that only the new machine can open it.
 - The new machine restores it, starts the dashboard, takes over and reports back. For a small instance this takes 1 to 3 minutes.
 
-Afterwards every page of the old dashboard says where launchroom moved. Signed in as an instance owner, **Settings → Move launchroom** there still shows the DNS records to change.
+Afterwards the old server only serves the old dashboard, where every page says where launchroom moved. Signed in as an instance owner, **Settings → Move launchroom** there still shows the DNS records to change.
 </Step>
 <Step>
 ### Switch DNS for the dashboard

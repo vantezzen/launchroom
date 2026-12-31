@@ -77,22 +77,4 @@ final class UpgradeHolds implements HoldSource
 
         return $held;
     }
-
-    /**
-     * Every instance an upgrade holds (their domains show the maintenance page).
-     *
-     * @return list<int>
-     */
-    public static function instanceIds(): array
-    {
-        $ids = [];
-
-        foreach (self::active() as $hold) {
-            foreach ($hold->instanceIds as $id) {
-                $ids[$id] = $id;
-            }
-        }
-
-        return array_values($ids);
-    }
 }

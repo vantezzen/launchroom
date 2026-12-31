@@ -109,6 +109,11 @@ final readonly class TeamActivity
             ->get(['id', 'public_id', 'name', 'project_id'])
             ->keyBy('id');
 
+        // Every entry's link names its project: loaded once, not per entry.
+        foreach ($environments as $environment) {
+            $environment->setRelation('project', $projects->get($environment->project_id));
+        }
+
         $entries = $alerts;
 
         if ($wants('deploy') || $wants('rollback') || $wants('redeploy')) {
@@ -256,6 +261,7 @@ final readonly class TeamActivity
                 continue;
             }
 
+            $head->setRelation('environment', $environment);
             $names = array_values(array_unique(array_map(static fn (Deployment $d): string => $d->serviceInstance->service->name, array_reverse($group))));
             $services = NameList::of($names);
             $statuses = array_map(static fn (Deployment $d): DeploymentStatus => $d->status, $group);

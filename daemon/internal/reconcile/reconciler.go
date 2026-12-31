@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/netip"
 	"slices"
 	"sync"
@@ -61,6 +62,9 @@ type Options struct {
 	// before it goes on without the workloads that need it (default
 	// DefaultPullWait); the pull goes on in the background.
 	PullWait time.Duration
+	// OnCrash is called (on its own goroutine) with the last lines of a
+	// workload that ended without launchroomd stopping it (nil: nothing).
+	OnCrash func(id state.WorkloadID, lines []string)
 	// OnPullDone is called (non-blocking) when a background pull ends: the
 	// workloads waiting for it can be created now. nil = none.
 	OnPullDone func()
@@ -116,6 +120,8 @@ type Reconciler struct {
 	emptied  map[string]state.VolumeDeletionResult
 	// restarts are the waits of the restarts launchroomd does itself, by container id.
 	restarts map[string]restartBook
+	// unanswered are the workloads Docker left without an answer (dockerSlow).
+	unanswered map[state.WorkloadID]slowCall
 	// marks and events: container lifecycle (lifecycle.go, D68).
 	marks  map[state.WorkloadID]mark
 	events eventLog
@@ -126,6 +132,8 @@ type Reconciler struct {
 	// in the background, so one stuck download never holds back the rest
 	// of the desired state (D68); AbandonPulls cancels the unneeded ones.
 	pulls map[state.ImageRef]*bgPull
+	// pullFailed are the images whose last pull failed, until one succeeds.
+	pullFailed map[state.ImageRef]*failedPull
 	// early are pulls of images built here that no desired state asked for
 	// yet (PullEarly).
 	early map[state.ImageRef]*bgPull
@@ -219,8 +227,8 @@ func New(o Options) *Reconciler {
 	}
 	r := &Reconciler{
 		o: o, observed: map[state.WorkloadID]observed{}, book: map[state.WorkloadID]note{}, deletions: map[state.HostName]state.VolumeDeletionResult{},
-		emptying: map[string]bool{}, emptied: map[string]state.VolumeDeletionResult{}, restarts: map[string]restartBook{},
-		marks: map[state.WorkloadID]mark{}, boot: o.Now(), pulls: map[state.ImageRef]*bgPull{}, early: map[state.ImageRef]*bgPull{},
+		emptying: map[string]bool{}, emptied: map[string]state.VolumeDeletionResult{}, restarts: map[string]restartBook{}, unanswered: map[state.WorkloadID]slowCall{},
+		marks: map[state.WorkloadID]mark{}, boot: o.Now(), pulls: map[state.ImageRef]*bgPull{}, early: map[state.ImageRef]*bgPull{}, pullFailed: map[state.ImageRef]*failedPull{},
 		watchers: map[string]*exitWatcher{}, slow: map[string]*besideWork{}, remoteWait: defaultRemoteWait, stopping: map[string]time.Time{}, images: map[state.ImageRef]docker.ImageConfig{},
 	}
 	r.loadMarks()
@@ -529,14 +537,20 @@ func (r *Reconciler) observe(ctx context.Context, d Desired) (Actual, error) {
 	}
 	a.Images = map[state.ImageRef]bool{}
 	for _, w := range d.Workloads {
-		if _, done := a.Images[w.Spec.Image]; done {
-			continue
-		}
-		ok, err := r.o.Docker.ImagePresent(ctx, string(w.Spec.Image))
-		if err != nil {
-			return a, err
-		}
-		a.Images[w.Spec.Image] = ok
+		a.Images[w.Spec.Image] = false
+	}
+	refs := slices.Collect(maps.Keys(a.Images))
+	present, errs := make([]bool, len(refs)), make([]error, len(refs))
+	var wg sync.WaitGroup
+	for i, ref := range refs {
+		wg.Go(func() { present[i], errs[i] = r.o.Docker.ImagePresent(ctx, string(ref)) })
+	}
+	wg.Wait()
+	for i, ref := range refs {
+		a.Images[ref] = present[i]
+	}
+	if err := errors.Join(errs...); err != nil {
+		return a, err
 	}
 	return a, nil
 }
@@ -628,7 +642,7 @@ func (r *Reconciler) apply(ctx context.Context, ns *state.NodeState, p Plan, cre
 				return false
 			}
 			if err := r.createAndStart(ctx, ns, creates[a.Workload], specs[a.Workload], !a.CreateOnly); err != nil {
-				if notIsolated(a, err) || r.storageWaiting(a.Workload, err) || r.remoteWaiting(a, err) {
+				if notIsolated(a, err) || r.storageWaiting(a.Workload, err) || r.remoteWaiting(a, err) || r.dockerSlow(ctx, a, err) {
 					return false
 				}
 				failed(a, err.Error(), docker.StartFailure(err))
@@ -637,16 +651,26 @@ func (r *Reconciler) apply(ctx context.Context, ns *state.NodeState, p Plan, cre
 			}
 			event(a, state.EventCreated, "")
 			r.clearNote(a.Workload)
+			r.answered(a.Workload)
 			if a.Hibernating && r.o.Hibernation != nil {
 				r.o.Hibernation.Created(a.Workload)
 			}
 		case StartContainer:
+			if r.unfinishedCreate(a.Workload) {
+				if _, err := r.removeContainer(ctx, a); err != nil {
+					fail(a, err)
+					return false
+				}
+				r.createRemoved(a.Workload)
+				r.kick() // the next pass creates it completely
+				return false
+			}
 			err := r.storageReady(ctx, ns, specs[a.Workload])
 			if err == nil {
 				err = r.o.Docker.StartContainer(ctx, a.ContainerID)
 			}
 			if err != nil {
-				if notIsolated(a, err) || r.storageWaiting(a.Workload, err) || r.remoteWaiting(a, err) {
+				if notIsolated(a, err) || r.storageWaiting(a.Workload, err) || r.remoteWaiting(a, err) || r.dockerSlow(ctx, a, err) {
 					return false
 				}
 				failed(a, "start: "+err.Error(), docker.StartFailure(err))
@@ -655,6 +679,7 @@ func (r *Reconciler) apply(ctx context.Context, ns *state.NodeState, p Plan, cre
 			}
 			r.restarted(a.ContainerID)
 			r.clearNote(a.Workload)
+			r.answered(a.Workload)
 		case StopContainer:
 			r.markStopping(a.ContainerID)
 			if err := r.o.Docker.StopContainer(ctx, a.ContainerID, a.Grace); err != nil {
@@ -840,6 +865,9 @@ func (r *Reconciler) createAndStart(ctx context.Context, ns *state.NodeState, cc
 		}
 	}
 	id, err := r.o.Networks.CreateContainer(ctx, cc, nets)
+	if errors.Is(err, context.DeadlineExceeded) {
+		return fmt.Errorf("create: %w: %w", errCreateUnfinished, err)
+	}
 	if err != nil {
 		return fmt.Errorf("create: %w", err)
 	}
@@ -921,6 +949,11 @@ func (r *Reconciler) refresh(ctx context.Context, ns *state.NodeState) error {
 	for id := range r.marks {
 		if _, seen := obs[id]; !seen && specs[id] == nil {
 			delete(r.marks, id) // the container is gone and the workload left
+		}
+	}
+	for id := range r.unanswered {
+		if specs[id] == nil {
+			delete(r.unanswered, id)
 		}
 	}
 	r.observed = obs

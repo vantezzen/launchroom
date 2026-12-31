@@ -108,6 +108,19 @@ var startProbeClient = &http.Client{
 // cancelled or times out.
 const runOnceStopGrace = 10 * time.Second
 
+// How long and how often a task whose container hasn't started tries again
+// while Docker doesn't answer.
+const (
+	runOnceBusyFor   = 3 * time.Minute
+	runOnceBusyPause = 2 * time.Second
+)
+
+// dockerBusy is a Docker call that got no answer within its own time limit
+// while the task still has time: a server under full load, not a failure.
+func dockerBusy(ctx context.Context, err error) bool {
+	return ctx.Err() == nil && errors.Is(err, context.DeadlineExceeded)
+}
+
 // RunOnceHandler returns the handler for "run_once" tasks (release and seed
 // commands, docs/03 §7): a one-off container from the deployment image,
 // attached to the environment network, with the sealed env, the argv from the
@@ -147,66 +160,19 @@ func RunOnceHandler(o RunOnceOptions) Handler {
 		defer logs.Close()
 		r := &oneOff{o: o, task: t.ID, logs: logs, mask: secret.NewMasker(secret.MaskValues(env, spec.MaskEnv)...), out: &outputCap{limit: spec.OutputLimit}}
 
-		// A retried attempt may find the container of an earlier one.
-		if err := r.removeLeftovers(ctx); err != nil {
-			return state.TaskResults{}, err
-		}
-		if err := policy.CheckNetworkName(spec.Network.Name); err != nil {
-			return state.TaskResults{}, fmt.Errorf("run_once: %w", err)
-		}
-		// Held until the container is gone (deferred first, so released last).
-		release, err := o.Networks.Hold(ctx, spec.Network)
-		if err != nil {
-			return state.TaskResults{}, fmt.Errorf("run_once: %w", err)
-		}
-		defer release()
-		if err := r.ensureImage(ctx, spec.Image); err != nil {
-			return state.TaskResults{}, err
-		}
-		mounts, vols, err := r.releaseMounts(ctx, spec)
-		if err != nil {
-			return state.TaskResults{}, err
-		}
-		cc, err := docker.BuildContainer(docker.WorkloadInput{
-			ServerID: o.ServerID, Task: t.ID,
-			Spec: state.WorkloadSpec{
-				Service: spec.Service, Environment: spec.Environment, Deployment: spec.Deployment,
-				Image: spec.Image, Command: spec.Command, Args: spec.Args, Env: spec.Env,
-				Resources: spec.Resources, Networks: []state.NetworkAttachment{{Network: spec.Network.ID, Aliases: []state.Slug{}}},
-				Restart: state.RestartNo, Role: state.RoleServing, Mounts: mounts,
-			},
-			Env:      env,
-			Networks: map[state.NetworkID]state.HostName{spec.Network.ID: spec.Network.Name},
-			Volumes:  vols,
-		}, o.Policy)
-		if err != nil {
-			return state.TaskResults{}, fmt.Errorf("run_once container: %w", err)
-		}
-
-		started := time.Now()
-		logs.Line("run", state.StreamSystem, "Starting one-off container") //nolint:contextcheck // logs ship on the shipper's own context
-		id, err := o.Networks.CreateContainer(ctx, cc, []state.NetworkSpec{spec.Network})
-		if err != nil {
-			return state.TaskResults{}, fmt.Errorf("run_once create: %w", err)
-		}
-		defer r.remove(ctx, id)
-		r.initOwners(ctx, mounts, vols)
-		if err := o.Docker.StartContainer(ctx, id); err != nil {
-			return state.TaskResults{}, fmt.Errorf("run_once start: %w", err)
-		}
-		if spec.Probe != nil {
-			exit, outcome, err := r.probe(ctx, id, spec)
-			if err != nil {
-				return state.TaskResults{}, err
+		begin := time.Now()
+		for {
+			res, ran, err := r.run(ctx, spec, env)
+			if ran || !dockerBusy(ctx, err) || time.Since(begin) > runOnceBusyFor {
+				return res, err
 			}
-			return state.TaskResults{RunOnce: &state.RunOnceResult{ExitCode: exit, DurationMs: time.Since(started).Milliseconds(), Probe: outcome, OutputTruncated: r.out.truncated.Load()}}, nil
+			logs.Line("run", state.StreamSystem, "Docker is busy; trying again") //nolint:contextcheck // logs ship on the shipper's own context
+			select {
+			case <-ctx.Done():
+				return res, ctx.Err()
+			case <-time.After(runOnceBusyPause):
+			}
 		}
-		exit, err := r.wait(ctx, id)
-		if err != nil {
-			return state.TaskResults{}, err
-		}
-		logs.Line("run", state.StreamSystem, fmt.Sprintf("Exited with code %d", exit)) //nolint:contextcheck // see above
-		return state.TaskResults{RunOnce: &state.RunOnceResult{ExitCode: exit, DurationMs: time.Since(started).Milliseconds(), OutputTruncated: r.out.truncated.Load()}}, nil
 	}
 }
 
@@ -216,6 +182,72 @@ type oneOff struct {
 	logs *stepShipper
 	mask *secret.Masker
 	out  *outputCap
+}
+
+// run creates the container, runs it and cleans up. ran: it was started, so
+// the command may have done something and must not run again.
+func (r *oneOff) run(ctx context.Context, spec *state.RunOnceSpec, env map[string]secret.Secret) (res state.TaskResults, ran bool, err error) {
+	o := r.o
+	// An earlier attempt may have left its container.
+	if err := r.removeLeftovers(ctx); err != nil {
+		return state.TaskResults{}, false, err
+	}
+	if err := policy.CheckNetworkName(spec.Network.Name); err != nil {
+		return state.TaskResults{}, false, fmt.Errorf("run_once: %w", err)
+	}
+	// Held until the container is gone (deferred first, so released last).
+	release, err := o.Networks.Hold(ctx, spec.Network)
+	if err != nil {
+		return state.TaskResults{}, false, fmt.Errorf("run_once: %w", err)
+	}
+	defer release()
+	if err := r.ensureImage(ctx, spec.Image); err != nil {
+		return state.TaskResults{}, false, err
+	}
+	mounts, vols, err := r.releaseMounts(ctx, spec)
+	if err != nil {
+		return state.TaskResults{}, false, err
+	}
+	cc, err := docker.BuildContainer(docker.WorkloadInput{
+		ServerID: o.ServerID, Task: r.task,
+		Spec: state.WorkloadSpec{
+			Service: spec.Service, Environment: spec.Environment, Deployment: spec.Deployment,
+			Image: spec.Image, Command: spec.Command, Args: spec.Args, Env: spec.Env,
+			Resources: spec.Resources, Networks: []state.NetworkAttachment{{Network: spec.Network.ID, Aliases: []state.Slug{}}},
+			Restart: state.RestartNo, Role: state.RoleServing, Mounts: mounts,
+		},
+		Env:      env,
+		Networks: map[state.NetworkID]state.HostName{spec.Network.ID: spec.Network.Name},
+		Volumes:  vols,
+	}, o.Policy)
+	if err != nil {
+		return state.TaskResults{}, false, fmt.Errorf("run_once container: %w", err)
+	}
+
+	started := time.Now()
+	r.logs.Line("run", state.StreamSystem, "Starting one-off container") //nolint:contextcheck // logs ship on the shipper's own context
+	id, err := o.Networks.CreateContainer(ctx, cc, []state.NetworkSpec{spec.Network})
+	if err != nil {
+		return state.TaskResults{}, false, fmt.Errorf("run_once create: %w", err)
+	}
+	defer r.remove(ctx, id)
+	r.initOwners(ctx, mounts, vols)
+	if err := o.Docker.StartContainer(ctx, id); err != nil {
+		return state.TaskResults{}, true, fmt.Errorf("run_once start: %w", err)
+	}
+	if spec.Probe != nil {
+		exit, outcome, err := r.probe(ctx, id, spec)
+		if err != nil {
+			return state.TaskResults{}, true, err
+		}
+		return state.TaskResults{RunOnce: &state.RunOnceResult{ExitCode: exit, DurationMs: time.Since(started).Milliseconds(), Probe: outcome, OutputTruncated: r.out.truncated.Load()}}, true, nil
+	}
+	exit, err := r.wait(ctx, id)
+	if err != nil {
+		return state.TaskResults{}, true, err
+	}
+	r.logs.Line("run", state.StreamSystem, fmt.Sprintf("Exited with code %d", exit)) //nolint:contextcheck // see above
+	return state.TaskResults{RunOnce: &state.RunOnceResult{ExitCode: exit, DurationMs: time.Since(started).Milliseconds(), OutputTruncated: r.out.truncated.Load()}}, true, nil
 }
 
 // outputCap bounds the container output a run_once ships (spec.outputLimit,
@@ -325,7 +357,7 @@ func (r *oneOff) probe(ctx context.Context, id string, spec *state.RunOnceSpec) 
 		}
 		c, err := r.o.Docker.InspectContainer(ctx, id)
 		if err != nil {
-			if ctx.Err() != nil {
+			if ctx.Err() != nil || dockerBusy(ctx, err) {
 				continue
 			}
 			finish()
@@ -413,6 +445,7 @@ func (r *oneOff) wait(ctx context.Context, id string) (int, error) {
 	tick := time.NewTicker(r.o.PollEvery)
 	defer tick.Stop()
 	for {
+		// A slow answer never ends a command that runs (dockerBusy).
 		select {
 		case <-ctx.Done():
 			sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), runOnceStopGrace+15*time.Second)
@@ -425,7 +458,7 @@ func (r *oneOff) wait(ctx context.Context, id string) (int, error) {
 		}
 		c, err := r.o.Docker.InspectContainer(ctx, id)
 		if err != nil {
-			if ctx.Err() != nil {
+			if ctx.Err() != nil || dockerBusy(ctx, err) {
 				continue
 			}
 			return 0, fmt.Errorf("run_once: inspect: %w", err)

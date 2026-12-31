@@ -14,6 +14,8 @@ final class MemoryUsageData extends Data
         public int $availableMb,
         /** Free swap; 0 without swap or from a server that doesn't report it yet. */
         public int $swapFreeMb = 0,
+        /** When it was read (with every report); null from a server that reports only the snapshot's time. */
+        public ?string $measuredAt = null,
     ) {}
 
     /**

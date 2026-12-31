@@ -7,7 +7,9 @@ use App\Actions\Backups\RunBackupTick;
 use App\Actions\Backups\StartServiceBackup;
 use App\Actions\Deployments\DeployEnvironment;
 use App\Actions\Deployments\RedeployService;
+use App\Actions\Deployments\SweepDeployments;
 use App\Data\Audit\AuditActor;
+use App\Data\Servers\HostFactsData;
 use App\Enums\AuditAction;
 use App\Enums\Backups\BackupReason;
 use App\Enums\Backups\BackupSubject;
@@ -15,6 +17,7 @@ use App\Enums\Backups\RestoreMode;
 use App\Enums\Backups\RestoreRunStatus;
 use App\Enums\Backups\WalArchiveState;
 use App\Enums\DaemonTaskType;
+use App\Enums\DeploymentFailureClass;
 use App\Enums\DeploymentStatus;
 use App\Enums\Mesh\MeshCredentialPurpose;
 use App\Enums\Mesh\MeshMode;
@@ -37,6 +40,7 @@ use App\Models\ServiceInstance;
 use App\Models\Storage\VolumeCopy;
 use App\Models\Volume;
 use App\Queries\ServerReplacementPlan;
+use App\Services\Backups\DataToRestore;
 use App\Services\Mesh\MeshSecrets;
 use Tests\Support\Backups;
 use Tests\Support\FakeDaemon;
@@ -402,4 +406,31 @@ test('no base backup is taken of the empty database while its data is still to b
     resolve(AdvancePointInTime::class)->handle();
 
     expect($archive->refresh()->last_base_run_at->lt(now()->subDay()))->toBeTrue();
+});
+
+test('a database whose data isn’t back yet starts on whichever server has room', function (): void {
+    $this->actingAs($this->owner)
+        ->post(route('servers.replace.store', $this->old), ['replacement' => $this->new->public_id, 'restore' => [$this->postgres->public_id]])
+        ->assertRedirect();
+    expect(Volume::query()->where('service_instance_id', $this->postgres->id)->sole()->server_id)->toBe($this->new->id);
+
+    // The replacement is too small, and a second server joins.
+    $this->new->refresh()->forceFill(['facts' => new HostFactsData('host', 'linux', 'arm64', 4, 256), 'host_status' => null])->save();
+    [$third] = Projects::server($this->team, [ServerRole::Runtime], ip: '203.0.113.9');
+    Projects::report($third);
+    Deployment::query()->where('service_instance_id', $this->postgres->id)->latest('id')->firstOrFail()->fail(DeploymentFailureClass::RuntimeError, 'It ran out of memory.');
+    Placement::query()->where('service_instance_id', $this->postgres->id)->delete();
+    resolve(RedeployService::class)->handle($this->postgres->refresh(), null, null, AuditActor::system());
+    resolve(SweepDeployments::class)->handle();
+
+    expect(Volume::query()->where('service_instance_id', $this->postgres->id)->sole()->server_id)->toBe($third->id)
+        ->and(Placement::query()->where('service_instance_id', $this->postgres->id)->latest('id')->first()?->server_id)->toBe($third->id);
+
+    // Its data goes where it runs; from then on it stays there.
+    Projects::report($third);
+    Projects::report($third);
+    resolve(RunBackupTick::class)->handle();
+    expect(RestoreRun::query()->sole()->status)->toBe(RestoreRunStatus::Restoring)
+        ->and(VolumeServices::lease($third, DaemonTaskType::Restore)->server_id)->toBe($third->id)
+        ->and(DataToRestore::mayStartAnywhere($this->postgres))->toBeFalse();
 });

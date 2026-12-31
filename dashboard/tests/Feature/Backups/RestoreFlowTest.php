@@ -117,9 +117,9 @@ test('restore as a new service adds the copy to this environment only, deploys i
     resolve(RunBackupTick::class)->handle();
     expect($restore->refresh()->status)->toBe(RestoreRunStatus::WaitingForTarget);
 
+    // The report that says it runs starts the restore, not the next tick.
     Projects::report($server);
     Projects::report($server);
-    resolve(RunBackupTick::class)->handle();
 
     expect($restore->refresh()->status)->toBe(RestoreRunStatus::Restoring);
     $task = leaseOneOf($server, DaemonTaskType::Restore);
@@ -156,8 +156,8 @@ test('restore into this service needs the typed name and waits for a safety snap
     expect($restore->refresh()->status)->toBe(RestoreRunStatus::WaitingForSafetyBackup);
 
     finishTask($server, leaseOneOf($server, DaemonTaskType::Backup), 'succeeded', ['backup' => ['snapshotId' => str_repeat('d', 64), 'sizeBytes' => 4096, 'durationMs' => 5]]);
-    resolve(RunBackupTick::class)->handle();
 
+    // The finished snapshot starts the restore, not the next tick.
     expect($restore->refresh()->status)->toBe(RestoreRunStatus::Restoring);
     $spec = json_decode(json_encode(leaseOneOf($server, DaemonTaskType::Restore)->spec, JSON_THROW_ON_ERROR), true);
     expect($spec['mode'])->toBe('in_place')->and($spec['snapshot'])->toBe($snapshot);

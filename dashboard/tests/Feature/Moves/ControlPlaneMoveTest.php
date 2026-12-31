@@ -34,6 +34,7 @@ use App\Services\Backups\ControlPlaneKeyBundle;
 use App\Services\Crypto\Signer;
 use App\Services\Moves\HandoverStore;
 use App\Services\Moves\MoveToken;
+use App\Services\NodeStates\DashboardRoute;
 use App\Support\Crypto\PublicKeyFormat;
 use App\Support\PublicId;
 use Illuminate\Http\Client\Request as ClientRequest;
@@ -289,10 +290,14 @@ test('the hand-over freezes this dashboard, seals the final dump to the new mach
         ->and(hash('sha256', (string) $sealed))->toBe($manifest['keys']['sha256']);
 
     // The new dashboard runs: this one points there for good.
+    config(['app.url' => 'https://1-2-3-4.sslip.io', 'launchroom.control_plane.dashboard_upstream' => '127.0.0.1:8000']);
     receiver($this, 'POST', "/move/v1/{$move->public_id}/complete", $secret, ['url' => 'https://dash.example.com'])->assertOk()->assertJsonPath('status', 'handed_over');
-    // The old machine's own server is retired here too: its launchroomd stops serving.
+    // The old machine's own server is retired here too: its edge only serves
+    // the page that says where launchroom went.
     expect($this->source->refresh()->status)->toBe(ServerStatus::Revoked)
-        ->and(Projects::nodeState($this->source)['routes'] ?? [])->toBe([])
+        ->and(array_column(Projects::nodeState($this->source)['routes'], 'id'))->toBe([DashboardRoute::ID])
+        ->and(Projects::nodeState($this->source)['system']['caddy']['enabled'])->toBeTrue()
+        ->and(Projects::nodeState($this->source)['workloads'] ?? [])->toBe([])
         ->and(InstanceSettings::current()->moved_to)->toBe('https://dash.example.com')
         ->and(AuditEvent::query()->where('action', AuditAction::ControlPlaneHandedOver->value)->exists())->toBeTrue()
         ->and($dumps->restored)->toBe('');
@@ -753,7 +758,10 @@ test('the old dashboard keeps the DNS switch for its last page, which signed-in 
     FakeDns::set('*.apps.example.com', ['203.0.113.9']);
 
     // Visitors see where launchroom went, with the way to the owners' page.
-    $this->get('/')->assertInertia(fn ($page) => $page->component('moved')->where('movedTo', 'https://dash.example.com')->where('summaryHref', '/settings/move'));
+    $this->get('/')->assertInertia(fn ($page) => $page->component('moved')->where('movedTo', 'https://dash.example.com')->where('summaryHref', '/settings/move')
+        // Same address, DNS not switched yet: opening it leads back here.
+        ->where('waitsForDns', true));
+    $this->get('http://127.0.0.1/')->assertInertia(fn ($page) => $page->component('moved')->where('waitsForDns', false));
     $this->actingAs($this->owner)->get(route('servers.index'))->assertInertia(fn ($page) => $page->component('moved'));
 
     // Owners still reach Settings → Move launchroom: the move as handed over, and the records to change.

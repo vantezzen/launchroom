@@ -19,7 +19,7 @@ use App\Support\ServerPlatform;
  * - server: the sticky server (built the service last: BuildKit mount caches
  *   are local) when it is online, of the platform and has a free slot; else
  *   the least-loaded build server of the platform with a free slot (running /
- *   slots, then running, then lower id); when every one is busy, the sticky
+ *   slots, then running, then more cores (D194), then lower id); when every one is busy, the sticky
  *   server if it can build the platform, else nobody: the task stays in the
  *   pool and the first server with a free slot leases it. Builders that
  *   build the platform natively come first: emulated builders are only
@@ -103,7 +103,7 @@ final class BuildRouter
             return $sticky?->id;
         }
 
-        usort($free, static fn (BuildCandidate $a, BuildCandidate $b): int => [$a->load(), $a->running, $a->id] <=> [$b->load(), $b->running, $b->id]);
+        usort($free, static fn (BuildCandidate $a, BuildCandidate $b): int => [$a->load(), $a->running, $b->cpus, $a->id] <=> [$b->load(), $b->running, $a->cpus, $b->id]);
 
         return $free[0]->id;
     }

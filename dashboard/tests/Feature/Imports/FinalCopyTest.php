@@ -156,6 +156,6 @@ test('while copy latest data holds the apps, their domains that point here show 
     fcFeatures($server, DaemonFeature::FinalCopy);
     ImportRuns::succeed($server, ImportRuns::lease($server), ['mode' => 'import', 'tables' => 12, 'sizeBytes' => 9_900_000]);
     resolve(RenderNodeState::class)->handle($server->refresh());
-    expect(LatestCopyHolds::instanceIds())->toBe([])
+    expect(LatestCopyHolds::active())->toBe([])
         ->and($routeOf('shop.example.com')['maintenance'] ?? false)->toBeFalse();
 });

@@ -98,6 +98,7 @@ function reportCertificates(Server $server, array $certificates, ?array $storage
 test('every edge routes the team’s services; replicas elsewhere need a mesh-published port', function (): void {
     Log::spy();
     $team = Team::factory()->create();
+    InstanceSettings::current()->forceFill(['apps_domain' => 'apps.example.com'])->save();
     [$runtime] = Projects::server($team);
     [$edge] = Projects::server($team, [ServerRole::Edge], ip: '203.0.113.8');
     $project = Projects::create($team, 'shop');
@@ -135,8 +136,34 @@ test('every edge routes the team’s services; replicas elsewhere need a mesh-pu
     expect(renderFor($edge)['routes'])->toBe([]);
 });
 
+test('a generated sslip.io address is routed only by the edge it names, until that one is gone', function (): void {
+    $team = Team::factory()->create();
+    [$runtime] = Projects::server($team);
+    [$edge] = Projects::server($team, [ServerRole::Edge], ip: '203.0.113.8');
+    $project = Projects::create($team, 'shop');
+    Projects::image($project, 'web');
+    deployIngress($project->production()->sole());
+    Projects::report($runtime);
+    Projects::report($runtime);
+    $runtime->forceFill(['mesh_ip' => '100.64.0.7'])->save();
+    Placement::query()->where('server_id', $runtime->id)->sole()->forceFill(['mesh_port' => 31001])->save();
+
+    expect(renderFor($runtime)['routes'])->toHaveCount(2)
+        ->and(renderFor($runtime)['routes'][0]['hosts'][0])->toEndWith('.203-0-113-7.sslip.io')
+        ->and(renderFor($edge)['routes'])->toBe([]);
+
+    // Both behind one address: DNS may send it to either.
+    $edge->forceFill(['public_ipv4' => '203.0.113.7'])->save();
+    expect(renderFor($edge)['routes'])->toHaveCount(2);
+
+    $edge->forceFill(['public_ipv4' => '203.0.113.8'])->save();
+    $runtime->forceFill(['roles' => [ServerRole::Runtime]])->save();
+    expect(renderFor($edge)['routes'])->toHaveCount(2);
+});
+
 test('edges prefer their own replicas when every edge runs one', function (): void {
     $team = Team::factory()->create();
+    InstanceSettings::current()->forceFill(['apps_domain' => 'apps.example.com'])->save();
     [$one] = Projects::server($team);
     [$two] = Projects::server($team, [ServerRole::Edge, ServerRole::Runtime], ip: '203.0.113.8');
     $project = Projects::create($team, 'shop');

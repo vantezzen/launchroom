@@ -154,6 +154,29 @@ func TestEnginePullFailsWithoutProgress(t *testing.T) {
 	}
 }
 
+// Layers that are here already are unpacked without a message: the pull says
+// so and outlives the idle timeout.
+func TestEnginePullUnpacksInSilence(t *testing.T) {
+	d := &pullDaemon{msgs: []string{
+		`{"status":"Pulling from apps/svc_x","id":"sha256:1111"}`,
+		`{"status":"Digest: sha256:1111"}`,
+	}, pauseAt: 1, pause: 600 * time.Millisecond}
+	e := pullEngine(t, d, EngineOptions{PullIdleTimeout: 300 * time.Millisecond, PullQuiet: 50 * time.Millisecond, Warm: func(context.Context, string) (map[string]int64, error) {
+		return map[string]int64{layerA: 400, layerB: 600}, nil
+	}})
+	var mu sync.Mutex
+	var got []PullProgress
+	ctx := WithPullProgress(t.Context(), func(p PullProgress) { mu.Lock(); got = append(got, p); mu.Unlock() })
+	if err := e.PullImage(ctx, pullRef); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(got) == 0 || got[len(got)-1] != (PullProgress{PullExtracting, 1000, 1000}) {
+		t.Fatalf("progress %+v", got)
+	}
+}
+
 // A warm-up of an image launchroom built that hangs means this server
 // doesn't reach the registry: the pull fails at the warm-up's bound with a
 // clear message instead of waiting for the overall pull timeout (D68).

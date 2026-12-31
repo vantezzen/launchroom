@@ -36,8 +36,11 @@ func (rt *daemonRuntime) runtimeLoop(ctx context.Context) {
 	}
 	logged := false
 	for {
+		wait := edgePortsInterval
 		f, err := ops.Runtime(ctx)
-		if err == nil {
+		if err != nil {
+			wait = time.Second // Docker is starting
+		} else {
 			var ports []guardapi.EdgePort
 			var perr string
 			if f.Rootless && f.Guard && f.EdgePorts {
@@ -67,7 +70,7 @@ func (rt *daemonRuntime) runtimeLoop(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(edgePortsInterval):
+		case <-time.After(wait):
 		}
 	}
 }

@@ -347,13 +347,16 @@ final readonly class BuildTasks
     }
 
     /**
-     * The server that built the instance last: BuildKit mount caches are local.
+     * The server that built the instance last: BuildKit mount caches are
+     * local. A build that failed leaves few of them (none when it stopped at
+     * the clone), so it only counts while no other one has succeeded (D194).
      */
     private function sticky(int $instanceId): ?int
     {
         $server = Deployment::query()
             ->where('service_instance_id', $instanceId)
             ->whereNotNull('build_server_id')
+            ->orderByRaw('image is null')
             ->latest('id')
             ->value('build_server_id');
 

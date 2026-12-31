@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 use App\Actions\Servers\RenderNodeState;
 use App\Enums\ServerRole;
+use App\Enums\ServerStatus;
 use App\Models\Server;
 use App\Services\Crypto\Signer;
+use App\Services\Moves\InstanceFreeze;
 use Tests\Support\FakeDaemon;
 use Tests\Support\ProtocolSchemas;
 use Tests\Support\ResponseSignature;
@@ -80,4 +82,19 @@ test('have must be a non-negative integer', function (): void {
     $server = onlineServer($seed);
 
     new FakeDaemon($seed)->as($server->public_id)->send($this, 'GET', '/daemon/v1/state?have=-1')->assertUnprocessable();
+});
+
+test('a dashboard that moved to another server gives other servers no orders', function (): void {
+    $seed = random_bytes(32);
+    $server = onlineServer($seed);
+    InstanceFreeze::freeze('moving');
+    $daemon = new FakeDaemon($seed)->as($server->public_id);
+    $daemon->send($this, 'GET', '/daemon/v1/state?have=0')->assertOk();
+
+    InstanceFreeze::moved('https://dash.example.com');
+    $daemon->send($this, 'GET', '/daemon/v1/state?have=0')->assertStatus(503);
+
+    // Its own launchroomd still fetches the last state.
+    $server->forceFill(['status' => ServerStatus::Revoked, 'revoked_at' => now(), 'replaced_at' => now()])->save();
+    $daemon->send($this, 'GET', '/daemon/v1/state?have=0')->assertOk();
 });

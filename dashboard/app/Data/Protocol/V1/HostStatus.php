@@ -102,6 +102,7 @@ final class HostStatus extends Data
             'health.memory.totalMb' => $size,
             'health.memory.availableMb' => $size,
             'health.memory.swapFreeMb' => $size,
+            'health.memory.measuredAt' => ['sometimes', 'nullable', ...$time],
             'health.load' => ['nullable', 'array'],
             'health.load.load1' => ['sometimes', 'numeric', 'min:0', 'max:1000000'],
             'health.load.load5' => ['sometimes', 'numeric', 'min:0', 'max:1000000'],

@@ -367,7 +367,8 @@ func (e *Engine) Restore(ctx context.Context, spec *state.RestoreSpec, creds Cre
 	if err != nil {
 		return nil, err
 	}
-	isNative := native(spec.Target.Engine)
+	isRedis := spec.Target.Engine == state.EngineRedis || spec.Target.Engine == state.EngineValkey
+	isNative := native(spec.Target.Engine) || isRedis
 	var cmd command
 	if !isNative {
 		if cmd, err = en.restore(env); err != nil {
@@ -404,11 +405,23 @@ func (e *Engine) Restore(ctx context.Context, spec *state.RestoreSpec, creds Cre
 		return nil, fmt.Errorf("backup: snapshot %s does not hold a %s dump (%s)", spec.Snapshot, spec.Target.Engine, want)
 	}
 	logf("Restoring snapshot %s into %s", short(snaps[0].ID), spec.Target.Engine)
+	if spec.Target.Engine == state.EnginePostgres && spec.Mode == state.RestoreInPlace {
+		size, err := e.replacePostgres(ctx, r, snaps[0].ID, en.file, id, env, tr, snaps[0].size())
+		if err != nil {
+			return nil, err
+		}
+		logf("Restored %s", humanBytes(size))
+		tr.finish(size)
+		return &state.RestoreResult{SizeBytes: size, DurationMs: e.o.Now().Sub(start).Milliseconds()}, nil
+	}
 	if isNative {
 		tr.phase(PhaseRestoring, nil, snaps[0].size())
 		restore := e.restoreClickhouse
 		if spec.Target.Engine == state.EngineMeilisearch {
 			restore = e.restoreMeili(spec.Target.Workload, logf)
+		}
+		if isRedis {
+			restore = e.restoreRedis(spec.Target, en.file)
 		}
 		size, err := restore(ctx, r, snaps[0].ID, id, env)
 		if err != nil {
@@ -435,7 +448,16 @@ func (e *Engine) Restore(ctx context.Context, spec *state.RestoreSpec, creds Cre
 		}
 		dumpDone <- err
 	}()
-	res, execErr := e.o.Docker.ExecStream(ctx, id, docker.ExecOptions{Argv: cmd.argv, Env: cmd.env, Stdin: cmd.input(pr)})
+	var dump io.Reader = pr
+	if spec.Mode == state.RestoreInPlace {
+		if dump, err = replacing(spec.Target.Engine, pr); err != nil {
+			if dumpErr := <-dumpDone; dumpErr != nil {
+				return nil, dumpErr
+			}
+			return nil, errors.New("backup: the backup is empty")
+		}
+	}
+	res, execErr := e.o.Docker.ExecStream(ctx, id, docker.ExecOptions{Argv: cmd.argv, Env: cmd.env, Stdin: cmd.input(dump)})
 	_ = pr.CloseWithError(errors.New("restore stopped reading"))
 	if execErr != nil || res.ExitCode != 0 {
 		cancel()
@@ -446,6 +468,8 @@ func (e *Engine) Restore(ctx context.Context, spec *state.RestoreSpec, creds Cre
 		return nil, dumpErr
 	case execErr != nil:
 		return nil, fmt.Errorf("backup: running %s: %w", cmd.argv[0], execErr)
+	case res.ExitCode == exitKilled:
+		return nil, errDatabaseKilled
 	case res.ExitCode != 0:
 		return nil, fmt.Errorf("backup: %s exited with code %d: %s", cmd.argv[0], res.ExitCode, cmd.masked(res.Stderr))
 	case dumpErr != nil:
@@ -456,6 +480,11 @@ func (e *Engine) Restore(ctx context.Context, spec *state.RestoreSpec, creds Cre
 	tr.finish(size)
 	return &state.RestoreResult{SizeBytes: size, DurationMs: e.o.Now().Sub(start).Milliseconds()}, nil
 }
+
+// exitKilled is SIGKILL's exit code: the client ends with its container.
+const exitKilled = 137
+
+var errDatabaseKilled = errors.New("the database was stopped during the restore, most likely because it reached its memory limit. Raise the limit in the service's settings, then restore again")
 
 // size is the snapshot's recorded size (0: unknown, restic < 0.17).
 func (s resticSnapshot) size() int64 {

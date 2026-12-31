@@ -254,6 +254,32 @@ func TestDrainsRemovedUpstreamsAndListeners(t *testing.T) {
 	}
 }
 
+// Leaving a network: its connections end at once, others are untouched.
+func TestClosesConnectionsOfANetworkItLeaves(t *testing.T) {
+	a := startEcho(t, "a")
+	s := newServer(t)
+	left, kept := freeAddr(t), freeAddr(t)
+	stays := Listener{Listen: kept, Clients: "127.0.0.0/16", Upstreams: []string{a.addr()}}
+	if err := s.Apply(Config{Listeners: []Listener{{Listen: left, Clients: "127.0.0.0/8", Upstreams: []string{a.addr()}}, stays}}); err != nil {
+		t.Fatal(err)
+	}
+	gone, other := dial(t, left), dial(t, kept)
+	for _, c := range []*client{gone, other} {
+		if got, err := c.ask("1"); err != nil || got != "a:1" {
+			t.Fatalf("%q %v", got, err)
+		}
+	}
+	if err := s.Apply(Config{Listeners: []Listener{stays}, Close: []string{"127.0.0.0/8"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := gone.ask("2"); err == nil {
+		t.Fatal("the connection on the network it leaves is still open")
+	}
+	if got, err := other.ask("2"); err != nil || got != "a:2" {
+		t.Fatalf("a connection on another network broke: %q %v", got, err)
+	}
+}
+
 func TestListenRetriedOnNextApply(t *testing.T) {
 	a := startEcho(t, "a")
 	s := newServer(t)

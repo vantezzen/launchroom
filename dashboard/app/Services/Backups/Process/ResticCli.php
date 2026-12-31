@@ -230,7 +230,7 @@ final readonly class ResticCli
 
     /**
      * @param  list<string>  $tags
-     * @return list<array{id: string, time: string, tags: list<string>, paths: list<string>}>
+     * @return list<array{id: string, time: string, tags: list<string>, paths: list<string>, sizeBytes: int|null}> newest first
      *
      * @throws ProcessFailed
      */
@@ -262,11 +262,13 @@ final readonly class ResticCli
                 continue;
             }
 
+            $size = is_array($snapshot['summary'] ?? null) ? $snapshot['summary']['total_bytes_processed'] ?? null : null;
             $snapshots[] = [
                 'id' => $snapshot['id'],
                 'time' => $snapshot['time'],
                 'tags' => array_values(array_filter(is_array($snapshot['tags'] ?? null) ? $snapshot['tags'] : [], is_string(...))),
                 'paths' => array_values(array_filter(is_array($snapshot['paths'] ?? null) ? $snapshot['paths'] : [], is_string(...))),
+                'sizeBytes' => is_int($size) ? $size : null,
             ];
         }
 

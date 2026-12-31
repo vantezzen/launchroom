@@ -1872,9 +1872,7 @@ runId: string,
 status: App.Enums.Imports.ImportRunStatus,
 notice: string | null,
 };
-export type LogsAppendedData = {
-deploymentId: string,
-};
+export type LogsAppendedData = object;
 export type SecurityChangedData = {
 teamId: string,
 };
@@ -9834,6 +9832,7 @@ export type MemoryUsageData = {
 totalMb: number,
 availableMb: number,
 swapFreeMb: number,
+measuredAt: string | null,
 };
 export type NetworkCountData = {
 total: number,

@@ -452,6 +452,9 @@ func TestVerifyRedisMySQLAndVolume(t *testing.T) {
 			t.Fatal("redis SET failed")
 		}
 	}
+	if out, code := p.exec(ctx, t, rid, []string{"redis-cli", "FUNCTION", "LOAD", "#!lua name=lib\nredis.register_function('answer', function() return 42 end)"}, "REDISCLI_AUTH=redis-pw-123456"); code != 0 {
+		t.Fatalf("FUNCTION LOAD: %s", out)
+	}
 	rb, err := p.eng.Backup(ctx, &state.BackupSpec{Kind: state.BackupDatabase, Target: state.BackupTarget{Engine: state.EngineRedis, Workload: rwl},
 		Destination: p.dest, Tags: []state.BackupTag{"kind:database"}}, p.creds, p.logf)
 	if err != nil {
@@ -464,6 +467,24 @@ func TestVerifyRedisMySQLAndVolume(t *testing.T) {
 	}
 	if !rres.Passed || rres.Rows != 3 {
 		t.Fatalf("redis verification %+v", rres)
+	}
+	// Restoring replaces what is there (D194).
+	redis := func(args ...string) string {
+		out, code := p.exec(ctx, t, rid, append([]string{"redis-cli"}, args...), "REDISCLI_AUTH=redis-pw-123456")
+		if code != 0 {
+			t.Fatalf("redis-cli %v: %s", args, out)
+		}
+		return strings.TrimSpace(out)
+	}
+	redis("SET", "a", "changed")
+	redis("SET", "later", "1")
+	redis("FUNCTION", "FLUSH")
+	if _, err := p.eng.Restore(ctx, &state.RestoreSpec{Kind: state.BackupDatabase, Snapshot: rb.SnapshotID, Destination: p.dest,
+		Target: state.BackupTarget{Engine: state.EngineRedis, Workload: rwl}, Mode: state.RestoreInPlace}, p.creds, p.logf); err != nil {
+		t.Fatal(err)
+	}
+	if got := redis("GET", "a") + redis("DBSIZE") + redis("FCALL", "answer", "0"); got != "1342" {
+		t.Fatalf("after the restore: %q", got)
 	}
 
 	if err := p.engine.PullImage(ctx, mysqlImage); err != nil {

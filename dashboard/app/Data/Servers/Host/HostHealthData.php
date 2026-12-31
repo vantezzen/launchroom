@@ -42,6 +42,12 @@ final class HostHealthData extends Data
         $memory = $ints($health['memory'] ?? null, ['totalMb', 'availableMb']);
         // Left out without swap, and by servers older than D189.
         $memory = $memory === null ? null : [...$memory, ...$ints($health['memory'] ?? null, ['swapFreeMb']) ?? []];
+        $measuredAt = is_array($health['memory'] ?? null) ? ($health['memory']['measuredAt'] ?? null) : null;
+
+        if ($memory !== null && is_string($measuredAt)) {
+            $memory['measuredAt'] = $measuredAt;
+        }
+
         $load = self::group($health['load'] ?? null, ['load1', 'load5', 'load15'], static fn (mixed $v): ?float => is_int($v) || is_float($v) ? (float) $v : null);
 
         return new self(

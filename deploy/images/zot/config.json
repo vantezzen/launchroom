@@ -3,6 +3,7 @@
   "storage": {
     "rootDirectory": "/var/lib/registry",
     "dedupe": true,
+    "commit": true,
     "gc": true,
     "gcDelay": "1h",
     "gcInterval": "6h",

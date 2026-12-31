@@ -23,6 +23,12 @@ To change this, set `LR_WATCHDOG` in the `.env` of the main server's launchroom 
 
 The restarts only work while the control plane's Docker Compose project is named `launchroom`, as the installer sets it up.
 
+### After a power failure or restart
+
+Everything starts again in order, with no action needed. Your apps come back first and don't wait for the dashboard. On a server with one core this takes a few minutes, during which the dashboard can be slow to answer.
+
+Databases recover by themselves. PostgreSQL and MySQL keep every confirmed write. Redis, Valkey and MongoDB can lose the last second.
+
 ## Get a message when the dashboard is down
 
 Alerts are sent by the dashboard, so they stop when it does. One notification channel can also be sent by your servers:

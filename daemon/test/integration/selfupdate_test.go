@@ -28,6 +28,7 @@ import (
 	"github.com/moby/moby/api/types/mount"
 	"github.com/moby/moby/client"
 
+	"github.com/vantezzen/launchroom/daemon/internal/names"
 	"github.com/vantezzen/launchroom/daemon/internal/state"
 	"github.com/vantezzen/launchroom/daemon/internal/tasks"
 	"github.com/vantezzen/launchroom/daemon/internal/update"
@@ -186,6 +187,86 @@ func TestSelfUpdateSwapAndRollback(t *testing.T) {
 	if _, err := e.handler(self, "1.1.0")(ctx, updateTask("tsk_01J9Z8X7W6V5T4S3R2Q1P0AAA4", "1.2.0", e.images["1.2.0"])); err == nil || !strings.Contains(err.Error(), "rolled back") {
 		t.Fatalf("re-leased attempt: %v", err)
 	}
+}
+
+// TestSelfUpdateInterrupted stops the supervisor at two points, as a power
+// cut does, and expects the next start to finish what it began: the update
+// itself, and a rollback.
+func TestSelfUpdateInterrupted(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
+	defer cancel()
+	e := setupUpdate(t)
+	for _, v := range []struct {
+		version string
+		broken  bool
+	}{{"1.0.0", false}, {"1.1.0", false}, {"1.2.0", true}} {
+		e.buildFake(ctx, t, v.version, v.broken)
+		e.publish(t, v.version, e.signer)
+	}
+	e.install(ctx, t, "1.0.0")
+	e.waitRunning(t, "1.0.0")
+
+	env := func() string {
+		b, _ := os.ReadFile(filepath.Join(e.project, ".env"))
+		return string(b)
+	}
+
+	// While the installer runs: the new image is pinned, launchroomd not swapped yet.
+	id := state.TaskID("tsk_01J9Z8X7W6V5T4S3R2Q1P0AAB1")
+	cut := e.interrupt(ctx, id, func() bool { return strings.Contains(env(), e.images["1.1.0"]) })
+	res, err := e.handler(e.self(ctx, t), "1.0.0")(ctx, updateTask(string(id), "1.1.0", e.images["1.1.0"]))
+	if cerr := <-cut; cerr != nil {
+		t.Fatalf("interrupting the update: %v", cerr)
+	}
+	if err != nil || res.SelfUpdate == nil || res.SelfUpdate.RolledBack {
+		t.Fatalf("interrupted update: %v %+v", err, res.SelfUpdate)
+	}
+	self := e.self(ctx, t)
+	if self.Image != e.imageIDs["1.1.0"] {
+		t.Fatalf("launchroomd runs %s, want 1.1.0", self.Image)
+	}
+	e.assertNoUpdaters(ctx, t)
+
+	// While it rolls back: the backup must still be 1.1.0's files, not 1.2.0's.
+	before := e.readFile(t, ".env")
+	id = "tsk_01J9Z8X7W6V5T4S3R2Q1P0AAB2"
+	cut = e.interrupt(ctx, id, func() bool { return e.rollingBack("guard/update", id) })
+	res, err = e.handler(self, "1.1.0")(ctx, updateTask(string(id), "1.2.0", e.images["1.2.0"]))
+	if cerr := <-cut; cerr != nil {
+		t.Fatalf("interrupting the rollback: %v", cerr)
+	}
+	if err == nil || !strings.Contains(err.Error(), "rolled back to 1.1.0") || res.SelfUpdate == nil || !res.SelfUpdate.RolledBack {
+		t.Fatalf("interrupted rollback: %v %+v", err, res.SelfUpdate)
+	}
+	e.waitRunning(t, "1.1.0")
+	if after := e.readFile(t, ".env"); after != before {
+		t.Fatalf(".env not restored:\n%s\nwant\n%s", after, before)
+	}
+	e.assertNoUpdaters(ctx, t)
+}
+
+// interrupt restarts the supervisor of an update once when() holds.
+func (e *updEnv) interrupt(ctx context.Context, id state.TaskID, when func() bool) <-chan error {
+	done := make(chan error, 1)
+	go func() {
+		for !when() {
+			select {
+			case <-ctx.Done():
+				done <- ctx.Err()
+				return
+			case <-time.After(20 * time.Millisecond):
+			}
+		}
+		now := 0
+		_, err := e.api.ContainerRestart(ctx, names.Updater(id), client.ContainerRestartOptions{Timeout: &now})
+		done <- err
+	}()
+	return done
+}
+
+func (e *updEnv) rollingBack(tasks string, id state.TaskID) bool {
+	b, _ := os.ReadFile(filepath.Join(e.project, tasks, string(id), "progress.json"))
+	return bytes.Contains(b, []byte(`"rollbackAt"`))
 }
 
 func setupUpdate(t *testing.T) *updEnv {

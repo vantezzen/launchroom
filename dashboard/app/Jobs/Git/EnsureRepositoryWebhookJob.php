@@ -34,7 +34,7 @@ final class EnsureRepositoryWebhookJob implements ShouldQueue
     {
         $repository = GitRepository::query()->with('gitConnection')->where('team_id', $this->teamId)->where('id', $this->repositoryId)->first();
 
-        if ($repository instanceof GitRepository && $repository->hook_id === null) {
+        if ($repository instanceof GitRepository) {
             $ensure->handle($repository);
         }
     }

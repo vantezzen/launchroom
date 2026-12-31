@@ -477,3 +477,43 @@ func TestWatchReportsHealthyWorker(t *testing.T) {
 		t.Fatal("reported twice")
 	}
 }
+
+// An image that is gone from the registry isn't asked for in every pass (D194).
+func TestAFailedPullWaitsBeforeTheNextTry(t *testing.T) {
+	h := newHarness(t)
+	now := time.Now()
+	h.r.o.Now = func() time.Time { return now }
+	w := h.workload(t, wlA, nil)
+	w.Image = "127.0.0.1:5000/apps/gone@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+	h.d.PullErr[string(w.Image)] = errors.New("not found")
+	n := 0
+	pulls := func() int {
+		for _, c := range h.d.Calls() {
+			if c == "pull "+string(w.Image) {
+				n++
+			}
+		}
+		return n
+	}
+	pass := func(version int64, want int) {
+		t.Helper()
+		if err := h.r.Reconcile(t.Context(), h.nodeState(t, version, w)); err == nil {
+			t.Fatal("the pass must report the failed pull")
+		}
+		if got := pulls(); got != want {
+			t.Fatalf("%d pulls, want %d", got, want)
+		}
+	}
+	pass(1, 1)
+	pass(1, 1)
+	now = now.Add(pullRetryFirst)
+	pass(1, 2)
+	now = now.Add(pullRetryFirst)
+	pass(1, 2) // twice as long after the second failure
+	pass(2, 3) // deployed again
+	now = now.Add(pullRetryMax)
+	delete(h.d.PullErr, string(w.Image))
+	if err := h.r.Reconcile(t.Context(), h.nodeState(t, 2, w)); err != nil {
+		t.Fatal(err)
+	}
+}

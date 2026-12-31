@@ -3,6 +3,7 @@ package tasks
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -51,11 +52,13 @@ func TestHandlerOutcomes(t *testing.T) {
 			case "tsk_01J9Z8X7W6V5T4S3R2Q1P0N9N4":
 				<-ctx.Done()
 				return state.TaskResults{}, ctx.Err()
+			case "tsk_01J9Z8X7W6V5T4S3R2Q1P0N9N5":
+				return state.TaskResults{}, fmt.Errorf("one call: %w", context.DeadlineExceeded)
 			}
 			return state.TaskResults{}, nil
 		},
 	}})
-	ids := []state.TaskID{"tsk_01J9Z8X7W6V5T4S3R2Q1P0N9N1", "tsk_01J9Z8X7W6V5T4S3R2Q1P0N9N2", "tsk_01J9Z8X7W6V5T4S3R2Q1P0N9N3", "tsk_01J9Z8X7W6V5T4S3R2Q1P0N9N4"}
+	ids := []state.TaskID{"tsk_01J9Z8X7W6V5T4S3R2Q1P0N9N1", "tsk_01J9Z8X7W6V5T4S3R2Q1P0N9N2", "tsk_01J9Z8X7W6V5T4S3R2Q1P0N9N3", "tsk_01J9Z8X7W6V5T4S3R2Q1P0N9N4", "tsk_01J9Z8X7W6V5T4S3R2Q1P0N9N5"}
 	for i, id := range ids {
 		d := time.Minute
 		if i == 3 {
@@ -65,13 +68,14 @@ func TestHandlerOutcomes(t *testing.T) {
 	}
 	r.LeaseOnce(t.Context())
 	r.wg.Wait()
-	want := []state.TaskOutcome{state.OutcomeSucceeded, state.OutcomeFailed, state.OutcomeFailed, state.OutcomeFailed}
+	want := []state.TaskOutcome{state.OutcomeSucceeded, state.OutcomeFailed, state.OutcomeFailed, state.OutcomeFailed, state.OutcomeFailed}
 	for i, id := range ids {
 		if got := cp.Completion(id); got == nil || got.Outcome != want[i] {
 			t.Errorf("%s: %+v", id, got)
 		}
 	}
-	if !strings.Contains(cp.Completion(ids[2]).Error, "panicked") || cp.Completion(ids[3]).Error != "deadline exceeded" {
+	if !strings.Contains(cp.Completion(ids[2]).Error, "panicked") || cp.Completion(ids[3]).Error != "deadline exceeded" ||
+		!strings.HasPrefix(cp.Completion(ids[4]).Error, "one call: ") {
 		t.Error("error messages")
 	}
 }

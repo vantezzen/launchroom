@@ -43,6 +43,9 @@ final readonly class ZotConfig
         $storageConfig = [
             'rootDirectory' => '/var/lib/registry',
             'dedupe' => true,
+            // An upload is on the disk before Zot confirms it. Without this,
+            // a power failure shortly after a push leaves empty files (D194).
+            'commit' => true,
             'gc' => true,
             'gcDelay' => '1h',
             'gcInterval' => '6h',

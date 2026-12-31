@@ -193,7 +193,9 @@ type daemonRuntime struct {
 	// backupEngine runs backup tasks; walArchive ships WAL of workloads with
 	// a walArchive (point-in-time recovery, docs/14 §10). Both nil without exec support.
 	backupEngine *backup.Engine
-	walArchive   *backup.WalArchiver
+	// aof are the append-only files being repaired or beyond repair.
+	aof        aofRepairs
+	walArchive *backup.WalArchiver
 	// bucketMirror keeps the standby copies of Bucket services whose primary
 	// runs here in sync (D160); nil without exec and volume support.
 	bucketMirror *bucketmirror.Manager
@@ -345,6 +347,7 @@ func newRuntime(ctx context.Context, cfg config.Config, id *identity.Identity, s
 		AmbassadorNetwork: names.AmbassadorNetwork, Mesh: rt.meshRules, Access: rt.access.Rules, NetworkStorages: rt.blockedStorages,
 		ImportNetwork: names.ImportNetwork, ImportGateway: cfg.ImportSubnet.Addr().Next(), ImportRelayPort: importrelay.Port,
 		BrowserNetwork: names.BrowserNetwork, BrowserGateway: browser.Gateway(cfg.BrowserSubnet).Addr(), BrowserProxyPort: browser.ProxyPort,
+		SavedFile: filepath.Join(cfg.DataDir, "firewall.json"),
 	})
 	// Docker itself refuses to put a container on a launchroom network while
 	// the firewall can't cover it (fail closed, docs/05 §1).
@@ -383,6 +386,7 @@ func newRuntime(ctx context.Context, cfg config.Config, id *identity.Identity, s
 		OnProgress:     rt.kickReport,
 		OnPullProgress: rt.reportLater,
 		OnPullDone:     rt.kickReconcile,
+		OnCrash:        rt.repairAOF,
 		MeshIP:         rt.meshIP,
 		BeforeNetworkRemove: func(ctx context.Context, network string) error {
 			if rt.ambassador == nil {
@@ -928,13 +932,15 @@ func (rt *daemonRuntime) setNudged(up bool, runners []*tasks.Runner) {
 
 func (rt *daemonRuntime) reconcileLoop(ctx context.Context) {
 	reported := "" // the last pass result that was reported at once
+	wait := controlplane.Jitter(reconcileInterval)
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-rt.reconcileKick:
-		case <-time.After(controlplane.Jitter(reconcileInterval)):
+		case <-time.After(wait):
 		}
+		wait = controlplane.Jitter(reconcileInterval)
 		cur := rt.store.Current()
 		if cur == nil {
 			continue
@@ -955,6 +961,13 @@ func (rt *daemonRuntime) reconcileLoop(ctx context.Context) {
 		}
 		if err != nil && ctx.Err() == nil {
 			rt.log.Warn("reconcile pass incomplete", "version", cur.State.Version, "err", err)
+		}
+		if docker.IsUnreachable(err) && rt.dockerBack(ctx, wait) {
+			// After a boot every container has a new address, and Caddy
+			// learns them from this pass (D194).
+			end()
+			wait = 0
+			continue
 		}
 		rt.sweepAccessRoles(ctx)
 		rt.sweepAccessHelpers(ctx)
@@ -980,6 +993,22 @@ func (rt *daemonRuntime) reconcileLoop(ctx context.Context) {
 			rt.kickReport()
 		} else {
 			rt.reportLater()
+		}
+	}
+}
+
+// dockerBack waits until Docker answers again, at most limit.
+func (rt *daemonRuntime) dockerBack(ctx context.Context, limit time.Duration) bool {
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	for {
+		if _, err := rt.docker.ListNetworks(ctx); err == nil {
+			return true
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(500 * time.Millisecond):
 		}
 	}
 }
@@ -1178,7 +1207,7 @@ func (rt *daemonRuntime) hostStatus(ctx context.Context) *state.HostStatus {
 	if fs, ok := hostinfo.Filesystem(rt.cfg.DataDir); ok {
 		h.DiskTotalMB, h.DiskFreeMB = fs.TotalMB, fs.FreeMB
 	}
-	h.Health = rt.health.Load()
+	h.Health = withMemoryNow(rt.health.Load(), rt.collector.Memory(), rt.now())
 	h.Mesh = rt.mesh.Status()
 	h.Hardware = rt.hardware.ForReport(rt.now())
 	h.Links = rt.links.Snapshot()
@@ -1438,6 +1467,20 @@ func (rt *daemonRuntime) collectHealth(ctx context.Context) *state.HostHealth {
 	rt.health.Store(h)
 	rt.reportLater()
 	return h
+}
+
+// withMemoryNow is the health snapshot with the memory read for this report:
+// the snapshot is minutes old, and the dashboard places services by what is
+// free (docs/04 §7). The snapshot itself stays as it is.
+func withMemoryNow(h *state.HostHealth, m *state.MemoryUsage, now time.Time) *state.HostHealth {
+	if h == nil || m == nil {
+		return h
+	}
+	now = now.UTC()
+	m.MeasuredAt = &now
+	fresh := *h
+	fresh.Memory = m
+	return &fresh
 }
 
 // diskPressure reports whether Docker's filesystem (or the data dir's, when

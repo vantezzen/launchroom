@@ -43,23 +43,47 @@ final class DeploymentLogMasker
 
     public function mask(int $deploymentId, string $text): string
     {
-        $pairs = $this->pairs[$deploymentId] ??= $this->load($deploymentId);
+        if (! isset($this->pairs[$deploymentId])) {
+            $this->load([$deploymentId]);
+        }
+
+        $pairs = $this->pairs[$deploymentId];
 
         return $pairs === [] ? $text : strtr($text, $pairs);
     }
 
     /**
-     * @return array<string, string>
+     * Reads the secrets of every deployment a batch masks at once.
+     *
+     * @param  list<int>  $deploymentIds
      */
-    private function load(int $deploymentId): array
+    public function load(array $deploymentIds): void
     {
-        $deployment = Deployment::query()
+        $missing = array_values(array_diff(array_unique($deploymentIds), array_keys($this->pairs)));
+
+        if ($missing === []) {
+            return;
+        }
+
+        $deployments = Deployment::query()
             ->with(['environment:id,project_id', 'environment.project'])
             ->select(['id', 'public_id', 'environment_id', 'service_instance_id', 'revision_id', 'env_snapshot'])
             ->selectRaw("jsonb_path_query_array(plan, '$.summary.generatedSecrets[*].name') AS generated_names")
-            ->find($deploymentId);
+            ->findMany($missing)
+            ->keyBy('id');
 
-        if (! $deployment instanceof Deployment || $deployment->revision_id === null || $deployment->env_snapshot === null) {
+        foreach ($missing as $id) {
+            $deployment = $deployments->get($id);
+            $this->pairs[$id] = $deployment instanceof Deployment ? $this->pairsOf($deployment) : [];
+        }
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function pairsOf(Deployment $deployment): array
+    {
+        if ($deployment->revision_id === null || $deployment->env_snapshot === null) {
             return [];
         }
 

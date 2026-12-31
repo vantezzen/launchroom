@@ -185,6 +185,7 @@ func (r *Reconciler) exitSeen(ctx context.Context, wl state.WorkloadID, id strin
 	if !ev.ByLaunchroom {
 		ev.Output = r.tailRun(ctx, id, run)
 		r.classifyExit(&ev)
+		r.crashed(&ev)
 	}
 	r.emit(ev)
 	r.saveMarks()

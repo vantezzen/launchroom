@@ -26,6 +26,8 @@ final readonly class BuildCandidate
          * @var list<string>
          */
         public array $emulated = [],
+        /** Cores; 0 when unknown. */
+        public int $cpus = 0,
     ) {}
 
     public function builds(string $platform): bool

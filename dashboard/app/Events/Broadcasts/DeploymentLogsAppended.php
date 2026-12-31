@@ -12,16 +12,19 @@ use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
 use Illuminate\Foundation\Events\Dispatchable;
 
 /**
- * Realtime nudge: new log lines were stored for a deployment. One per daemon
- * log batch (daemons ship at most every second); clients coalesce nudges and
+ * Realtime nudge: new log lines were stored for a deployment. One per log
+ * batch for all deployments in it: a server's containers share a batch; clients coalesce nudges and
  * fetch the lines after their cursor at most every 200 ms.
  */
 final readonly class DeploymentLogsAppended implements ShouldBroadcast
 {
     use Dispatchable;
 
+    /**
+     * @param  non-empty-list<string>  $deploymentIds
+     */
     public function __construct(
-        public string $deploymentId,
+        public array $deploymentIds,
     ) {}
 
     /**
@@ -29,7 +32,7 @@ final readonly class DeploymentLogsAppended implements ShouldBroadcast
      */
     public function broadcastOn(): array
     {
-        return [Channel::Deployment->private($this->deploymentId)];
+        return array_map(Channel::Deployment->private(...), $this->deploymentIds);
     }
 
     public function broadcastAs(): string
@@ -38,10 +41,12 @@ final readonly class DeploymentLogsAppended implements ShouldBroadcast
     }
 
     /**
+     * Nothing: each deployment has its own channel.
+     *
      * @return array<mixed>
      */
     public function broadcastWith(): array
     {
-        return new LogsAppendedData($this->deploymentId)->toArray();
+        return new LogsAppendedData()->toArray();
     }
 }

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Actions\Deployments\DeployEnvironment;
+use App\Actions\Deployments\RedeployService;
 use App\Actions\Deployments\SweepDeployments;
 use App\Data\Audit\AuditActor;
 use App\Data\Deployments\LogLineData;
@@ -23,6 +24,7 @@ use App\Support\Canvas\NodeStatus;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Date;
+use Tests\Support\Backups;
 use Tests\Support\Projects;
 
 /*
@@ -96,6 +98,26 @@ test('an app listening on 127.0.0.1 fails as a port mismatch that says how to bi
     expect($deployment->failure_class)->toBe(DeploymentFailureClass::PortMismatch)
         ->and($deployment->failure_message)->toContain('listens on 127.0.0.1:8000')
         ->and($deployment->failure_message)->toContain('0.0.0.0:8000');
+});
+
+test('a database that still sets itself up on 127.0.0.1 is waited for', function (): void {
+    [, $server, , $postgres] = Backups::runningPostgres();
+    $deployment = resolve(RedeployService::class)->handle($postgres, null, null, AuditActor::system());
+    $report = static function () use ($server, $deployment): void {
+        $placement = Placement::query()->where('deployment_id', $deployment->id)->first();
+        Projects::report($server->refresh(), $placement === null ? 'healthy' : 'starting', fields: $placement === null ? [] : [$placement->workload_id => ['issue' => ['kind' => 'loopback_only', 'since' => stamp(), 'port' => 5432, 'listening' => [5432]]]]);
+    };
+
+    foreach (range(1, 4) as $_) {
+        $report();
+    }
+    expect($deployment->refresh()->status)->toBe(DeploymentStatus::HealthChecking);
+
+    Date::setTestNow(now()->addHour());
+    $report();
+    resolve(SweepDeployments::class)->handle();
+    expect($deployment->refresh()->failure_class)->toBe(DeploymentFailureClass::HealthTimeout)
+        ->and($deployment->failure_message)->not->toContain('127.0.0.1');
 });
 
 test('an app on another port names the port to set', function (): void {

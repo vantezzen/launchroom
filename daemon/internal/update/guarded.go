@@ -212,7 +212,15 @@ func (s *Supervisor) prepareGuarded(ctx context.Context, p *Plan) (string, error
 			return "", fmt.Errorf("guarded install: %w", err)
 		}
 	}
-	if err := os.RemoveAll(guardTaskDir(p.ProjectDir, p.TaskID)); err != nil {
+	// An interrupted run's backup is the only copy of the previous version:
+	// then only the bundle is unpacked again.
+	stale := guardTaskDir(p.ProjectDir, p.TaskID)
+	if pr, err := readProgress(filepath.Join(stale, dirBackup)); err != nil {
+		return "", fmt.Errorf("guarded install: %w", err)
+	} else if pr != nil {
+		stale = filepath.Join(stale, dirBundle)
+	}
+	if err := os.RemoveAll(stale); err != nil {
 		return "", err
 	}
 	own, err := privateTaskDir(p.ProjectDir, p.TaskID)

@@ -65,7 +65,8 @@ type Options struct {
 	Log *slog.Logger
 	Now func() time.Time
 	// FlushEvery is the time between two shipments of a workload; lines after
-	// a quiet time are shipped within a third of it.
+	// a quiet time are shipped within a third of it. All workloads share
+	// their requests (combiner), one per 5/3 of it at most.
 	FlushEvery time.Duration
 	// Rate and Burst limit lines per second per workload.
 	Rate, Burst int
@@ -81,6 +82,7 @@ type Manager struct {
 	// last is the newest follower of each workload, running or done: the
 	// next one waits for it and goes on where it stopped.
 	last map[state.WorkloadID]*follower
+	out  *combiner
 	wg   sync.WaitGroup
 }
 
@@ -111,7 +113,7 @@ func New(o Options) *Manager {
 	if o.Log == nil {
 		o.Log = slog.New(slog.DiscardHandler)
 	}
-	return &Manager{opts: o, run: map[state.WorkloadID]context.CancelFunc{}, startup: map[state.WorkloadID]context.CancelFunc{}, last: map[state.WorkloadID]*follower{}}
+	return &Manager{opts: o, out: newCombiner(o.Client, o.FlushEvery*5/3, o.FlushEvery/12), run: map[state.WorkloadID]context.CancelFunc{}, startup: map[state.WorkloadID]context.CancelFunc{}, last: map[state.WorkloadID]*follower{}}
 }
 
 // Sync starts followers for workloads with shipLogs and stops the others.
@@ -362,7 +364,7 @@ func (f *follower) loop(ctx context.Context) {
 			<-done
 			// Last flush with a short budget of its own.
 			fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-			_ = f.flush(fctx)
+			_ = f.flush(fctx, true)
 			cancel()
 			return
 		case <-tick.C:
@@ -373,7 +375,7 @@ func (f *follower) loop(ctx context.Context) {
 			continue
 		}
 		sent = now
-		if err := f.flush(ctx); err != nil && ctx.Err() == nil {
+		if err := f.flush(ctx, false); err != nil && ctx.Err() == nil {
 			backoff = min(max(backoff*2, retryMin), retryMax)
 			nextTry, sent = f.m.opts.Now().Add(backoff), time.Time{}
 			f.m.opts.Log.Warn("runtime logs not shipped; retrying", "workload", f.id, "retry_in", backoff, "err", err)
@@ -467,16 +469,13 @@ func (f *follower) take() bool {
 // flush ships the buffered lines in batches. A batch that fails is sent
 // again as it was, with its seq; with a full buffer behind it, it is the
 // oldest and dropped like other lines beyond the buffer.
-func (f *follower) flush(ctx context.Context) error {
+func (f *follower) flush(ctx context.Context, last bool) error {
 	for {
 		chunk := f.nextBatch()
 		if chunk == nil {
 			return nil
 		}
-		batch := &state.LogBatch{TypeMeta: state.NewTypeMeta(state.KindLogBatch), Chunks: []state.LogChunk{*chunk}}
-		sctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-		err := f.m.opts.Client.ShipLogs(sctx, batch)
-		cancel()
+		err := f.m.out.ship(ctx, *chunk, last || f.step != "" || len(chunk.Lines) == batchLines)
 
 		f.mu.Lock()
 		if err != nil {

@@ -488,6 +488,7 @@ final readonly class TeamAttention
             ->orderBy('project_id')
             ->orderBy('id')
             ->get();
+        $counts = $staged ? $this->staged->counts($environments) : [];
 
         foreach ($environments as $environment) {
             $project = $environment->project;
@@ -508,7 +509,7 @@ final readonly class TeamAttention
                 );
             }
 
-            $count = $staged ? $this->staged->get($environment)->count : 0;
+            $count = $counts[$environment->id] ?? 0;
 
             if ($count > 0) {
                 $items[] = new AttentionItemData(

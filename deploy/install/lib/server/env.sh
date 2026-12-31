@@ -47,6 +47,7 @@ record_host_inspection() {
 	off)
 		set_env LR_HOST_INSPECTION off
 		set_env LR_HOST_INSPECTION_UNTIL ""
+		unset LR_HOST_INSPECTION
 		return 0
 		;;
 	on) mode="read" ;;
@@ -60,6 +61,8 @@ record_host_inspection() {
 	until="$(date -u -d "@$t" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -r "$t" +%Y-%m-%dT%H:%M:%SZ)"
 	set_env LR_HOST_INSPECTION "$mode"
 	set_env LR_HOST_INSPECTION_UNTIL "$until"
+	# Compose prefers the environment to .env, and the guard doesn't know "on".
+	unset LR_HOST_INSPECTION
 	say "imports may read the other containers on this server until $until (LR_HOST_INSPECTION)."
 }
 

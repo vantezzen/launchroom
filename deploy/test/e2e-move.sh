@@ -19,8 +19,8 @@
 # the move (fetches the hand-over again, takes over). Then: B's dashboard
 # works (same domain), B's launchroomd is the control plane over loopback,
 # the app serves through B's edge with every row and the newest file, and A
-# is frozen ("moved"), its server revoked and decommissioned (no edge, no
-# workloads).
+# is frozen ("moved"), its server revoked and decommissioned (no workloads;
+# its edge only serves the page that says where launchroom went).
 #
 # Move 2, a regular server (docs/14 §13.2): servers C and D join B with
 # server.sh; a project with Postgres and a volume app runs on C; C moves to D
@@ -393,9 +393,11 @@ ok "$APP_HOST serves the newest file; Postgres has every row"
 
 step "A: frozen, moved, decommissioned"
 [ "$(psql_on "$A" "SELECT moved_to FROM instance_settings")" = "https://$DOMAIN" ] || fail "A doesn't know where launchroom moved"
-retry 120 sh -c "test -z \"\$(docker exec $A docker ps -q --filter name=lr-system-caddy)\"" || fail "A still runs its edge"
+retry 120 sh -c "test -z \"\$(docker exec $A docker ps -q --filter name=lr-system-buildkit)\"" || fail "A still runs its build container"
+[ "$(on "$A" docker run --rm --network host --entrypoint curl "$DASHBOARD_IMAGE" -ks -o /dev/null -w '%{http_code}' --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN/")" = 200 ] || fail "A's edge doesn't show where launchroom moved"
+[ "$(served "$A" "$APP_HOST" 2>/dev/null || true)" != "written on A v2" ] || fail "A still serves the app"
 [ -z "$(on "$A" docker ps -q --filter label=launchroom.workload)" ] || fail "A still runs workloads: $(on "$A" docker ps --format '{{.Names}}')"
-ok "A points to https://$DOMAIN, serves nothing and runs no workloads"
+ok "A only serves the page that points to https://$DOMAIN and runs no workloads"
 
 # ---- Move 2: a regular server -----------------------------------------------------
 

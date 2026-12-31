@@ -10,7 +10,9 @@ env_set() {
 	mv "$DIR/.env.tmp" "$DIR/.env"
 }
 
-rand_alnum() { LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c "$1"; }
+# Reads a fixed amount: an endless tr would complain about the closed pipe
+# where SIGPIPE is ignored (systemd, cloud-init).
+rand_alnum() { head -c 2048 /dev/urandom | LC_ALL=C tr -dc 'A-Za-z0-9' | head -c "$1"; }
 
 detect_public_ip() {
 	for url in https://api.ipify.org https://ipv4.icanhazip.com https://ifconfig.me/ip; do

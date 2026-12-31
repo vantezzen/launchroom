@@ -162,6 +162,7 @@ services:
     ports:
       - 127.0.0.1:${LR_DASHBOARD_PORT:-8000}:8000
     oom_score_adj: -500
+    cpu_shares: 2048
     mem_reservation: 192m
     healthcheck:
       test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8000/up"]
@@ -192,6 +193,7 @@ services:
     <<: *dashboard
     command: ["php", "artisan", "reverb:start"]
     oom_score_adj: -500
+    cpu_shares: 2048
     healthcheck:
       test: ["CMD", "php", "-r", "exit(@fsockopen('127.0.0.1', 6001) ? 0 : 1);"]
       interval: 30s
@@ -257,6 +259,7 @@ services:
     # the next start.
     stop_grace_period: 60s
     oom_score_adj: -900
+    cpu_shares: 4096
     mem_reservation: 256m
     volumes:
       # Postgres 18 images keep data in a versioned subdirectory; mount the parent.
@@ -281,11 +284,21 @@ services:
       VALKEY_MAXMEMORY: ${LR_VALKEY_MAXMEMORY:-512mb}
     # The password goes into a config file inside the container (printf is a
     # shell builtin), so it never appears in the host's process list.
+    # A power failure can leave the end of the append-only file unwritten
+    # (zeros), and Valkey then refuses to start. It is copied to aof-damaged
+    # and cut off first (D194). Other damage is left to the doctor.
     command:
       - sh
       - -c
-      - printf 'requirepass "%s"\nmaxmemory %s\nmaxmemory-policy noeviction\n' "$$VALKEY_PASSWORD" "$$VALKEY_MAXMEMORY" > /tmp/valkey.conf && exec valkey-server /tmp/valkey.conf --appendonly yes --dir /data
+      - |
+        cd /data && f=$$(ls -t appendonlydir/*.incr.aof 2>/dev/null | head -n 1)
+        if [ -n "$$f" ] && [ "$$(tail -c 1 "$$f" | od -An -tx1 | tr -d ' ')" = 00 ]; then
+          echo "The end of $$f was not written, probably by a power failure. Cutting it off."
+          rm -rf aof-damaged && cp -a appendonlydir aof-damaged && echo y | valkey-check-aof --fix appendonlydir/appendonly.aof.manifest
+        fi
+        printf 'requirepass "%s"\nmaxmemory %s\nmaxmemory-policy noeviction\n' "$$VALKEY_PASSWORD" "$$VALKEY_MAXMEMORY" > /tmp/valkey.conf && exec valkey-server /tmp/valkey.conf --appendonly yes --dir /data
     oom_score_adj: -900
+    cpu_shares: 4096
     mem_reservation: 64m
     volumes:
       - ./data/valkey:/data

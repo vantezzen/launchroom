@@ -161,8 +161,8 @@ test('a finished inspection becomes the inventory, values opened with the task k
         ->and($inventory?->account)->toBe($server->name)
         ->and(array_map(static fn (SourceProject $project): string => $project->name, $inventory->projects ?? []))->toBe(['shop', 'watchtower']);
 
-    $db = dockerHostItem($inventory, 'shop-db-1');
-    $web = dockerHostItem($inventory, 'shop-web-1');
+    $db = dockerHostItem($inventory, 'db');
+    $web = dockerHostItem($inventory, 'web');
     $tool = dockerHostItem($inventory, 'watchtower');
 
     expect($db)->toBeInstanceOf(SourceDatabase::class)

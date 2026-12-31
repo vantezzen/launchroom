@@ -10,6 +10,7 @@ use App\Actions\Servers\RenderNodeState;
 use App\Actions\Transfers\EndDatabasePreparation;
 use App\Actions\Variables\GenerateDeclaredSecrets;
 use App\Contracts\ImageDigestResolver;
+use App\Data\Audit\AuditActor;
 use App\Data\Deployments\StepOutcome;
 use App\Data\Holds\Hold;
 use App\Data\Protocol\V1\ImageFacts;
@@ -23,6 +24,8 @@ use App\Enums\DeploymentPurpose;
 use App\Enums\DeploymentStatus;
 use App\Enums\DeploymentStepName;
 use App\Enums\DeploymentStepStatus;
+use App\Enums\DeploymentTrigger;
+use App\Enums\ServiceKind;
 use App\Enums\ShortGapPolicy;
 use App\Enums\StaticSites\StaticSiteFailure;
 use App\Enums\StaticSites\StaticSiteState;
@@ -64,6 +67,7 @@ use App\Support\Deployments\PrefetchedInputs;
 use App\Support\Deployments\ProbationScope;
 use App\Support\Images\ImageReference;
 use App\Support\Images\RegistryLayout;
+use App\Support\Refusal;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Contracts\Database\Query\Builder;
@@ -147,6 +151,9 @@ final readonly class AdvanceDeployment
     /** A download without new bytes for this long is stuck (D68). */
     private const int PULL_STALL_SECONDS = 120;
 
+    /** How long a deployment waits for services that started moments ago to be measured (a report comes at least every minute). */
+    private const int MEASUREMENT_WAIT_SECONDS = 300;
+
     /**
      * Typed start failures (launchroomd, WorkloadFailureCode) that won't go
      * away by waiting: the rollout fails at once. `network` and
@@ -161,6 +168,9 @@ final readonly class AdvanceDeployment
         WorkloadFailureCode::ImageNotFound,
         WorkloadFailureCode::Unauthorized,
     ];
+
+    /** Docker's pause between restarts doubles; after a few it is well below this. */
+    private const int RESTART_AFTER_WAIT_SECONDS = 60;
 
     public function __construct(
         private StartOrder $startOrder,
@@ -181,6 +191,7 @@ final readonly class AdvanceDeployment
         private RequestCronPlacements $requestCrons,
         private StaticRuntime $staticRuntime,
         private EdgeAssets $edgeAssets,
+        private AttemptRedeploy $redeploy,
     ) {}
 
     public function handle(int $deploymentId): void
@@ -401,12 +412,13 @@ final readonly class AdvanceDeployment
 
         // An import or restore holds the service (docs/14 §12.5): its
         // workloads are out of the desired state, so a rollout can't finish.
-        // The hold wins; a queued deployment waits for it instead (isBlocked).
+        // The hold wins; a queued deployment waits for it instead (isBlocked),
+        // so the same deployment is queued again (D194).
         if (in_array($deployment->status, DeploymentStatus::starting(), true)) {
             $hold = Holds::blocking($deployment->service_instance_id);
 
             if ($hold instanceof Hold) {
-                return $this->end($deployment, DeploymentStatus::Cancelled, null, $hold->cancelMessage());
+                return $this->endForHold($deployment, $hold);
             }
         }
 
@@ -722,6 +734,16 @@ final readonly class AdvanceDeployment
             && ($deployment->short_gap || $deployment->serviceInstance->stopsBeforeStart($spec));
 
         if ($stopsFirst) {
+            $refusal = $this->placer->refusalAfterStop($deployment, $spec);
+
+            if ($refusal instanceof PlacementFailed) {
+                if ($this->waitsForMeasurement($deployment, $refusal)) {
+                    return false;
+                }
+
+                return $this->failPlacement($deployment, $refusal);
+            }
+
             $stopped = $this->previousStopped($deployment, $spec);
 
             if ($stopped !== true) {
@@ -740,17 +762,21 @@ final readonly class AdvanceDeployment
                 $servers = [$serverId];
                 $this->stepMeta($deployment, DeploymentStepName::Rollout, ['rolling' => true, 'drained' => []]);
             } else {
-                $servers = $this->placer->place($deployment, $spec, afterStop: $deployment->short_gap);
+                $servers = $this->placer->place($deployment, $spec, afterStop: $stopsFirst);
             }
         } catch (PlacementFailed $e) {
+            if ($this->waitsForMeasurement($deployment, $e)) {
+                return false;
+            }
+
             if (! $stopsFirst && $e->memory instanceof MemoryShortfall && $this->shortGap($deployment, $spec, $e->memory)) {
                 return true;
             }
 
-            $this->finishStep($deployment, DeploymentStepName::Rollout, DeploymentStepStatus::Failed, ['message' => $e->getMessage(), ...$this->memoryMeta($deployment, $e->memory)]);
-
-            return $this->fail($deployment, DeploymentFailureClass::PlacementError, $e->getMessage());
+            return $this->failPlacement($deployment, $e);
         }
+
+        $this->endMeasurementWait($deployment);
 
         // The edges copy its hashed files meanwhile (D171); checkHealth waits a moment for them.
         $assets = EdgeAssets::siteOf($deployment, $spec->kind);
@@ -766,6 +792,46 @@ final readonly class AdvanceDeployment
         $this->stepMeta($deployment, DeploymentStepName::Rollout, ['servers' => $this->serverPublicIds($servers), 'versions' => (object) $versions]);
 
         return $servers === [] && $this->completeRollOut($deployment);
+    }
+
+    /**
+     * Services that started moments ago count with a set share of memory
+     * until the server reports what is free again. When that share is all
+     * that is missing, the deployment waits for the report instead of
+     * failing: twelve small services started at once on a 2 GB server all fit.
+     */
+    private function waitsForMeasurement(Deployment $deployment, PlacementFailed $e): bool
+    {
+        if ($e->memory?->unmeasured !== true) {
+            return false;
+        }
+
+        $since = $this->stepMeta($deployment, DeploymentStepName::Rollout)['waitingForMemorySince'] ?? null;
+
+        if (! is_string($since)) {
+            $this->stepMeta($deployment, DeploymentStepName::Rollout, ['waitingForMemorySince' => CarbonImmutable::now()->toIso8601String()]);
+
+            return true;
+        }
+
+        return CarbonImmutable::parse($since)->addSeconds(self::MEASUREMENT_WAIT_SECONDS)->isFuture();
+    }
+
+    /** The rollout's own timeout starts once its containers have a server. */
+    private function endMeasurementWait(Deployment $deployment): void
+    {
+        $step = $this->findStep($deployment, DeploymentStepName::Rollout);
+
+        if ($step instanceof DeploymentStep && array_key_exists('waitingForMemorySince', $step->meta)) {
+            $step->forceFill(['started_at' => now(), 'meta' => array_diff_key($step->meta, ['waitingForMemorySince' => true])])->save();
+        }
+    }
+
+    private function failPlacement(Deployment $deployment, PlacementFailed $e): bool
+    {
+        $this->finishStep($deployment, DeploymentStepName::Rollout, DeploymentStepStatus::Failed, ['message' => $e->getMessage(), ...$this->memoryMeta($deployment, $e->memory)]);
+
+        return $this->fail($deployment, DeploymentFailureClass::PlacementError, $e->getMessage());
     }
 
     /**
@@ -922,6 +988,26 @@ final readonly class AdvanceDeployment
     }
 
     /**
+     * An app often exits when it can't reach its database, and one on another
+     * server isn't reachable before that server applied its new firewall
+     * rules. So a crash loop doesn't count until they are applied and the
+     * container had time to start once more (D194); the health timeout still
+     * applies.
+     */
+    private function waitsForServers(Deployment $deployment, DeploymentStepName $step, Placement $placement): bool
+    {
+        if (! $this->meshReadiness->ready($placement)) {
+            $this->stepMeta($deployment, $step, ['waitedForServersAt' => now()->toIso8601ZuluString()]);
+
+            return true;
+        }
+
+        $waited = $this->stepMeta($deployment, $step)['waitedForServersAt'] ?? null;
+
+        return is_string($waited) && CarbonImmutable::parse($waited)->addSeconds(self::RESTART_AFTER_WAIT_SECONDS)->isFuture();
+    }
+
+    /**
      * What the rollout is doing and why it failed, in words (D68).
      *
      * @param  Collection<int, Placement>  $placements
@@ -932,7 +1018,7 @@ final readonly class AdvanceDeployment
         /** @var array<int|string, int> $versions */
         $versions = (array) ($this->stepMeta($deployment, DeploymentStepName::Rollout)['versions'] ?? []);
 
-        return new RolloutStatus($placements, $versions, $effective->port, $effective->healthcheck, $deployment->image);
+        return new RolloutStatus($placements, $versions, $effective->port, $effective->healthcheck, $deployment->image, $spec->kind === ServiceKind::Database);
     }
 
     /**
@@ -964,6 +1050,10 @@ final readonly class AdvanceDeployment
             }
 
             $failure = $status->issue($placement);
+
+            if ($failure !== null && $failure[0] === DeploymentFailureClass::RuntimeError && $this->waitsForServers($deployment, $step, $placement)) {
+                continue;
+            }
 
             if ($failure !== null) {
                 [$class, $message] = $failure;
@@ -1454,6 +1544,22 @@ final readonly class AdvanceDeployment
      * cancelled with $message: the running step ends with it (failed, or
      * skipped when cancelled), and the cleanup is the same as for a failure.
      */
+    private function endForHold(Deployment $deployment, Hold $hold): bool
+    {
+        // A staged version is someone's to promote, a rollback runs an image as it is.
+        $again = ! $deployment->hold_traffic
+            && ! in_array($deployment->trigger, [DeploymentTrigger::Rollback, DeploymentTrigger::Promote], true)
+            && ! Deployment::query()->where('service_instance_id', $deployment->service_instance_id)->where('id', '>', $deployment->id)->unfinished()->exists();
+
+        $ended = $this->end($deployment, DeploymentStatus::Cancelled, null, $again ? $hold->postponeMessage() : $hold->cancelMessage());
+
+        if ($again && $this->redeploy->handle($deployment->serviceInstance, $deployment, $deployment->actor, AuditActor::system(), $deployment->trigger) instanceof Refusal) {
+            $deployment->forceFill(['failure_message' => $hold->cancelMessage()])->save();
+        }
+
+        return $ended;
+    }
+
     private function end(Deployment $deployment, DeploymentStatus $to, ?DeploymentFailureClass $class, string $message): bool
     {
         if ($deployment->status === DeploymentStatus::Building) {

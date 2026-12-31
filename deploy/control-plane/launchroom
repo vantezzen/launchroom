@@ -434,8 +434,12 @@ cmd_uninstall() {
 	# Images of earlier deployments: no container uses them, only their name
 	# in launchroom's own registry says whose they are.
 	images="$(docker image ls -q --filter 'reference=127.0.0.1:5000/apps/svc_*' | sort -u)"
+	# Also earlier versions of the deployed apps and of launchroom, which no
+	# container used any more (D194).
+	images="$images $(docker image ls --no-trunc --format '{{.Repository}} {{.ID}}' |
+		awk '$1 ~ /^(127\.0\.0\.1:[0-9]+\/(apps|mirror)|launchroom-local|ghcr\.io\/vantezzen\/launchroom[^\/]*)(\/|$)/ { print $2 }' | sort -u)"
 	# shellcheck disable=SC2086
-	[ -z "$images" ] || docker image rm -f $images >/dev/null 2>&1 || true
+	[ -z "${images# }" ] || docker image rm -f $images >/dev/null 2>&1 || true
 	rm -rf "$DIR"
 	say "launchroom has been removed from this server."
 	inotify_note

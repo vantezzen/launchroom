@@ -3,6 +3,7 @@ package reconcile
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -41,6 +42,23 @@ func (b *bgPull) failed() bool {
 	}
 }
 
+// A failed pull is tried again after a pause that doubles each time, or at
+// once when the desired state changed ("Deploy again"). Its end starts a
+// pass, so without the pause an image that is gone was asked for again every
+// few seconds, which kept a small server's CPU busy (D194).
+const (
+	pullRetryFirst = 5 * time.Second
+	pullRetryMax   = time.Minute
+)
+
+// failedPull is an image's last pull, which failed.
+type failedPull struct {
+	bg      *bgPull
+	pause   time.Duration
+	retryAt time.Time
+	version int64 // of the desired state it was pulled for
+}
+
 // startPull starts the background pull of image, or joins the one in flight.
 func (r *Reconciler) startPull(ctx context.Context, image state.ImageRef) *bgPull {
 	r.mu.Lock()
@@ -50,6 +68,9 @@ func (r *Reconciler) startPull(ctx context.Context, image state.ImageRef) *bgPul
 		bg = r.early[image]
 		delete(r.early, image)
 		if bg == nil || bg.failed() {
+			if last := r.pullFailed[image]; last != nil && r.o.Now().Before(last.retryAt) && r.ns != nil && r.ns.Version == last.version {
+				return last.bg
+			}
 			bg = r.newPull(ctx, image)
 		}
 		r.pulls[image] = bg
@@ -134,14 +155,29 @@ func (r *Reconciler) runPull(ctx context.Context, image state.ImageRef, bg *bgPu
 		err = cause
 	}
 	bg.err = err
-	close(bg.done)
-	bg.cancel(nil)
 	if err != nil {
 		r.o.Log.Warn("image pull failed", "image", image, "err", err)
 	}
 	r.mu.Lock()
+	switch {
+	case err == nil || errors.Is(err, errPullAbandoned):
+		delete(r.pullFailed, image)
+	default:
+		f := &failedPull{bg: bg, pause: pullRetryFirst}
+		if last := r.pullFailed[image]; last != nil {
+			f.pause = min(last.pause*2, pullRetryMax)
+		}
+		f.retryAt = r.o.Now().Add(f.pause)
+		if r.ns != nil {
+			f.version = r.ns.Version
+		}
+		r.pullFailed[image] = f
+		time.AfterFunc(f.pause, r.o.OnPullDone) // the pass that tries again
+	}
+	close(bg.done)
 	unasked := r.early[image] == bg
 	r.mu.Unlock()
+	bg.cancel(nil)
 	if !unasked {
 		// The workloads waiting for it are created by the next pass.
 		r.o.OnPullDone()
@@ -180,6 +216,7 @@ func (r *Reconciler) AbandonPulls(ns *state.NodeState) bool {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	maps.DeleteFunc(r.pullFailed, func(image state.ImageRef, _ *failedPull) bool { return !needed[image] })
 	abandoned := false
 	for image, bg := range r.pulls {
 		select {

@@ -33,9 +33,10 @@ Targets:
   | reverb | `php artisan reverb:start` |
   | scheduler | `php artisan schedule:work` |
 
-  `entrypoint.sh` waits for the database (`LR_DB_WAIT_TIMEOUT`, default 60 s),
-  runs `migrate --force --isolated` (web only by default; `LR_RUN_MIGRATIONS=auto|true|false`),
+  `entrypoint.sh` waits for the database and Valkey (`LR_DB_WAIT_TIMEOUT`, default 60 s),
+  runs `migrate --force --isolated` when a migration is pending (web only by default; `LR_RUN_MIGRATIONS=auto|true|false`),
   warms the config/route/view/event caches (`artisan optimize`), then execs the command.
+  A restarted container keeps its caches while their checksums match (D194).
   Roles that don't migrate wait in `wait-for-db.php` until no migration is pending.
   The structures of the Data classes are cached while the image is built
   (`DATA_STRUCTURES_STORE=data-structures`, files in `bootstrap/cache/data`), not at start. The 111 MB of PHP signatures in

@@ -45,25 +45,6 @@ final class LatestCopyHolds implements HoldSource
     }
 
     /**
-     * Every instance a running copy holds (D145: their domains show the
-     * maintenance page).
-     *
-     * @return list<int>
-     */
-    public static function instanceIds(): array
-    {
-        $ids = [];
-
-        foreach (self::active() as $hold) {
-            foreach ($hold->instanceIds as $id) {
-                $ids[$id] = $id;
-            }
-        }
-
-        return array_values($ids);
-    }
-
-    /**
      * The domains of a held instance that already point at launchroom,
      * by `dom_` id: its launchroom addresses, and custom domains whose
      * latest DNS check reached the edges (directly or through a proxy that

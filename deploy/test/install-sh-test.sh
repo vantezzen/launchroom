@@ -27,6 +27,7 @@ case "$*" in
 "version --format {{.Server.Version}}") printf '28.5.1\n' ;;
 "compose version") printf 'Docker Compose version v2.40.0\n' ;;
 "ps -q"*) ;;
+"ps -a --filter label=launchroom.role=launchroomd"*) [ -z "${STUB_EXISTING:-}" ] || printf '%s\n' "$STUB_EXISTING" ;;
 "ps --filter publish="*) printf '%s\n' "${STUB_PUBLISHER:-}" ;;
 *"bootstrap-key --check"*) exit 1 ;;
 info) [ "${STUB_INFO_FAIL:-}" != 1 ] ;;
@@ -825,6 +826,33 @@ lacks "$WORK/move-old-dashboard.out" 'this server joined'
 STUB_MOVE_JOIN="$JOINED}" run move-new --move lrmv1.tok --bundle "$BUNDLE_DIR"
 lacks "$WORK/move-new/log" 'prove-server'
 has "$WORK/move-new.out" 'this server joined launchroom at https://old.example.com.'
+
+# A server that joined with server.sh (its own folder): the move continues it
+# from the new folder with its identity and local settings, and only one
+# launchroomd is left.
+old_server() {
+	mkdir -p "$WORK/$1/launchroomd/data"
+	printf '{"serverId":"srv_1","controlPlaneUrl":"https://old.example.com"}\n' >"$WORK/$1/launchroomd/data/enrollment.json"
+	printf 'LR_DAEMON_IMAGE=old\nLR_CONTROL_PLANE_URL=https://old.example.com\nLR_CP_KEY=ed25519:b2xk\nLR_REMOTE_ACCESS=off\nLR_PUBLIC_IPS=\n' >"$WORK/$1/launchroomd/.env"
+}
+old_server move-adopt
+STUB_EXISTING="launchroomd|$WORK/move-adopt/launchroomd" STUB_MOVE_JOIN="$JOINED,\"connected\":\"netcup\"}" \
+	run move-adopt --move lrmv1.tok --bundle "$BUNDLE_DIR"
+has "$WORK/move-adopt.out" 'already connected to https://old.example.com as netcup. The move continues with that server.'
+has "$WORK/move-adopt/log" 'prove-server=/run/launchroom-server'
+has "$WORK/move-adopt/lr/data/daemon/enrollment.json" 'srv_1'
+has "$WORK/move-adopt/lr/.env" '^LR_REMOTE_ACCESS=off$'
+lacks "$WORK/move-adopt/lr/.env" '^LR_DAEMON_IMAGE=old$'
+[ ! -e "$WORK/move-adopt/launchroomd" ] || fail "move-adopt left the old folder in place"
+[ -f "$WORK/move-adopt/launchroomd.moved/.env" ] || fail "move-adopt removed the old folder's settings"
+
+# Without a move, a second launchroomd is refused before anything is written.
+old_server second-daemon
+STUB_EXISTING="launchroomd|$WORK/second-daemon/launchroomd" run second-daemon --bundle "$BUNDLE_DIR"
+refused second-daemon 'this server is already connected to launchroom at https://old.example.com'
+[ ! -e "$WORK/second-daemon/lr/.env" ] || fail "second-daemon wrote an install"
+STUB_EXISTING="launchroom|/srv/launchroom" run second-dashboard --bundle "$BUNDLE_DIR"
+refused second-dashboard 'launchroom already runs on this server, in /srv/launchroom'
 
 # The takeover refuses: the reason is printed, the old dashboard gets it
 # (the hand-over is aborted there) and the continue command is named.

@@ -41,6 +41,9 @@ type EngineOptions struct {
 	// PullIdleTimeout fails a pull when Docker reports no progress for this
 	// long (default DefaultPullIdleTimeout).
 	PullIdleTimeout time.Duration
+	// PullQuiet is how long a pull may stay silent from its start before it
+	// counts as unpacking (default DefaultPullQuiet).
+	PullQuiet time.Duration
 	// Warm prepares the launchroom registry's mirror before a pull (nil: none).
 	Warm MirrorWarm
 	// BuiltWarmTimeout bounds the warm-up of images launchroom built
@@ -59,6 +62,7 @@ type Engine struct {
 	callTimeout time.Duration
 	pullTimeout time.Duration
 	pullIdle    time.Duration
+	pullQuiet   time.Duration
 	builtWarm   time.Duration
 	warm        MirrorWarm
 	auth        RegistryAuth
@@ -95,7 +99,7 @@ func NewEngine(opts EngineOptions) (*Engine, error) {
 	}
 	e := &Engine{
 		api: api, serverID: opts.ServerID, auth: opts.Auth,
-		callTimeout: opts.CallTimeout, pullTimeout: opts.PullTimeout, pullIdle: opts.PullIdleTimeout, warm: opts.Warm,
+		callTimeout: opts.CallTimeout, pullTimeout: opts.PullTimeout, pullIdle: opts.PullIdleTimeout, pullQuiet: opts.PullQuiet, warm: opts.Warm,
 		builtWarm: opts.BuiltWarmTimeout,
 	}
 	if e.callTimeout <= 0 {
@@ -103,6 +107,9 @@ func NewEngine(opts EngineOptions) (*Engine, error) {
 	}
 	if e.pullTimeout <= 0 {
 		e.pullTimeout = DefaultPullTimeout
+	}
+	if e.pullQuiet <= 0 {
+		e.pullQuiet = DefaultPullQuiet
 	}
 	if e.pullIdle <= 0 {
 		e.pullIdle = DefaultPullIdleTimeout
@@ -146,6 +153,10 @@ func wrap(op string, err error) error {
 		}
 		return fmt.Errorf("docker: %s: %w: %w", op, ErrGuardRefused, err)
 	}
+	// Its own text names the socket and the whole request.
+	if errors.Is(err, context.DeadlineExceeded) {
+		return fmt.Errorf("docker: %s: Docker didn't answer in time: %w", op, context.DeadlineExceeded)
+	}
 	return fmt.Errorf("docker: %s: %w", op, err)
 }
 
@@ -170,21 +181,26 @@ func (e *Engine) ListContainers(ctx context.Context, labels map[string]string) (
 	}
 	got := make([]Container, len(items))
 	errs := make([]error, len(items))
-	var remote sync.WaitGroup
+	var wg sync.WaitGroup
+	// Side by side: on a server that starts, each answer takes up to a
+	// second, and the routes wait for all of them (D194).
+	local := make(chan struct{}, 8)
 	looked := false
 	for i, s := range items {
 		switch {
 		case archiveHelper(s.Labels) && IsManaged(s.Labels, e.serverID):
 			got[i] = fromSummary(s)
 		case e.remote(ctx, s, &looked):
-			remote.Go(func() { got[i], errs[i] = e.inspectRemote(ctx, s) })
+			wg.Go(func() { got[i], errs[i] = e.inspectRemote(ctx, s) })
 		default:
-			if got[i], errs[i] = e.InspectContainer(ctx, s.ID); errs[i] != nil && !errors.Is(errs[i], ErrNotFound) {
-				return nil, errs[i]
-			}
+			local <- struct{}{}
+			wg.Go(func() {
+				got[i], errs[i] = e.InspectContainer(ctx, s.ID)
+				<-local
+			})
 		}
 	}
-	remote.Wait()
+	wg.Wait()
 	out := make([]Container, 0, len(got))
 	for i, c := range got {
 		switch {

@@ -173,6 +173,8 @@ type helper struct {
 	// SameBinds are host paths mounted at the same path inside.
 	SameBinds  []string
 	SocketPath string
+	// Restart is Docker's restart policy ("" for none).
+	Restart container.RestartPolicyMode
 }
 
 func (h helper) create(ctx context.Context, api *client.Client) (string, error) {
@@ -190,7 +192,7 @@ func (h helper) create(ctx context.Context, api *client.Client) (string, error) 
 			Labels: map[string]string{names.LabelManaged: "true", names.LabelRole: names.RoleUpdater, names.LabelUpdateTask: h.TaskID},
 		},
 		HostConfig: &container.HostConfig{
-			Mounts: mounts, GroupAdd: h.GroupAdd,
+			Mounts: mounts, GroupAdd: h.GroupAdd, RestartPolicy: container.RestartPolicy{Name: h.Restart},
 			// Only the Docker socket is needed; no network at all.
 			NetworkMode: "none",
 			LogConfig:   container.LogConfig{Type: "json-file", Config: map[string]string{"max-size": "10m", "max-file": "3"}},

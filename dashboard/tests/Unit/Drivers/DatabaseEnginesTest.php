@@ -134,12 +134,19 @@ test('each engine states what it can do (docs/14 §7, §10, §12; docs/08 §15)'
         // launchroomd gzips MySQL exports (backup.exportFormat).
         'mysql' => ['import' => ['mysql_sql'], 'restore' => true, 'pitr' => null, 'access' => null, 'client' => 'mysql', 'export' => 'sql.gz', 'php' => 'pdo_mysql'],
         'mariadb' => ['import' => ['mysql_sql'], 'restore' => true, 'pitr' => null, 'access' => null, 'client' => 'mariadb', 'export' => 'sql.gz', 'php' => 'pdo_mysql'],
-        'redis' => ['import' => ['redis_rdb'], 'restore' => false, 'pitr' => null, 'access' => 'redis', 'client' => 'redis-cli', 'export' => 'rdb', 'php' => 'redis'],
-        'valkey' => ['import' => ['redis_rdb'], 'restore' => false, 'pitr' => null, 'access' => 'redis', 'client' => 'valkey-cli', 'export' => 'rdb', 'php' => 'redis'],
+        'redis' => ['import' => ['redis_rdb'], 'restore' => true, 'pitr' => null, 'access' => 'redis', 'client' => 'redis-cli', 'export' => 'rdb', 'php' => 'redis'],
+        'valkey' => ['import' => ['redis_rdb'], 'restore' => true, 'pitr' => null, 'access' => 'redis', 'client' => 'valkey-cli', 'export' => 'rdb', 'php' => 'redis'],
         'mongodb' => ['import' => ['mongodb_archive'], 'restore' => true, 'pitr' => null, 'access' => null, 'client' => null, 'export' => 'archive', 'php' => 'mongodb'],
         'clickhouse' => ['import' => null, 'restore' => true, 'pitr' => null, 'access' => null, 'client' => null, 'export' => 'zip', 'php' => null],
         'meilisearch' => ['import' => ['meilisearch_dump'], 'restore' => true, 'pitr' => null, 'access' => null, 'client' => null, 'export' => 'dump', 'php' => null],
     ]);
+});
+
+test('MySQL runs without the performance schema, which takes half of its memory (D194)', function (): void {
+    $engines = DatabaseEngines::fromConfig();
+
+    expect($engines->for(DatabaseEngine::MySql)->args('9.7'))->toBe(['mysqld', '--performance-schema=OFF'])
+        ->and($engines->for(DatabaseEngine::MariaDb)->args('12.3'))->toBeNull();
 });
 
 test('every connection part an engine exports is one of its exported variables', function (DatabaseEngine $engine): void {

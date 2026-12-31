@@ -67,6 +67,13 @@ const (
 	// mesh connection to the main server, D68). Mirrored images may take
 	// the whole pull timeout while the mirror syncs from upstream.
 	BuiltWarmTimeout = 2 * time.Minute
+	// DefaultPullQuiet: Docker names the layers it has to download within a
+	// second. When it says nothing for this long, they are all here (an
+	// earlier or parallel pull fetched them) and it unpacks them, without a
+	// word until it is done: minutes on a busy one-core server.
+	DefaultPullQuiet = 10 * time.Second
+	// pullUnpackIdle bounds that silence instead of the idle timeout.
+	pullUnpackIdle = 20 * time.Minute
 	// pullReportEvery throttles progress callbacks while bytes move.
 	pullReportEvery = 2 * time.Second
 )
@@ -194,6 +201,10 @@ func (e *Engine) PullImage(ctx context.Context, ref string) error {
 	errIdle := fmt.Errorf("no download progress for %s", e.pullIdle)
 	idle := time.AfterFunc(e.pullIdle, func() { pcancel(errIdle) })
 	defer idle.Stop()
+	var total int64
+	for _, size := range sizes {
+		total += max(size, 0)
+	}
 
 	res, err := e.api.ImagePull(pctx, ref, client.ImagePullOptions{RegistryAuth: auth})
 	if err != nil {
@@ -203,6 +214,11 @@ func (e *Engine) PullImage(ctx context.Context, ref string) error {
 	if len(t.layers) > 0 {
 		report(t.progress())
 	}
+	quiet := time.AfterFunc(e.pullQuiet, func() {
+		idle.Reset(pullUnpackIdle)
+		report(PullProgress{Stage: PullExtracting, Downloaded: total, Total: total})
+	})
+	defer quiet.Stop()
 	var last time.Time
 	lastStage := ""
 	for msg, err := range res.JSONMessages(pctx) {
@@ -213,11 +229,14 @@ func (e *Engine) PullImage(ctx context.Context, ref string) error {
 		if msg.Error != nil {
 			return wrap("pull "+ref, msg.Error)
 		}
-		var cur, total int64
-		if msg.Progress != nil {
-			cur, total = msg.Progress.Current, msg.Progress.Total
+		if len(msg.ID) == 12 {
+			quiet.Stop() // a layer: Docker reports this pull
 		}
-		if !t.observe(msg.ID, msg.Status, cur, total) {
+		var cur, of int64
+		if msg.Progress != nil {
+			cur, of = msg.Progress.Current, msg.Progress.Total
+		}
+		if !t.observe(msg.ID, msg.Status, cur, of) {
 			continue
 		}
 		p := t.progress()

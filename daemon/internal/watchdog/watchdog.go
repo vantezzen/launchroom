@@ -337,8 +337,10 @@ func badReason(c Container, dashboardUnresponsive bool) state.WatchdogRestartRea
 	case state.ServiceStopped:
 		// Docker's restart policy restarts crashes; a container still
 		// stopped after a crash (or killed by the kernel) is started again.
-		// One someone stopped on purpose stays stopped.
-		if c.OOMKilled || !slices.Contains(stopExits, c.ExitCode) {
+		// One someone stopped on purpose stays stopped. After a restart that
+		// stopped it but couldn't start it (a full disk, D194) the exit code
+		// is that of a stop too.
+		if c.OOMKilled || c.StartFailed || !slices.Contains(stopExits, c.ExitCode) {
 			return state.RestartExited
 		}
 	case state.ServiceRunning:

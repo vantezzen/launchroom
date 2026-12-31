@@ -1769,8 +1769,9 @@ final class ImportPlanner
             // while its containers are stopped (D142).
             $server = $this->sameHostServer($state->project);
             $foreign = $server instanceof ImportServerData && $server->foreignVolumeCopy ? SameHostRules::volume($volume, $this->inventory->source) : null;
+            $allowable = $server instanceof ImportServerData && ! $server->foreignVolumeCopy && SameHostRules::volume($volume, $this->inventory->source) !== null;
             $question = $this->ask(NeedsYouType::VolumeData, $service->ref.':'.$volume->mountPath, "Files for {$service->name} at {$volume->mountPath}", project: $state->project, detail: $foreign === null
-                ? 'No platform hands out volume contents. Upload an archive of it, or start it empty.'
+                ? ($allowable ? "launchroom may not read volumes on {$server->name}. Allow it there with LR_HOST_INSPECTION=on,volumes to copy the files, or upload an archive of them, or start it empty." : 'No platform hands out volume contents. Upload an archive of it, or start it empty.')
                 : "Copy the volume {$foreign} on {$server->name} once the old platform’s containers that use it are stopped, upload an archive of it, or start it empty.", mountPath: $volume->mountPath, volume: $foreign);
 
             if ($foreign === null) {

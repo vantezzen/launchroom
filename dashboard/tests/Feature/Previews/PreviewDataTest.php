@@ -133,8 +133,8 @@ test('clone: the preview database is restored from the source’s latest backup 
         // The apps wait.
         ->and(Deployment::query()->where('environment_id', $preview->environment_id)->whereHas('serviceInstance', static fn (Builder $query) => $query->where('service_id', $web->id))->exists())->toBeFalse();
 
-    // The backup machinery restores into the running preview database.
-    $restore->transitionTo(RestoreRunStatus::Restoring);
+    // The backup machinery restores into the preview database once it runs.
+    expect($restore->status)->toBe(RestoreRunStatus::Restoring);
     $restore->transitionTo(RestoreRunStatus::Succeeded);
     resolve(AdvancePreviews::class)->handle();
 
@@ -223,7 +223,7 @@ test('closing a preview while its clone restores waits and retries on the next t
     $preview = PreviewFlow::event($project);
     PreviewFlow::run($server);
     $restore = RestoreRun::query()->sole();
-    $restore->transitionTo(RestoreRunStatus::Restoring);
+    expect($restore->status)->toBe(RestoreRunStatus::Restoring);
 
     PreviewFlow::event($project, 'closed');
     expect($preview->refresh()->environment_id)->not->toBeNull()

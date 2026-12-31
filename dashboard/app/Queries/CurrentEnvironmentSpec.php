@@ -47,6 +47,12 @@ use Illuminate\Support\Collection;
  */
 final readonly class CurrentEnvironmentSpec
 {
+    private const array INSTANCE_RELATIONS = ['service', 'domains', 'volumes', 'volumeMounts.volume'];
+
+    private const array VARIABLE_RELATIONS = ['targets', 'usedBy:services.id', 'connection:id,public_id,to_service_id'];
+
+    private const array CONNECTION_RELATIONS = ['from:id,public_id', 'to:id,public_id'];
+
     public function __construct(
         private DatabaseEngines $engines,
     ) {}
@@ -54,9 +60,6 @@ final readonly class CurrentEnvironmentSpec
     public function get(Environment $environment, ?ServiceInstance $stagedRemoval = null): EnvironmentSpec
     {
         $environment->loadMissing('project');
-        $project = $environment->project;
-        // The branch of a preview environment (branch-targeted variables).
-        $branch = $environment->kind === EnvironmentKind::Preview ? $environment->pr_head_ref : null;
 
         $instances = ServiceInstance::query()
             ->where('environment_id', $environment->id)
@@ -67,27 +70,80 @@ final readonly class CurrentEnvironmentSpec
                     $query->orWhere('id', $stagedRemoval->id);
                 }
             })
-            ->with(['service', 'domains', 'volumes', 'volumeMounts.volume'])
+            ->with(self::INSTANCE_RELATIONS)
             ->get();
-
-        /** @var array<int, ServiceInstance> $byServiceId */
-        $byServiceId = $instances->keyBy('service_id')->all();
-        $owners = $instances->keyBy('id');
         $serviceIds = $instances->pluck('service_id')->all();
 
         $variables = Variable::query()
-            ->where('project_id', $project->id)
-            ->with(['targets', 'usedBy:services.id', 'connection:id,public_id,to_service_id'])
+            ->where('project_id', $environment->project_id)
+            ->with(self::VARIABLE_RELATIONS)
             ->orderBy('id')
             ->get();
 
         $connections = Connection::query()
-            ->where('project_id', $project->id)
+            ->where('project_id', $environment->project_id)
             ->whereIn('from_service_id', $serviceIds)
             ->whereIn('to_service_id', $serviceIds)
-            ->with(['from:id,public_id', 'to:id,public_id'])
-            ->get()
-            ->keyBy('id');
+            ->with(self::CONNECTION_RELATIONS)
+            ->get();
+
+        return $this->build($environment, $instances, $variables, $connections, $this->backings($instances));
+    }
+
+    /**
+     * The same for several environments, in a fixed number of queries
+     * regardless of how many there are (the projects list).
+     *
+     * @param  EloquentCollection<int, Environment>  $environments
+     * @return array<int, EnvironmentSpec> environment id => spec
+     */
+    public function many(EloquentCollection $environments): array
+    {
+        $environments->loadMissing('project');
+        $projectIds = $environments->pluck('project_id')->unique()->values()->all();
+
+        $instances = ServiceInstance::query()
+            ->whereIn('environment_id', $environments->modelKeys())
+            ->whereNull('removed_at')
+            ->with(self::INSTANCE_RELATIONS)
+            ->get();
+        $backings = $this->backings($instances);
+        $variables = Variable::query()->whereIn('project_id', $projectIds)->with(self::VARIABLE_RELATIONS)->orderBy('id')->get();
+        $connections = Connection::query()->whereIn('project_id', $projectIds)->with(self::CONNECTION_RELATIONS)->get();
+        $specs = [];
+
+        foreach ($environments as $environment) {
+            $own = $instances->where('environment_id', $environment->id);
+            $serviceIds = $own->pluck('service_id')->all();
+
+            $specs[$environment->id] = $this->build(
+                $environment,
+                $own,
+                $variables->where('project_id', $environment->project_id),
+                $connections->whereIn('from_service_id', $serviceIds)->whereIn('to_service_id', $serviceIds),
+                $backings,
+            );
+        }
+
+        return $specs;
+    }
+
+    /**
+     * @param  EloquentCollection<int, ServiceInstance>  $instances
+     * @param  EloquentCollection<int, Variable>  $variables  of the project, by id
+     * @param  EloquentCollection<int, Connection>  $connections  between these instances' services
+     * @param  array<int, BucketBackingSpec>  $backings  instance id => backing
+     */
+    private function build(Environment $environment, EloquentCollection $instances, EloquentCollection $variables, EloquentCollection $connections, array $backings): EnvironmentSpec
+    {
+        $project = $environment->project;
+        // The branch of a preview environment (branch-targeted variables).
+        $branch = $environment->kind === EnvironmentKind::Preview ? $environment->pr_head_ref : null;
+
+        /** @var array<int, ServiceInstance> $byServiceId */
+        $byServiceId = $instances->keyBy('service_id')->all();
+        $owners = $instances->keyBy('id');
+        $connections = $connections->keyBy('id');
 
         $serviceVariables = [];
         $connectionVariables = [];
@@ -138,7 +194,6 @@ final readonly class CurrentEnvironmentSpec
         }
 
         $phpExtensions = $this->phpExtensions($byServiceId, $connections);
-        $backings = $this->backings($instances);
         $services = [];
 
         foreach ($byServiceId as $serviceId => $instance) {

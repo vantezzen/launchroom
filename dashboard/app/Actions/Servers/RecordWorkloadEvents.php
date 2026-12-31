@@ -175,21 +175,16 @@ final readonly class RecordWorkloadEvents
         }
 
         DB::transaction(function () use ($server, $entries): void {
-            $ids = array_values(array_unique(array_map(static fn (array $entry): int => $entry[1]->id, $entries)));
-            sort($ids);
+            $this->storedLines->hold($server->id, array_map(static fn (array $entry): int => $entry[1]->id, $entries));
+            $scopes = array_map(static fn (array $entry): LogChunkRow => LogChunkRow::scopeOf($entry[1]), $entries);
+            $known = $this->storedLines->known($server->id, array_map(static fn (LogChunkRow $scope, array $entry): array => [$scope, $entry[2]], $scopes, $entries));
 
-            foreach ($ids as $id) {
-                $this->storedLines->hold($server->id, $id);
-            }
-
-            LogChunk::query()->insertOrIgnore(array_map(function (array $entry) use ($server): array {
+            LogChunk::query()->insertOrIgnore(array_map(function (array $entry, LogChunkRow $scope, array $known) use ($server): array {
                 [$event, $deployment, $lines] = $entry;
-                $scope = LogChunkRow::scopeOf($deployment);
-                $known = $this->storedLines->known($server->id, $scope, $lines);
                 $lines = array_map(static fn (array $line, bool $copy): array => $copy ? [...$line, 'copy' => true] : $line, $lines, $known);
 
                 return LogChunkRow::build($server->team_id, $server->id, LogSourceKind::Deployment, $deployment->public_id, $event->seq, $lines, false, $scope);
-            }, $entries));
+            }, $entries, $scopes, $known));
         });
         event(new LogChunksStored($server->team_id, $server->id, array_values($sources)));
     }

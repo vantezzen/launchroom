@@ -24,8 +24,10 @@ use App\Services\Deployments\RetiredWorkloads;
 use App\Services\Logs\StoredLogLines;
 use App\Support\Deployments\LogSections;
 use App\Support\Logs\LogChunkRow;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use stdClass;
 
 /**
  * Stores shipped log chunks (docs/03 §9). Re-sent chunks (same source and
@@ -84,17 +86,18 @@ final readonly class StoreLogBatch
      */
     private function store(Server $server, LogBatch $batch): array
     {
-        $rows = [];
-        $stored = [];
-        $scopes = [];
-        /** @var array<string, int> $budgets bytes left per source of non-runtime lines */
-        $budgets = [];
+        [$placed, $scopes] = $this->placed($server, $batch);
         /** @var array<string, bool> $late */
         $late = [];
+        /** @var list<array{chunk: LogChunkData, lines: list<array<string, mixed>>, scope: LogChunkRow|null, taskId: int|null, deploymentId: int|null, runtime: bool}> $entries */
+        $entries = [];
+        /** @var array<int, array{LogChunkRow, list<array<string, mixed>>}> $output container output by its entry */
+        $output = [];
+        $this->masker->load(array_values($placed));
 
         foreach ($batch->chunks as $chunk) {
             /** @var LogChunkData $chunk */
-            [$taskId, $deploymentId, $tail, $maskWith] = $this->owner($server, $chunk);
+            [$taskId, $deploymentId, $tail, $maskWith] = $this->owner($server, $chunk, $placed);
             $maskWith ??= $deploymentId;
 
             if ($taskId === null && $deploymentId === null && $chunk->source->kind !== LogSourceKind::Task) {
@@ -141,16 +144,29 @@ final readonly class StoreLogBatch
             $scope = $deploymentId === null ? null : ($scopes[$deploymentId] ??= $this->scope($deploymentId));
 
             if ($scope instanceof LogChunkRow && ($tail || $chunk->source->kind === LogSourceKind::Workload)) {
-                $this->storedLines->hold($server->id, $scope->deploymentId);
-                $known = $this->storedLines->known($server->id, $scope, $lines);
-                $lines = array_values(array_filter($lines, static fn (int $index): bool => ! $known[$index], ARRAY_FILTER_USE_KEY));
+                $output[count($entries)] = [$scope, $lines];
+            }
+
+            $runtime = $tail || ($chunk->source->kind === LogSourceKind::Workload && $section === null);
+            $entries[] = ['chunk' => $chunk, 'lines' => $lines, 'scope' => $scope, 'taskId' => $taskId, 'deploymentId' => $deploymentId, 'runtime' => $runtime];
+        }
+
+        $this->storedLines->hold($server->id, array_map(static fn (array $of): int => $of[0]->deploymentId, array_values($output)));
+        $known = $this->storedLines->known($server->id, $output);
+        $rows = [];
+        $stored = [];
+        /** @var array<string, int> $budgets bytes left per source of non-runtime lines */
+        $budgets = [];
+
+        foreach ($entries as $entry => ['chunk' => $chunk, 'lines' => $lines, 'scope' => $scope, 'taskId' => $taskId, 'deploymentId' => $deploymentId, 'runtime' => $runtime]) {
+            if (isset($known[$entry])) {
+                $lines = array_values(array_filter($lines, static fn (int $index): bool => ! $known[$entry][$index], ARRAY_FILTER_USE_KEY));
 
                 if ($lines === []) {
                     continue;
                 }
             }
 
-            $runtime = $tail || ($chunk->source->kind === LogSourceKind::Workload && $section === null);
             $row = LogChunkRow::build(
                 $server->team_id,
                 $server->id,
@@ -200,16 +216,17 @@ final readonly class StoreLogBatch
      * [null, null, false, null] when a deployment/workload source isn't this
      * server's.
      *
+     * @param  array<string, int>  $placed  deployment ids of the workloads on this server
      * @return array{int|null, int|null, bool, int|null}
      *
      * @throws DomainRuleViolation for tasks this server doesn't hold
      */
-    private function owner(Server $server, LogChunkData $chunk): array
+    private function owner(Server $server, LogChunkData $chunk, array $placed): array
     {
         return match ($chunk->source->kind) {
             LogSourceKind::Task => $this->taskOwner($server, $chunk->source->id),
             LogSourceKind::Deployment => [null, $this->deploymentOnServer($server, $chunk->source->id), false, null],
-            LogSourceKind::Workload => [null, $this->workloadDeployment($server, $chunk->source->id), false, null],
+            LogSourceKind::Workload => [null, $placed[$chunk->source->id] ?? null, false, null],
         };
     }
 
@@ -274,15 +291,24 @@ final readonly class StoreLogBatch
      */
     private function scope(int $deploymentId): LogChunkRow
     {
-        $row = DB::table('deployments')
+        $row = $this->scopes()->where('deployments.id', $deploymentId)->first();
+
+        return $row === null ? new LogChunkRow($deploymentId, 0, 0, 0) : $this->scopeFrom($row);
+    }
+
+    private function scopes(): Builder
+    {
+        return DB::table('deployments')
             ->join('service_instances', 'service_instances.id', '=', 'deployments.service_instance_id')
             ->join('services', 'services.id', '=', 'service_instances.service_id')
-            ->where('deployments.id', $deploymentId)
-            ->first(['services.project_id', 'deployments.environment_id', 'services.id as service_id']);
+            ->select(['deployments.id', 'services.project_id', 'deployments.environment_id', 'services.id as service_id']);
+    }
 
+    private function scopeFrom(stdClass $row): LogChunkRow
+    {
         $id = static fn (mixed $value): int => is_numeric($value) ? (int) $value : 0;
 
-        return new LogChunkRow($deploymentId, $id($row?->project_id), $id($row?->environment_id), $id($row?->service_id));
+        return new LogChunkRow($id($row->id), $id($row->project_id), $id($row->environment_id), $id($row->service_id));
     }
 
     private function deploymentOnServer(Server $server, string $publicId): ?int
@@ -302,16 +328,55 @@ final readonly class StoreLogBatch
         return $runsHere ? $deploymentId : null;
     }
 
-    private function workloadDeployment(Server $server, string $workloadId): ?int
+    /**
+     * The deployments of the batch's workloads, and their search scopes.
+     *
+     * @return array{array<string, int>, array<int, LogChunkRow>}
+     */
+    private function placed(Server $server, LogBatch $batch): array
     {
-        $deploymentId = Placement::query()
-            ->where('server_id', $server->id)
-            ->where('workload_id', $workloadId)
-            ->value('deployment_id');
+        $workloads = [];
 
-        // A failed rollout's container prints its last lines after its
-        // placement was removed (D68).
-        return is_int($deploymentId) ? $deploymentId : RetiredWorkloads::deploymentOf($server->id, $workloadId);
+        foreach ($batch->chunks as $chunk) {
+            /** @var LogChunkData $chunk */
+            if ($chunk->source->kind === LogSourceKind::Workload) {
+                $workloads[$chunk->source->id] = true;
+            }
+        }
+
+        if ($workloads === []) {
+            return [[], []];
+        }
+
+        $placed = [];
+        $scopes = [];
+        $rows = $this->scopes()
+            ->join('placements', 'placements.deployment_id', '=', 'deployments.id')
+            ->where('placements.server_id', $server->id)
+            ->whereIn('placements.workload_id', array_keys($workloads))
+            ->addSelect('placements.workload_id')
+            ->get();
+
+        foreach ($rows as $row) {
+            $scope = $this->scopeFrom($row);
+            $scopes[$scope->deploymentId] = $scope;
+
+            if (is_string($row->workload_id)) {
+                $placed[$row->workload_id] = $scope->deploymentId;
+            }
+        }
+
+        foreach (array_keys($workloads) as $workloadId) {
+            // A failed rollout's container prints its last lines after its
+            // placement was removed (D68).
+            $retired = isset($placed[$workloadId]) ? null : RetiredWorkloads::deploymentOf($server->id, $workloadId);
+
+            if ($retired !== null) {
+                $placed[$workloadId] = $retired;
+            }
+        }
+
+        return [$placed, $scopes];
     }
 
     /**

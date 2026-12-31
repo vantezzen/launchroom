@@ -130,7 +130,7 @@ final class HostStatusData extends Data
     /**
      * Memory reported available (MemAvailable: the page cache counts as
      * free) and when it was measured; null without a fresh measurement
-     * (D72). launchroomd measures every 5 minutes.
+     * (D72). launchroomd reads it for every report.
      *
      * @param  CarbonInterface|null  $reportedAt  when the report arrived, for snapshots without collectedAt
      * @return array{int, CarbonImmutable}|null
@@ -143,7 +143,7 @@ final class HostStatusData extends Data
             return null;
         }
 
-        $collectedAt = $this->health->collectedAt;
+        $collectedAt = $this->health->memory->measuredAt ?? $this->health->collectedAt;
         $at = $collectedAt !== null ? CarbonImmutable::parse($collectedAt) : $reportedAt?->toImmutable();
 
         if (! $at instanceof CarbonImmutable || $at->diffInSeconds(now(), absolute: true) > config()->integer('launchroom.scheduling.memory_report_max_age_seconds')) {

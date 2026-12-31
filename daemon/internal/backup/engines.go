@@ -183,10 +183,16 @@ func mysqlEngine(e state.DatabaseEngine, file string) *engine {
 			if err != nil {
 				return command{}, err
 			}
-			return command{
-				argv: []string{dumpBin, "--single-transaction", "--routines", "--triggers", "--no-tablespaces", "--protocol=tcp", "--host=127.0.0.1", "--user=" + user, db},
-				env:  []string{"MYSQL_PWD=" + pw},
-			}, nil
+			argv := []string{dumpBin, "--single-transaction", "--routines", "--triggers", "--events", "--no-tablespaces", "--protocol=tcp", "--host=127.0.0.1", "--user=" + user}
+			if e == state.EngineMySQL {
+				// MySQL 9.7 has GTIDs on. With their list in the dump, mysqldump
+				// needs FLUSH TABLES, which the service's user may not do, and a
+				// restore into a database that has some fails (D194). An older
+				// mysqldump ignores the "loose" option it doesn't know; the
+				// user can't read the policies.
+				argv = append(argv, "--set-gtid-purged=OFF", "--loose-skip-masking-policies")
+			}
+			return command{argv: append(argv, db), env: []string{"MYSQL_PWD=" + pw}}, nil
 		},
 		restore: func(env map[string]secret.Secret) (command, error) {
 			l, err := dbengine.LoginOf(e, env)
@@ -221,8 +227,8 @@ func redisEngine(e state.DatabaseEngine, file string) *engine {
 			return command{argv: []string{cli, "--rdb", "-"}, env: []string{"REDISCLI_AUTH=" + pw}}, nil
 		},
 		restore: func(map[string]secret.Secret) (command, error) {
-			// Loading an RDB needs the server stopped with its AOF replaced;
-			// that is not possible through exec without a shell (not supported yet).
+			// Redis and Valkey are restored key by key (restoreRedis), not
+			// by their client reading a file.
 			return command{}, fmt.Errorf("backup: restoring %s snapshots: %w", file, ErrUnsupported)
 		},
 	}

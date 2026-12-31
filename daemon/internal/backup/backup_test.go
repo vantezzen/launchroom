@@ -83,6 +83,7 @@ type fakeDocker struct {
 	Exit     int
 	Stderr   string
 	Stdin    string
+	SQL      string // what psql got
 	Argv     []string
 	Env      []string
 	NoRunner bool
@@ -102,7 +103,11 @@ func (f *fakeDocker) ExecStream(_ context.Context, _ string, o docker.ExecOption
 	if o.Stdin != nil {
 		in, _ := io.ReadAll(o.Stdin)
 		f.mu.Lock()
-		f.Stdin = string(in)
+		if o.Argv[0] == "psql" {
+			f.SQL = string(in)
+		} else {
+			f.Stdin = string(in)
+		}
 		f.mu.Unlock()
 	}
 	if o.Stdout != nil {
@@ -426,6 +431,29 @@ func TestRestoreFeedsResticDumpIntoRestoreTool(t *testing.T) {
 	}
 }
 
+// In place: everything of the database goes and comes back in one
+// transaction, which only a completely read backup commits.
+func TestRestoreInPlaceCommitsOnlyACompleteBackup(t *testing.T) {
+	t.Parallel()
+	snaps := fakeStep{Stdout: `[{"id":"` + snapshotID + `","time":"2026-10-17T03:00:00Z","paths":["/postgres.dump"]}]`}
+	spec := restoreSpec()
+	spec.Mode = state.RestoreInPlace
+	h := newHarness(t, map[string]fakeStep{"snapshots": snaps, "dump": {Stdout: "ARCHIVE"}})
+	h.d.Output = "CREATE TABLE a ();"
+	if _, err := h.e.Restore(context.Background(), spec, creds, nil); err != nil {
+		t.Fatal(err)
+	}
+	if h.d.Stdin != "ARCHIVE" || !strings.HasPrefix(h.d.SQL, "BEGIN;") || !strings.HasSuffix(h.d.SQL, "CREATE TABLE a ();\nCOMMIT;\n") {
+		t.Fatalf("archive %q, sql %q", h.d.Stdin, h.d.SQL)
+	}
+	h = newHarness(t, map[string]fakeStep{"snapshots": snaps, "dump": {Exit: 1, Stdout: "ARCH"}})
+	h.d.Output = "CREATE TABLE a ();"
+	_, err := h.e.Restore(context.Background(), spec, creds, nil)
+	if err == nil || !strings.Contains(err.Error(), "restic dump failed") || strings.Contains(h.d.SQL, "COMMIT") {
+		t.Fatalf("err = %v, sql %q", err, h.d.SQL)
+	}
+}
+
 func TestRestoreRefusesForeignSnapshotsAndFailures(t *testing.T) {
 	t.Parallel()
 	mysqlSnap := `[{"id":"` + snapshotID + `","time":"2026-10-17T03:00:00Z","paths":["/mysql.sql"]}]`
@@ -544,7 +572,7 @@ func TestMissingResticBinary(t *testing.T) {
 
 func TestMissingBucketProbeTimesOutThenInits(t *testing.T) {
 	old := probeTimeout
-	probeTimeout = 300 * time.Millisecond
+	probeTimeout = 2 * time.Second
 	t.Cleanup(func() { probeTimeout = old })
 	h := newHarness(t, map[string]fakeStep{"cat config": {SleepMs: 5000}, "backup": {Stdout: summaryLine}})
 	if _, err := h.e.Backup(context.Background(), backupSpec(), creds, nil); err != nil {

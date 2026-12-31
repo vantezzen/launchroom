@@ -338,7 +338,29 @@ func TestCrossServerMesh(t *testing.T) {
 		t.Fatalf("ambassador container: %v %v", cs, err)
 	}
 	ambID := cs[0].ID
-	// Alias changes reconnect the network; the container stays.
+	// Alias changes reconnect the network; the container stays. An open
+	// connection ends then: the app would wait on a dead one for minutes.
+	idleID, err := fixtureEngine(t, m.serverID).CreateContainer(ctx, &docker.ContainerCreate{
+		Name:       "lr-itest-idle-client",
+		Config:     &container.Config{Image: busyboxImage, Cmd: []string{"sleep", "600"}, Labels: maps.Clone(docker.ManagedLabels(string(m.serverID)))},
+		HostConfig: &container.HostConfig{NetworkMode: container.NetworkMode(envNet.Name)},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.engine.StartContainer(ctx, idleID); err != nil {
+		t.Fatal(err)
+	}
+	ended := make(chan time.Time, 1)
+	go func() {
+		_, _ = m.engine.ExecStream(ctx, idleID, docker.ExecOptions{Stdout: io.Discard, Argv: []string{"nc", "remote", "80", "-e", "cat"}})
+		ended <- time.Now()
+	}()
+	select {
+	case <-ended:
+		t.Fatal("the idle connection ended before the alias change")
+	case <-time.After(3 * time.Second):
+	}
 	ambs = append(ambs, state.AmbassadorSpec{Network: netID, Alias: "remote2", Port: 8081, Upstreams: []state.AddrPort{remote}})
 	ns = build(6, []state.IPAddr{state.IPAddr(peerA.ip.String())}, ambs)
 	eventuallyTrue(t, "second alias", func() bool {
@@ -347,6 +369,14 @@ func TestCrossServerMesh(t *testing.T) {
 	})
 	if cs, _ := m.engine.ListContainers(ctx, map[string]string{names.LabelSystem: names.SystemAmbassador}); len(cs) != 1 || cs[0].ID != ambID {
 		t.Fatal("ambassador container was replaced by a config change")
+	}
+	select {
+	case <-ended:
+	case <-time.After(5 * time.Second):
+		t.Fatal("a connection through the ambassador stayed open although it left the network")
+	}
+	if err := m.engine.RemoveContainer(ctx, idleID); err != nil {
+		t.Logf("removing the idle client: %v", err)
 	}
 	// No ambassadors left: container and network go.
 	ns = build(7, []state.IPAddr{state.IPAddr(peerA.ip.String())}, nil)

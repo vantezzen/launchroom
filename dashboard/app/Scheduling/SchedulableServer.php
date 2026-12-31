@@ -60,6 +60,11 @@ final readonly class SchedulableServer
         public ?int $availableMemoryMb = null,
         /** Memory limits of the placed workloads (shown, never checked). */
         public int $limitMemoryMb = 0,
+        /**
+         * The part of `availableMemoryMb` held back for workloads that
+         * started after the measurement. The next one shows what they use.
+         */
+        public int $unmeasuredMemoryMb = 0,
     ) {}
 
     public function hasRole(ServerRole $role): bool
@@ -125,6 +130,7 @@ final readonly class SchedulableServer
             draining: $this->draining,
             availableMemoryMb: $this->availableMemoryMb + $mb,
             limitMemoryMb: $this->limitMemoryMb,
+            unmeasuredMemoryMb: $this->unmeasuredMemoryMb,
         );
     }
 }

@@ -40,6 +40,15 @@ func (te *transferEnv) waitMariaDB(ctx context.Context, t *testing.T, id, pw str
 	waitExec(ctx, t, te.pitrEnv, id, []string{"mariadb", "--protocol=tcp", "--host=127.0.0.1", "--user=app", "--database=app", "-e", "SELECT 1"}, "MYSQL_PWD="+pw)
 }
 
+// addedLater is a deployment after the backup, leftLater what is left of it
+// (and the events that came back).
+const (
+	addedLater = "DELETE FROM orders; DROP EVENT nightly; CREATE TABLE `new``name` (id INT PRIMARY KEY); " +
+		"CREATE TABLE child (id INT, FOREIGN KEY (id) REFERENCES `new``name` (id)); CREATE VIEW later AS SELECT * FROM child"
+	leftLater = "SELECT (SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'app' AND table_name NOT IN ('orders', 'big')), " +
+		"(SELECT COUNT(*) FROM information_schema.events WHERE event_schema = 'app')"
+)
+
 // mariaDB11Dump is what mariadb-dump of a MariaDB 11.8 server writes, with
 // tables in MariaDB's own utf8mb4_uca1400_ai_ci collation (MySQL has none).
 const mariaDB11Dump = "/*M!999999\\- enable the sandbox mode */ \n" +
@@ -80,7 +89,7 @@ func TestMariaDB(t *testing.T) {
 	te.waitMariaDB(ctx, t, src, "src-pw-123456")
 	te.waitMariaDB(ctx, t, tgt, "tgt-pw-654321")
 	te.mariadb(ctx, t, src, "root", "root-src-pw-123456", "CREATE TABLE app.orders (id INT PRIMARY KEY, total INT); INSERT INTO app.orders VALUES (1, 10), (2, 20); "+
-		"CREATE DEFINER=`root`@`%` SQL SECURITY DEFINER VIEW app.big AS SELECT * FROM app.orders WHERE total > 15")
+		"CREATE DEFINER=`root`@`%` SQL SECURITY DEFINER VIEW app.big AS SELECT * FROM app.orders WHERE total > 15; CREATE EVENT app.nightly ON SCHEDULE EVERY 1 DAY DO DELETE FROM app.orders WHERE total < 0")
 
 	// Backup, in-place restore, verification.
 	b, err := te.eng.Backup(ctx, &state.BackupSpec{Kind: state.BackupDatabase, Target: state.BackupTarget{Engine: state.EngineMariaDB, Workload: swl},
@@ -88,13 +97,16 @@ func TestMariaDB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	te.mariadb(ctx, t, src, "app", "src-pw-123456", "DELETE FROM orders")
+	te.mariadb(ctx, t, src, "app", "src-pw-123456", addedLater)
 	if _, err := te.eng.Restore(ctx, &state.RestoreSpec{Kind: state.BackupDatabase, Snapshot: b.SnapshotID, Destination: te.dest,
 		Target: state.BackupTarget{Engine: state.EngineMariaDB, Workload: swl}, Mode: state.RestoreInPlace}, te.creds, te.logf); err != nil {
 		t.Fatal(err)
 	}
 	if got := te.mariadb(ctx, t, src, "app", "src-pw-123456", "SELECT id FROM big"); got != "2" {
 		t.Fatalf("after the in-place restore: %q", got)
+	}
+	if got := te.mariadb(ctx, t, src, "app", "src-pw-123456", leftLater); got != "0\t1" {
+		t.Fatalf("tables from after the backup, events: %q", got)
 	}
 	vres, err := te.eng.Verify(ctx, &state.VerifyRestoreSpec{Kind: state.BackupDatabase, Snapshot: b.SnapshotID, Destination: te.dest, Engine: state.EngineMariaDB,
 		Image: mariadbImage, DataPath: "/var/lib/mysql", Resources: state.Resources{CPUs: 1, MemoryMB: 1024, Pids: 512}}, te.creds, te.logf)
@@ -193,16 +205,23 @@ func TestMySQLRestoreRootView(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 	defer cancel()
 
-	wl, id := te.db(ctx, t, mysqlImage, myEnv("src-pw-123456"))
+	t.Run("8.4", func(t *testing.T) { mysqlRestoreRootView(ctx, t, te, mysqlImage) })
+	// GTIDs are on by default (D194).
+	t.Run("9.7", func(t *testing.T) { mysqlRestoreRootView(ctx, t, te, mysql97Image) })
+}
+
+func mysqlRestoreRootView(ctx context.Context, t *testing.T, te *transferEnv, image string) {
+	t.Helper()
+	wl, id := te.db(ctx, t, image, myEnv("src-pw-123456"))
 	te.waitMySQL(ctx, t, id, "src-pw-123456")
 	te.mysql(ctx, t, id, "root", "root-src-pw-123456", "CREATE TABLE app.orders (id INT PRIMARY KEY, total INT); INSERT INTO app.orders VALUES (1, 10), (2, 20); "+
-		"CREATE DEFINER=`root`@`%` SQL SECURITY DEFINER VIEW app.big AS SELECT * FROM app.orders WHERE total > 15")
+		"CREATE DEFINER=`root`@`%` SQL SECURITY DEFINER VIEW app.big AS SELECT * FROM app.orders WHERE total > 15; CREATE EVENT app.nightly ON SCHEDULE EVERY 1 DAY DO DELETE FROM app.orders WHERE total < 0")
 	b, err := te.eng.Backup(ctx, &state.BackupSpec{Kind: state.BackupDatabase, Target: state.BackupTarget{Engine: state.EngineMySQL, Workload: wl},
 		Destination: te.dest, Tags: []state.BackupTag{"kind:database"}}, te.creds, te.logf)
 	if err != nil {
 		t.Fatal(err)
 	}
-	te.mysql(ctx, t, id, "app", "src-pw-123456", "DELETE FROM orders")
+	te.mysql(ctx, t, id, "root", "root-src-pw-123456", "USE app; "+addedLater)
 	if _, err := te.eng.Restore(ctx, &state.RestoreSpec{Kind: state.BackupDatabase, Snapshot: b.SnapshotID, Destination: te.dest,
 		Target: state.BackupTarget{Engine: state.EngineMySQL, Workload: wl}, Mode: state.RestoreInPlace}, te.creds, te.logf); err != nil {
 		t.Fatal(err)
@@ -210,11 +229,14 @@ func TestMySQLRestoreRootView(t *testing.T) {
 	if got := te.mysql(ctx, t, id, "app", "src-pw-123456", "SELECT id FROM big"); got != "2" {
 		t.Fatalf("after the in-place restore: %q", got)
 	}
+	if got := te.mysql(ctx, t, id, "app", "src-pw-123456", leftLater); got != "0\t1" {
+		t.Fatalf("tables from after the backup, events: %q", got)
+	}
 	if got := te.mysql(ctx, t, id, "root", "root-src-pw-123456", "SELECT definer FROM information_schema.views WHERE table_schema = 'app' AND table_name = 'big'"); got != "root@%" {
 		t.Fatalf("definer after the restore: %q", got)
 	}
 	vres, err := te.eng.Verify(ctx, &state.VerifyRestoreSpec{Kind: state.BackupDatabase, Snapshot: b.SnapshotID, Destination: te.dest, Engine: state.EngineMySQL,
-		Image: mysqlImage, DataPath: "/var/lib/mysql", Resources: state.Resources{CPUs: 1, MemoryMB: 1024, Pids: 512}}, te.creds, te.logf)
+		Image: state.ImageRef(image), DataPath: "/var/lib/mysql", Resources: state.Resources{CPUs: 1, MemoryMB: 1024, Pids: 512}}, te.creds, te.logf)
 	if err != nil {
 		t.Fatal(err)
 	}

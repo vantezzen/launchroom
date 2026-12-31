@@ -81,19 +81,17 @@ final readonly class DashboardRoute
      */
     public function apply(Server $server, array $routes): array
     {
-        $upstream = config('launchroom.control_plane.dashboard_upstream');
+        if (! $server->is_control_plane || ! $server->hasRole(ServerRole::Edge)) {
+            return $routes;
+        }
 
-        if (! $server->is_control_plane || ! $server->hasRole(ServerRole::Edge)
-            || ! is_string($upstream) || ! IpClassifier::isAddressPort($upstream)) {
+        $system = $this->routes($server);
+
+        if ($system === []) {
             return $routes;
         }
 
         $hosts = $this->hosts();
-
-        if ($hosts === []) {
-            return $routes;
-        }
-
         $others = [];
 
         foreach ($routes as $route) {
@@ -104,6 +102,25 @@ final readonly class DashboardRoute
             }
 
             $others[] = $kept === $route->hosts ? $route : $route->withHosts($kept);
+        }
+
+        return [...$system, ...$others];
+    }
+
+    /**
+     * The dashboard's own routes on $server. Alone they are all the old
+     * server still serves after launchroom moved: the page that says where
+     * it went (docs/14 §13.4).
+     *
+     * @return list<RouteSpec>
+     */
+    public function routes(Server $server): array
+    {
+        $upstream = config('launchroom.control_plane.dashboard_upstream');
+        $hosts = $this->hosts();
+
+        if ($hosts === [] || ! is_string($upstream) || ! IpClassifier::isAddressPort($upstream)) {
+            return [];
         }
 
         $public = array_values(array_filter($hosts, static fn (string $host): bool => ! Hostname::isLocal($host)));
@@ -120,7 +137,7 @@ final readonly class DashboardRoute
             $system[] = new RouteSpec(self::LOCAL_ID, $local, 'internal', [['address' => $upstream]], clientAuth: $clientAuth);
         }
 
-        return [...$system, ...$others];
+        return $system;
     }
 
     /**

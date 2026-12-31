@@ -365,7 +365,7 @@ func FinishRollback(ctx context.Context, o FinishOptions) (Status, error) {
 	if f.Status.Reason != "" {
 		cause = errors.New(f.Status.Reason)
 	}
-	st := s.rollback(ctx, p, f.Backup, saved, f.Dump, s.Now(), cause)
+	st := s.rollback(ctx, p, f.Backup, saved, f.Dump, s.Now(), s.Now().Add(-time.Second), cause)
 	st.TaskID, st.Scope, st.From, st.To, st.FinishedAt = f.Status.TaskID, f.Status.Scope, f.Status.From, f.Status.To, s.Now().UTC()
 	st.Manual, st.MigrationFailed = f.Status.Manual, f.Status.MigrationFailed
 	if st.Outcome == OutcomeRolledBack {
@@ -373,6 +373,9 @@ func FinishRollback(ctx context.Context, o FinishOptions) (Status, error) {
 	}
 	if err := writeJSON(filepath.Join(f.Dir, fileStatus), st); err != nil {
 		return st, err
+	}
+	if f.Dump && st.Outcome == OutcomeRolledBack {
+		s.dropDump(ctx, p)
 	}
 	return st, nil
 }

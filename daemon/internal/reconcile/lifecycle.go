@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/vantezzen/launchroom/daemon/internal/docker"
@@ -46,6 +47,9 @@ const (
 	// Docker applies its tail before its until filter, so a container that
 	// already logged a new run needs more lines to reach the old run's end.
 	boundedTailRead = 1000
+	// damagedTailRead is the last attempt at a log Docker can't read further
+	// back: the lines that name the error.
+	damagedTailRead = 5
 	// untilSlack: a line's log time may trail the process exit a little
 	// (Docker's log copier); lines of a later run are cut by its start.
 	untilSlack = 2 * time.Second
@@ -277,16 +281,37 @@ func (m *mark) noteExit(c docker.Container) {
 // launchroomd caused itself carry no lines: the stopped, removed or
 // restarted event it emits has them.
 func (r *Reconciler) finishExits(ctx context.Context, exits []exitTail) {
+	// At the same time: after a boot every container has an exit, and the
+	// routes to their new addresses wait for this pass.
+	var wg sync.WaitGroup
+	for i := range exits {
+		if x := &exits[i]; !x.ev.ByLaunchroom {
+			wg.Go(func() { x.ev.Output = r.tailRun(ctx, x.container, x.run) })
+		}
+	}
+	wg.Wait()
 	for _, x := range exits {
 		if !x.ev.ByLaunchroom {
-			x.ev.Output = r.tailRun(ctx, x.container, x.run)
 			r.classifyExit(&x.ev)
+			r.crashed(&x.ev)
 		}
 		r.emit(x.ev)
 	}
 	if len(exits) > 0 {
 		r.saveMarks()
 	}
+}
+
+// crashed tells OnCrash about an exit with an error, on its own goroutine.
+func (r *Reconciler) crashed(ev *state.WorkloadEvent) {
+	if r.o.OnCrash == nil || len(ev.Output) == 0 || ev.ExitCode != nil && *ev.ExitCode == 0 {
+		return
+	}
+	lines := make([]string, len(ev.Output))
+	for i, l := range ev.Output {
+		lines[i] = l.Text
+	}
+	go r.o.OnCrash(ev.Workload, lines)
 }
 
 // classifyExit types an exit whose lines say the start command couldn't
@@ -343,7 +368,7 @@ func (r *Reconciler) tailRun(ctx context.Context, container string, b runBounds)
 		opts.Tail = boundedTailRead
 	}
 	var lines []state.LogLine
-	_ = r.o.Docker.StreamLogs(ctx, container, opts, func(l docker.LogLine) error {
+	take := func(l docker.LogLine) error {
 		if !l.Time.IsZero() && !b.since.IsZero() && l.Time.Before(b.since) {
 			return nil
 		}
@@ -359,7 +384,17 @@ func (r *Reconciler) tailRun(ctx context.Context, container string, b runBounds)
 			lines = slices.Delete(lines, 0, len(lines)-exitTailLines)
 		}
 		return nil
-	})
+	}
+	// Docker stops reading at a damaged spot in its log file (a power
+	// failure leaves zeros there), so nothing after it arrives. The last
+	// lines alone don't reach back that far (D194).
+	for _, n := range []int{opts.Tail, exitTailLines, damagedTailRead} {
+		opts.Tail = min(n, opts.Tail)
+		_ = r.o.Docker.StreamLogs(ctx, container, opts, take)
+		if len(lines) > 0 {
+			break
+		}
+	}
 	before := b.before
 	if before.IsZero() && !b.until.IsZero() && len(lines) > 0 {
 		if c, err := r.o.Docker.InspectContainer(ctx, container); err == nil && c.StartedAt.After(b.until) {
